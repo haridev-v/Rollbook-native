@@ -55,6 +55,18 @@ jobs:
         run: |
           PROJECT=$(find source -name 'settings.gradle.kts' -print -quit)
           cd "$(dirname "$PROJECT")"
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("app/build.gradle.kts")
+          s = p.read_text()
+          if "compileOptions" in s:
+              s = re.sub(r'(sourceCompatibility|targetCompatibility)\s*=\s*JavaVersion\.VERSION_\w+', r'\1 = JavaVersion.VERSION_17', s)
+          else:
+              s, n = re.subn(r'\bandroid\s*\{', 'android {\n    compileOptions {\n        sourceCompatibility = JavaVersion.VERSION_17\n        targetCompatibility = JavaVersion.VERSION_17\n    }', s, count=1)
+              assert n == 1
+          p.write_text(s)
+          PY
           gradle assembleDebug
 
       - name: Upload APK
