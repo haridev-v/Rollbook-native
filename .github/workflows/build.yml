@@ -38,6 +38,19 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
+      - name: Normalize legacy drawable filenames
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          for p in Path("source").rglob("*"):
+              if p.is_file() and p.parent.name.startswith("drawable") and p.parent.parent.name == "res" and "-" in p.name:
+                  target = p.with_name(p.name.replace("-", "_"))
+                  if target.exists():
+                      raise RuntimeError(f"Resource collision: {target}")
+                  p.rename(target)
+                  print(f"Renamed {p} to {target}")
+          PY
+
       - name: Build APK
         run: |
           PROJECT=$(find source -name 'settings.gradle.kts' -print -quit)
