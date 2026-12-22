@@ -1,0 +1,44 @@
+name: Build Rollbook Native
+
+on:
+  push:
+    paths:
+      - '*.zip'
+      - '.github/workflows/build.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract latest source
+        run: |
+          ZIP=$(ls -1v Rollbook-Native-*.zip | tail -1)
+          unzip -q "$ZIP" -d source
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Build APK
+        run: |
+          PROJECT=$(find source -name 'settings.gradle.kts' -print -quit)
+          cd "$(dirname "$PROJECT")"
+          gradle assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Rollbook-Native-APK
+          path: source/**/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
