@@ -70,6 +70,7 @@ interface DockGlassProps {
   theme: ThemeSpec;
   chamferFinish: ChamferFinish;
   glassMaterial: GlassMaterial;
+  topFaceReflection: boolean;
   onSelect: (tab: DockTab) => void;
 }
 
@@ -105,6 +106,7 @@ uniform float uPlateShiftPx;
 uniform vec2 uTilt;
 uniform vec3 uGlassIor;
 uniform vec3 uGlassSigma;
+uniform float uTopReflAmt;
 
 const float PI = 3.14159265;
 
@@ -291,7 +293,7 @@ float anisoBrushedGGX(vec3 N, vec3 V, vec3 L, float ax, float ay) {
 // Flat center looks squarely into calm dark overhead negative fill (zero broad distracting glare),
 // while the ~26.6 deg planar bevel swings R by ~53 deg straight into the warm upper-left key window,
 // cool right sky fill, upper architectural lintel, and warm cream-paper bounce below.
-vec3 sampleSurroundingsRadiance(vec3 R, float isoX, float isoY, float reflShift, float tiltX, float tiltY, float rough) {
+vec3 sampleSurroundingsRadiance(vec3 R, float isoX, float isoY, float reflShift, float tiltX, float tiltY, float rough, float topReflAmt) {
   float ex = R.x + isoX * 0.028 + reflShift * 0.11 - tiltX * 0.36;
   float ey = R.y + isoY * 0.045 - tiltY * 0.30;
   float blur = 0.024 + rough * 0.50;
@@ -326,11 +328,18 @@ vec3 sampleSurroundingsRadiance(vec3 R, float isoX, float isoY, float reflShift,
   float skyStrip = (smoothstep(-1.16 - blur, -0.96 + blur * 0.35, ey) - smoothstep(-0.76 - blur * 0.35, -0.64 + blur, ey))
       * smoothstep(1.08, 0.15, abs(ex + 0.12));
 
-  // 4. Wide overhead dark negative fill keeping the flat glass pane completely calm, deep, and distraction-free
+  // 4. Overhead dark negative fill with optional sleek diagonal glass reflection & gentle ceiling sheen
   float negX = ex / (0.58 + rough * 0.22);
   float negY = (ey + 0.02) / (0.54 + rough * 0.22);
   float negFill = exp(-(negX * negX + negY * negY));
-  float roomOcc = clamp(negFill * 0.96 + frameOccL + frameOccR, 0.0, 0.985);
+  float roomOcc = clamp(negFill * mix(0.96, 0.92, topReflAmt) + frameOccL + frameOccR, 0.0, 0.985);
+
+  // Subtle diagonal overhead room-ceiling gradient + slim architectural reflection ribbon on flat table
+  float flatDiag = ex * 0.84 + ey * 0.54;
+  float flatSoftGrad = smoothstep(0.24 + blur, -0.34 - blur, flatDiag) * negFill;
+  float ribPos = (flatDiag + 0.16) / (0.11 + rough * 0.24);
+  float flatSlimRibbon = exp(-(ribPos * ribPos)) * negFill * (1.0 - rough * 0.45);
+  vec3 flatTableSheen = vec3(1.04, 0.99, 0.92) * (flatSoftGrad * 0.34 + flatSlimRibbon * 0.56) * topReflAmt;
 
   // 5. Warm #F6F3EB cream-paper bounce below horizon (naturally catches bottom bevel where R.y > 0.50)
   float groundBand = smoothstep(0.50 - blur * 0.5, 0.82 + blur * 0.5, ey);
@@ -341,7 +350,7 @@ vec3 sampleSurroundingsRadiance(vec3 R, float isoX, float isoY, float reflShift,
   vec3 topLintel = vec3(1.18, 1.15, 1.08) * skyStrip * 0.72;
   vec3 roomBase = mix(vec3(0.012, 0.014, 0.018), vec3(0.10, 0.10, 0.098), smoothstep(0.55, -0.75, ey)) * (1.0 - roomOcc);
 
-  return roomBase + warmWindow + coolWindow + topLintel + groundBounce;
+  return roomBase + flatTableSheen + warmWindow + coolWindow + topLintel + groundBounce;
 }
 
 // 3D stochastic microfacet metallic flake evaluation inside the candy clearcoat
@@ -594,7 +603,7 @@ void main() {
   float tiltReflX = uTilt.x * 0.42 * uSparkleAmt;
   float tiltReflY = uTilt.y * 0.30 * uSparkleAmt;
   vec3 R = reflect(-V, N);
-  vec3 envRad = sampleSurroundingsRadiance(R, isoX, isoY, reflShift, tiltReflX, tiltReflY, surfRough);
+  vec3 envRad = sampleSurroundingsRadiance(R, isoX, isoY, reflShift, tiltReflX, tiltReflY, surfRough, uTopReflAmt);
 
   // Primary upper-left in-plane key light Cook-Torrance GGX (concentrated strictly on the angled bevel facet)
   float ggxSide = cookTorranceGGX(N, V, Lside, surfRough, nG);
@@ -679,6 +688,7 @@ export const DockGlass: React.FC<DockGlassProps> = ({
   theme,
   chamferFinish,
   glassMaterial,
+  topFaceReflection,
   onSelect,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -705,9 +715,11 @@ export const DockGlass: React.FC<DockGlassProps> = ({
   const themeRef = useRef(theme);
   const finishRef = useRef(chamferFinish);
   const materialRef = useRef(glassMaterial);
+  const topReflRef = useRef(topFaceReflection);
   themeRef.current = theme;
   finishRef.current = chamferFinish;
   materialRef.current = glassMaterial;
+  topReflRef.current = topFaceReflection;
 
   useEffect(() => {
     if (!draggingRef.current) {
@@ -780,6 +792,7 @@ export const DockGlass: React.FC<DockGlassProps> = ({
       tilt: gl.getUniformLocation(prog, 'uTilt'),
       glassIor: gl.getUniformLocation(prog, 'uGlassIor'),
       glassSigma: gl.getUniformLocation(prog, 'uGlassSigma'),
+      topReflAmt: gl.getUniformLocation(prog, 'uTopReflAmt'),
     };
 
     const pigmentTex = createSolidTexture(gl, 110, 27, 43);
@@ -896,9 +909,10 @@ export const DockGlass: React.FC<DockGlassProps> = ({
       gl.uniform1f(uLoc.sparkleAmt, 1.0);
       gl.uniform1f(uLoc.plateShiftPx, plateShiftPx);
       gl.uniform2f(uLoc.tilt, tilt.x, tilt.y);
-      const mat = GLASS_MATERIALS[materialRef.current] ?? GLASS_MATERIALS.sapphire;
+      const mat = GLASS_MATERIALS[materialRef.current] ?? GLASS_MATERIALS.flint;
       gl.uniform3f(uLoc.glassIor, mat.ior[0], mat.ior[1], mat.ior[2]);
       gl.uniform3f(uLoc.glassSigma, mat.sigma[0], mat.sigma[1], mat.sigma[2]);
+      gl.uniform1f(uLoc.topReflAmt, topReflRef.current ? 1.0 : 0.0);
 
       gl.drawArrays(gl.TRIANGLES, 0, 6);
       raf = requestAnimationFrame(frame);

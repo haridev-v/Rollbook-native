@@ -20,6 +20,7 @@ export interface RollbookState {
   customTheme: ThemeSpec;
   chamferFinish: 'glossy' | 'satin' | 'matte';
   glassMaterial: 'crown' | 'float' | 'flint' | 'sapphire';
+  topFaceReflection: boolean;
   glassDefaultsVersion?: number;
   snoozedNeeds: string[];
 }
@@ -356,8 +357,9 @@ export function createInitialState(): RollbookState {
       subtitle: 'Your custom colour palette',
     },
     chamferFinish: 'glossy',
-    glassMaterial: 'sapphire',
-    glassDefaultsVersion: 2,
+    glassMaterial: 'flint',
+    topFaceReflection: false,
+    glassDefaultsVersion: 3,
     snoozedNeeds: [],
   };
 }
@@ -368,7 +370,7 @@ export function loadState(): RollbookState {
     if (!raw) return createInitialState();
     const parsed = JSON.parse(raw) as Partial<RollbookState>;
     const base = createInitialState();
-    const migratedDefaults = parsed.glassDefaultsVersion === 2;
+    const migratedDefaults = parsed.glassDefaultsVersion === 3;
     return {
       ...base,
       ...parsed,
@@ -394,8 +396,10 @@ export function loadState(): RollbookState {
           parsed.glassMaterial === 'flint' ||
           parsed.glassMaterial === 'sapphire')
           ? parsed.glassMaterial
-          : 'sapphire',
-      glassDefaultsVersion: 2,
+          : 'flint',
+      topFaceReflection:
+        typeof parsed.topFaceReflection === 'boolean' ? parsed.topFaceReflection : false,
+      glassDefaultsVersion: 3,
       nextSerial: typeof parsed.nextSerial === 'number' ? parsed.nextSerial : base.nextSerial,
     };
   } catch {

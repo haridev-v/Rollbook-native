@@ -1,3 +1,4 @@
+# Builds latest Rollbook-Native-*.zip (current: Rollbook-Native-3.0.33-rc8.28.zip)
 name: Build Rollbook Native
 
 on:

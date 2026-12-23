@@ -15,9 +15,11 @@ interface SettingsModalProps {
   customTheme: ThemeSpec;
   chamferFinish: ChamferFinish;
   glassMaterial: GlassMaterial;
+  topFaceReflection: boolean;
   onSelectTheme: (id: string) => void;
   onSelectChamferFinish: (finish: ChamferFinish) => void;
   onSelectGlassMaterial: (material: GlassMaterial) => void;
+  onToggleTopFaceReflection: (enabled: boolean) => void;
   onUpdateCustomTheme: (patch: Partial<ThemeSpec>) => void;
   onExportBackup: () => void;
   onImportBackup: (jsonText: string) => void;
@@ -31,9 +33,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   customTheme,
   chamferFinish,
   glassMaterial,
+  topFaceReflection,
   onSelectTheme,
   onSelectChamferFinish,
   onSelectGlassMaterial,
+  onToggleTopFaceReflection,
   onUpdateCustomTheme,
   onExportBackup,
   onImportBackup,
@@ -180,6 +184,35 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <p className="text-xs leading-snug" style={{ color: 'var(--rb-ink-muted)' }}>
                 {GLASS_MATERIALS[glassMaterial].summary}
               </p>
+            </div>
+
+            <div
+              className="pt-3 border-t flex items-center justify-between gap-3"
+              style={{ borderColor: 'var(--rb-border)' }}
+            >
+              <div>
+                <h3 className="font-serif-rollbook text-base font-medium">Top-face reflections</h3>
+                <p className="text-xs leading-snug" style={{ color: 'var(--rb-ink-muted)' }}>
+                  Subtle diagonal glass reflection and gentle ceiling sheen across the flat top pane.
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={topFaceReflection}
+                onClick={() => onToggleTopFaceReflection(!topFaceReflection)}
+                className="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer"
+                style={{
+                  backgroundColor: topFaceReflection ? 'var(--rb-accent)' : 'var(--rb-border)',
+                }}
+              >
+                <span
+                  className="inline-block h-4 w-4 rounded-full bg-white shadow transition-transform"
+                  style={{
+                    transform: topFaceReflection ? 'translateX(22px)' : 'translateX(4px)',
+                  }}
+                />
+              </button>
             </div>
           </section>
 
