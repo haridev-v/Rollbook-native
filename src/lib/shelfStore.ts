@@ -20,6 +20,7 @@ export interface RollbookState {
   customTheme: ThemeSpec;
   chamferFinish: 'glossy' | 'satin' | 'matte';
   glassMaterial: 'crown' | 'float' | 'flint' | 'sapphire';
+  glassDefaultsVersion?: number;
   snoozedNeeds: string[];
 }
 
@@ -354,8 +355,9 @@ export function createInitialState(): RollbookState {
       name: 'Custom',
       subtitle: 'Your custom colour palette',
     },
-    chamferFinish: 'matte',
-    glassMaterial: 'flint',
+    chamferFinish: 'glossy',
+    glassMaterial: 'sapphire',
+    glassDefaultsVersion: 2,
     snoozedNeeds: [],
   };
 }
@@ -366,6 +368,7 @@ export function loadState(): RollbookState {
     if (!raw) return createInitialState();
     const parsed = JSON.parse(raw) as Partial<RollbookState>;
     const base = createInitialState();
+    const migratedDefaults = parsed.glassDefaultsVersion === 2;
     return {
       ...base,
       ...parsed,
@@ -378,18 +381,21 @@ export function loadState(): RollbookState {
       activeThemeId: parsed.activeThemeId || DEFAULT_THEME.id,
       customTheme: parsed.customTheme || base.customTheme,
       chamferFinish:
-        parsed.chamferFinish === 'glossy' ||
-        parsed.chamferFinish === 'satin' ||
-        parsed.chamferFinish === 'matte'
+        migratedDefaults &&
+        (parsed.chamferFinish === 'glossy' ||
+          parsed.chamferFinish === 'satin' ||
+          parsed.chamferFinish === 'matte')
           ? parsed.chamferFinish
-          : 'matte',
+          : 'glossy',
       glassMaterial:
-        parsed.glassMaterial === 'crown' ||
-        parsed.glassMaterial === 'float' ||
-        parsed.glassMaterial === 'flint' ||
-        parsed.glassMaterial === 'sapphire'
+        migratedDefaults &&
+        (parsed.glassMaterial === 'crown' ||
+          parsed.glassMaterial === 'float' ||
+          parsed.glassMaterial === 'flint' ||
+          parsed.glassMaterial === 'sapphire')
           ? parsed.glassMaterial
-          : 'flint',
+          : 'sapphire',
+      glassDefaultsVersion: 2,
       nextSerial: typeof parsed.nextSerial === 'number' ? parsed.nextSerial : base.nextSerial,
     };
   } catch {

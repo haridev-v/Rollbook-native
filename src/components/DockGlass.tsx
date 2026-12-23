@@ -287,59 +287,59 @@ float anisoBrushedGGX(vec3 N, vec3 V, vec3 L, float ax, float ay) {
   return min(6.0, (1.0 / (PI * ax * ay * denom * denom)) * ndotl);
 }
 
-// True angle-driven hemispherical studio/window reflection map (R = reflect(-V, N) + tiny ~6% room parallax).
-// Flat center looks into dark overhead negative fill (deep crystal lacquer), while the ~26.6 deg bevel
-// swings R by ~53 deg straight into the warm upper-left key window, cool right sky fill, overhead
-// architectural lintel, and warm cream-paper ground bounce below.
+// True angle-driven hemispherical studio/window reflection map (R = reflect(-V, N) + tiny ~3% room parallax).
+// Flat center looks squarely into calm dark overhead negative fill (zero broad distracting glare),
+// while the ~26.6 deg planar bevel swings R by ~53 deg straight into the warm upper-left key window,
+// cool right sky fill, upper architectural lintel, and warm cream-paper bounce below.
 vec3 sampleSurroundingsRadiance(vec3 R, float isoX, float isoY, float reflShift, float tiltX, float tiltY, float rough) {
-  float ex = R.x + isoX * 0.062 + reflShift * 0.24 - tiltX * 0.55;
-  float ey = R.y + isoY * 0.075 - tiltY * 0.45;
-  float blur = 0.025 + rough * 0.52;
+  float ex = R.x + isoX * 0.028 + reflShift * 0.11 - tiltX * 0.36;
+  float ey = R.y + isoY * 0.045 - tiltY * 0.30;
+  float blur = 0.024 + rough * 0.50;
 
-  // 1. Primary warm upper-left architectural window (~4550K) aligned directly with Lside
-  float sL = ex + 0.30 * ey;
-  float winLX = smoothstep(-1.42 - blur, -1.28 + blur * 0.35, sL)
-      - smoothstep(-0.48 - blur * 0.35, -0.36 + blur, sL);
-  float winLY = smoothstep(-1.22 - blur, -1.04 + blur * 0.35, ey)
-      - smoothstep(0.28 - blur * 0.35, 0.44 + blur, ey);
+  // 1. Primary warm upper-left architectural window (~4550K) positioned strictly on the bevel reflection cone
+  float sL = ex + 0.32 * ey;
+  float winLX = smoothstep(-1.52 - blur, -1.36 + blur * 0.35, sL)
+      - smoothstep(-0.68 - blur * 0.35, -0.58 + blur, sL);
+  float winLY = smoothstep(-1.26 - blur, -1.06 + blur * 0.35, ey)
+      - smoothstep(0.24 - blur * 0.35, 0.40 + blur, ey);
   float winL = clamp(winLX * winLY, 0.0, 1.0);
   // Crisp architectural mullion crossbars inside the primary window
-  float mH = (ey + 0.32) / (0.042 + rough * 0.14);
-  float mV = (sL + 0.90) / (0.036 + rough * 0.12);
+  float mH = (ey + 0.34) / (0.042 + rough * 0.14);
+  float mV = (sL + 1.02) / (0.036 + rough * 0.12);
   float mullionL = max(0.16, 1.0 - (0.76 * exp(-(mH * mH)) + 0.52 * exp(-(mV * mV))) * (1.0 - rough * 0.58));
-  float fL = (sL + 0.41) / (0.09 + rough * 0.18);
-  float frameOccL = exp(-(fL * fL)) * 0.62;
+  float fL = (sL + 0.62) / (0.09 + rough * 0.18);
+  float frameOccL = exp(-(fL * fL)) * 0.64;
 
   // 2. Secondary cool right sky window (~6200K, ~42% luminance of primary left window)
-  float sR = ex - 0.26 * ey;
-  float winRX = smoothstep(0.46 - blur, 0.60 + blur * 0.35, sR)
-      - smoothstep(1.32 - blur * 0.35, 1.48 + blur, sR);
-  float winRY = smoothstep(-1.16 - blur, -0.96 + blur * 0.35, ey)
-      - smoothstep(0.24 - blur * 0.35, 0.40 + blur, ey);
+  float sR = ex - 0.28 * ey;
+  float winRX = smoothstep(0.60 - blur, 0.72 + blur * 0.35, sR)
+      - smoothstep(1.38 - blur * 0.35, 1.54 + blur, sR);
+  float winRY = smoothstep(-1.20 - blur, -1.00 + blur * 0.35, ey)
+      - smoothstep(0.22 - blur * 0.35, 0.38 + blur, ey);
   float winR = clamp(winRX * winRY, 0.0, 1.0);
-  float mR = (ey + 0.22) / (0.055 + rough * 0.16);
+  float mR = (ey + 0.24) / (0.055 + rough * 0.16);
   float sillR = max(0.32, 1.0 - 0.55 * exp(-(mR * mR)) * (1.0 - rough * 0.55));
-  float fR = (sR - 0.50) / (0.10 + rough * 0.18);
-  float frameOccR = exp(-(fR * fR)) * 0.48;
+  float fR = (sR - 0.64) / (0.10 + rough * 0.18);
+  float frameOccR = exp(-(fR * fR)) * 0.50;
 
-  // 3. Subtle upper architectural skylight strip along high negative ey (catches crisp top bevel plane)
-  float skyStrip = (smoothstep(-1.12 - blur, -0.94 + blur * 0.35, ey) - smoothstep(-0.74 - blur * 0.35, -0.60 + blur, ey))
-      * smoothstep(1.05, 0.15, abs(ex + 0.12));
+  // 3. Crisp upper architectural skylight strip along high negative ey (catches top bevel plane cleanly)
+  float skyStrip = (smoothstep(-1.16 - blur, -0.96 + blur * 0.35, ey) - smoothstep(-0.76 - blur * 0.35, -0.64 + blur, ey))
+      * smoothstep(1.08, 0.15, abs(ex + 0.12));
 
-  // 4. High-contrast overhead dark negative fill (keeps flat center deep, jewel-like, unobstructed)
-  float negX = ex / (0.44 + rough * 0.20);
-  float negY = (ey + 0.04) / (0.42 + rough * 0.20);
+  // 4. Wide overhead dark negative fill keeping the flat glass pane completely calm, deep, and distraction-free
+  float negX = ex / (0.58 + rough * 0.22);
+  float negY = (ey + 0.02) / (0.54 + rough * 0.22);
   float negFill = exp(-(negX * negX + negY * negY));
-  float roomOcc = clamp(negFill * 0.94 + frameOccL + frameOccR, 0.0, 0.97);
+  float roomOcc = clamp(negFill * 0.96 + frameOccL + frameOccR, 0.0, 0.985);
 
-  // 5. Warm #F6F3EB cream-paper bounce below horizon (naturally hits bottom bevel where R.y > 0.45)
-  float groundBand = smoothstep(0.44 - blur * 0.5, 0.78 + blur * 0.5, ey);
-  vec3 groundBounce = vec3(0.925, 0.900, 0.836) * groundBand * 0.62;
+  // 5. Warm #F6F3EB cream-paper bounce below horizon (naturally catches bottom bevel where R.y > 0.50)
+  float groundBand = smoothstep(0.50 - blur * 0.5, 0.82 + blur * 0.5, ey);
+  vec3 groundBounce = vec3(0.925, 0.900, 0.836) * groundBand * 0.58;
 
-  vec3 warmWindow = vec3(4.25, 3.62, 2.70) * winL * mullionL;
-  vec3 coolWindow = vec3(1.58, 1.76, 1.98) * winR * sillR;
-  vec3 topLintel = vec3(1.15, 1.12, 1.06) * skyStrip * 0.68;
-  vec3 roomBase = mix(vec3(0.018, 0.020, 0.024), vec3(0.14, 0.14, 0.135), smoothstep(0.55, -0.75, ey)) * (1.0 - roomOcc);
+  vec3 warmWindow = vec3(4.35, 3.70, 2.76) * winL * mullionL;
+  vec3 coolWindow = vec3(1.60, 1.78, 2.00) * winR * sillR;
+  vec3 topLintel = vec3(1.18, 1.15, 1.08) * skyStrip * 0.72;
+  vec3 roomBase = mix(vec3(0.012, 0.014, 0.018), vec3(0.10, 0.10, 0.098), smoothstep(0.55, -0.75, ey)) * (1.0 - roomOcc);
 
   return roomBase + warmWindow + coolWindow + topLintel + groundBounce;
 }
@@ -500,29 +500,29 @@ void main() {
   vec3 sigmaGlass = uGlassSigma;
   vec3 beerGlass = exp(-sigmaGlass * totalPath);
 
-  // --- 6. AUTOMOTIVE METALLIC PAINT BRDF (COLOR FLOP + CANDY CLEARCOAT) & BRUSHED SILVER ---
+  // --- 6. AUTOMOTIVE METALLIC PAINT BRDF (VELVET FLOP + CANDY METALLIC SHEEN) & BRUSHED SILVER ---
   vec3 V_in = -T_viewIn;
   vec3 L_inSide = -T_sideIn;
   vec3 H_in = normalize(L_inSide + V_in);
 
-  // Subtle micro-crowned substrate normal beneath the flat glass so automotive flop sweeps organically
-  vec3 nPaint = normalize(vec3(isoX * 0.026 + (uShift - 2.0) * 0.018, isoY * 0.052, 1.0));
+  // Subtle micro-crowned substrate normal beneath the flat glass for classic, understated metallic flop
+  vec3 nPaint = normalize(vec3(isoX * 0.020 + (uShift - 2.0) * 0.012, isoY * 0.040, 1.0));
   float ndhPaint = clamp(dot(nPaint, H_in), 0.0, 1.0);
   float flopTravel = clamp(1.0 - ndhPaint, 0.0, 1.0);
 
   // Candy-coat chromatic dye filter derived directly from the active dock theme pigment
-  float maxPig = max(0.08, max(subG.r, max(subG.g, subG.b)));
-  vec3 candyDye = pow(max(vec3(0.02), subG / maxPig), vec3(0.72));
+  float maxPig = max(0.06, max(subG.r, max(subG.g, subG.b)));
+  vec3 candyDye = pow(max(vec3(0.02), subG / maxPig), vec3(0.78));
 
-  // Automotive metallic flop: deep hyper-saturated velvet at travel angles, luminous metallic chroma at face angles
-  vec3 deepVelvet = pow(max(vec3(0.0001), subAlbedo), vec3(1.22)) * 0.88;
-  vec3 paintBase = mix(subAlbedo, deepVelvet, smoothstep(0.04, 0.26, flopTravel) * 0.72);
-  // Wide metallic microflake continuum GGX lobe (alpha = 0.29) tinted through the candy binder
-  float aFlop = 0.29;
+  // Rich classic metallic flop: deep saturated velvet at travel angles, refined silky sheen toward light
+  vec3 deepVelvet = pow(max(vec3(0.0001), subAlbedo), vec3(1.24)) * 0.86;
+  vec3 paintBase = mix(subAlbedo, deepVelvet, smoothstep(0.05, 0.28, flopTravel) * 0.65);
+  // Smooth continuous metallic microflake sheen lobe (restrained so the flat pane stays deep and classic)
+  float aFlop = 0.34;
   float aFlop2 = aFlop * aFlop;
   float flopDen = ndhPaint * ndhPaint * (aFlop2 - 1.0) + 1.0;
-  float metallicContinuum = clamp(aFlop2 / max(0.001, PI * flopDen * flopDen), 0.0, 2.2);
-  vec3 candyFlopSheen = pigment * candyDye * vec3(1.12, 0.98, 0.82) * metallicContinuum * 0.16 * (1.0 - pocketShadow * 0.55);
+  float metallicContinuum = clamp(aFlop2 / max(0.001, PI * flopDen * flopDen), 0.0, 1.8);
+  vec3 candyFlopSheen = pigment * candyDye * vec3(1.06, 0.92, 0.78) * metallicContinuum * 0.065 * (1.0 - pocketShadow * 0.55);
 
   vec3 baseReflectance = mix(subAlbedo * E_sub, paintBase * E_sub + candyFlopSheen, pigment);
 
@@ -534,37 +534,40 @@ void main() {
   vec3 silverSpec = silver * (vec3(0.96, 0.92, 0.84) * brushSpec * 0.12
       + vec3(1.00, 0.92, 0.78) * pillRimMask * (0.05 + 0.18 * pillRimLit));
 
-  // --- 7. TWO-DEPTH CANDY-FILTERED 3D MICROFACET METALLIC FLAKES (SHALLOW FIRE + DEEP PARALLAX) ---
+  // --- 7. ULTRA-DENSE TWO-DEPTH METALLIC MICRO-SHEEN (MERGED SILKY FLAKES + WHISPER MICRO-GLINTS) ---
   vec3 texAvg = (
-    evalSubstrateLinear(sampleAt + vec2(1.5, 0.0) * pxPerDp, pillCx, radius, pillHalfW, pillHalfH, pillR) +
-    evalSubstrateLinear(sampleAt - vec2(1.5, 0.0) * pxPerDp, pillCx, radius, pillHalfW, pillHalfH, pillR) +
-    evalSubstrateLinear(sampleAt + vec2(0.0, 1.5) * pxPerDp, pillCx, radius, pillHalfW, pillHalfH, pillR) +
-    evalSubstrateLinear(sampleAt - vec2(0.0, 1.5) * pxPerDp, pillCx, radius, pillHalfW, pillHalfH, pillR)
+    evalSubstrateLinear(sampleAt + vec2(1.2, 0.0) * pxPerDp, pillCx, radius, pillHalfW, pillHalfH, pillR) +
+    evalSubstrateLinear(sampleAt - vec2(1.2, 0.0) * pxPerDp, pillCx, radius, pillHalfW, pillHalfH, pillR) +
+    evalSubstrateLinear(sampleAt + vec2(0.0, 1.2) * pxPerDp, pillCx, radius, pillHalfW, pillHalfH, pillR) +
+    evalSubstrateLinear(sampleAt - vec2(0.0, 1.2) * pxPerDp, pillCx, radius, pillHalfW, pillHalfH, pillR)
   ) * 0.25;
-  float grainBoost = smoothstep(0.004, 0.036, dot(subG - texAvg, vec3(0.2126, 0.7152, 0.0722)));
-  float flakeDensity = 0.34 + 0.66 * grainBoost;
+  float grainBoost = smoothstep(0.003, 0.032, dot(subG - texAvg, vec3(0.2126, 0.7152, 0.0722)));
+  float flakeDensity = 0.62 + 0.38 * grainBoost;
 
-  // Shallow fine flake layer (pin-sharp candy-gold specular fire)
-  vec2 flakeCellA = floor((sampleAt - vec2(uPlateShiftPx, 0.0)) / (1.42 * pxPerDp));
-  float gA0 = evalFlakeGlint(flakeCellA, H_in, 1.05, 0.016, 0.56);
-  float gAN = evalFlakeGlint(flakeCellA + vec2(1.0, 0.0), H_in, 1.05, 0.048, 0.56);
-  float gAS = evalFlakeGlint(flakeCellA - vec2(1.0, 0.0), H_in, 1.05, 0.048, 0.56);
-  float gAE = evalFlakeGlint(flakeCellA + vec2(0.0, 1.0), H_in, 1.05, 0.048, 0.56);
-  float gAW = evalFlakeGlint(flakeCellA - vec2(0.0, 1.0), H_in, 1.05, 0.048, 0.56);
-  float shallowCore = pow(max(0.0001, gA0), 1.25) * (1.0 - 0.68 * frostWeight);
-  float shallowHalo = (gAN * gAN + gAS * gAS + gAE * gAE + gAW * gAW) * 0.22;
-  vec3 shallowTint = mix(candyDye * 1.15, vec3(1.00, 0.90, 0.70), 0.42);
+  // Dense sub-dp primary metallic dust layer (0.50dp cells, high fill -> merges into liquid metallic sheen)
+  vec2 flakeCellA = floor((sampleAt - vec2(uPlateShiftPx, 0.0)) / (0.50 * pxPerDp));
+  float gA0 = evalFlakeGlint(flakeCellA, H_in, 0.92, 0.078, 0.14);
+  float gAN = evalFlakeGlint(flakeCellA + vec2(1.0, 0.0), H_in, 0.92, 0.115, 0.14);
+  float gAS = evalFlakeGlint(flakeCellA - vec2(1.0, 0.0), H_in, 0.92, 0.115, 0.14);
+  float gAE = evalFlakeGlint(flakeCellA + vec2(0.0, 1.0), H_in, 0.92, 0.115, 0.14);
+  float gAW = evalFlakeGlint(flakeCellA - vec2(0.0, 1.0), H_in, 0.92, 0.115, 0.14);
+  float silkySheen = (gA0 * 0.36 + (gAN + gAS + gAE + gAW) * 0.16);
+  float microSpark = pow(max(0.0001, gA0), 3.4) * (1.0 - 0.72 * frostWeight);
+  vec3 sheenTint = mix(candyDye * 1.12, vec3(1.00, 0.88, 0.68), 0.28);
 
-  // Deeper suspended flake layer (subsurface parallax + double candy Beer-Lambert absorption)
-  vec2 deepParallax = T_viewIn.xy * (2.2 * pxPerDp);
-  vec2 flakeCellB = floor((sampleAt + deepParallax - vec2(uPlateShiftPx, 0.0)) / (2.25 * pxPerDp) + vec2(37.2, 19.7));
-  float gB0 = evalFlakeGlint(flakeCellB, H_in, 1.42, 0.032, 0.48);
-  vec3 deepTint = candyDye * candyDye * vec3(1.25, 1.10, 0.95);
+  // Deeper dense suspended metallic layer (0.78dp cells + subtle parallax + double candy dye absorption)
+  vec2 deepParallax = T_viewIn.xy * (1.35 * pxPerDp);
+  vec2 flakeCellB = floor((sampleAt + deepParallax - vec2(uPlateShiftPx, 0.0)) / (0.78 * pxPerDp) + vec2(37.2, 19.7));
+  float gB0 = evalFlakeGlint(flakeCellB, H_in, 1.18, 0.098, 0.18);
+  float gBN = evalFlakeGlint(flakeCellB + vec2(1.0, 0.0), H_in, 1.18, 0.130, 0.18);
+  float gBS = evalFlakeGlint(flakeCellB - vec2(1.0, 0.0), H_in, 1.18, 0.130, 0.18);
+  float deepSheen = gB0 * 0.50 + (gBN + gBS) * 0.25;
+  vec3 deepTint = candyDye * candyDye * vec3(1.18, 1.02, 0.88);
 
-  float flakeShadow = 1.0 - pocketShadow * 0.60;
+  float flakeShadow = 1.0 - pocketShadow * 0.58;
   vec3 flakeRadiance = pigment * uSparkleAmt * flakeDensity * flakeShadow
-      * (shallowTint * (shallowCore * 2.15 + shallowHalo * 0.80)
-         + deepTint * (gB0 * 1.15 * (1.0 - 0.50 * frostWeight)));
+      * (sheenTint * (silkySheen * 0.26 + microSpark * 0.42)
+         + deepTint * (deepSheen * 0.24 * (1.0 - 0.45 * frostWeight)));
 
   vec3 transmittedRadiance = (baseReflectance + silverSpec + flakeRadiance) * beerGlass * T_enter;
 
@@ -582,7 +585,7 @@ void main() {
   vec3 dockGlowLin = toLinear(clamp(uDockGlow * 2.4, 0.0, 1.0));
   float pipedTir = inBevel * pow(max(0.0001, sideOpp), 1.35) * (0.28 + 0.72 * F_internal) * (1.0 - 0.38 * uMatteAmt);
   vec3 pipedCaustic = mix(dockGlowLin * 1.5, vec3(1.00, 0.82, 0.52), 0.38) * pipedTir * mix(0.55, 0.26, silver);
-  vec3 tirSpark = inBevel * F_internal * (0.35 + 0.65 * sideLit) * shallowHalo * flakeDensity * uSparkleAmt * pigment * (1.0 - 0.50 * uMatteAmt) * dockGlowLin * 1.55;
+  vec3 tirSpark = inBevel * F_internal * (0.35 + 0.65 * sideLit) * silkySheen * flakeDensity * uSparkleAmt * pigment * (1.0 - 0.50 * uMatteAmt) * dockGlowLin * 0.85;
 
   vec3 internalRadiance = secondSurfaceGhost + pipedCaustic + tirSpark;
 
@@ -593,7 +596,7 @@ void main() {
   vec3 R = reflect(-V, N);
   vec3 envRad = sampleSurroundingsRadiance(R, isoX, isoY, reflShift, tiltReflX, tiltReflY, surfRough);
 
-  // Primary upper-left in-plane key light Cook-Torrance GGX
+  // Primary upper-left in-plane key light Cook-Torrance GGX (concentrated strictly on the angled bevel facet)
   float ggxSide = cookTorranceGGX(N, V, Lside, surfRough, nG);
   float ggxBounce = cookTorranceGGX(N, V, Lbounce, max(0.28, surfRough), nG);
   float travelCoord = isoX + reflShift * 1.85 - tiltReflX * 1.40;
@@ -602,7 +605,7 @@ void main() {
   float edgeTravel = clamp(0.55 + 0.65 * exp(-(et1 * et1)) + 0.45 * exp(-(et2 * et2)), 0.30, 1.35);
 
   vec3 envRefl = envRad * F_enter * mix(1.0, 0.68, silver);
-  vec3 sideInPlaneSpec = vec3(1.60, 1.34, 0.96) * ggxSide * (0.48 + 0.44 * inBevel * edgeTravel) * mix(1.0, 0.62, silver);
+  vec3 sideInPlaneSpec = vec3(1.60, 1.34, 0.96) * ggxSide * (0.12 + 0.84 * inBevel * edgeTravel) * mix(1.0, 0.62, silver);
   vec3 paperBounceRefl = creamPaperLin * (ggxBounce * 0.10 + 0.08 * bottomFacing * inBevel * F_enter.g)
       * smoothstep(-0.10, 0.75, n2.y) * mix(1.0, 0.52, silver);
   // Subtle micro-facet satin sheen on acid-etched Matte bevel facing the upper-left light
@@ -861,10 +864,10 @@ export const DockGlass: React.FC<DockGlassProps> = ({
       // Render single-piece optical glass shader
       const t = themeRef.current;
       const [dr, dg, db] = hexToFloatRgb(t.dockHex);
-      const isOxblood = t.dockHex.toUpperCase() === '#6E1B2B';
-      const glowR = isOxblood ? 0.24 : Math.max(0.04, Math.min(0.36, dr * 0.42 + 0.16));
-      const glowG = isOxblood ? 0.10 : Math.max(0.04, Math.min(0.32, dg * 0.42 + 0.11));
-      const glowB = isOxblood ? 0.035 : Math.max(0.03, Math.min(0.30, db * 0.42 + 0.05));
+      const isOxblood = t.dockHex.toUpperCase() === '#4E121E';
+      const glowR = isOxblood ? 0.21 : Math.max(0.04, Math.min(0.36, dr * 0.42 + 0.16));
+      const glowG = isOxblood ? 0.075 : Math.max(0.04, Math.min(0.32, dg * 0.42 + 0.11));
+      const glowB = isOxblood ? 0.03 : Math.max(0.03, Math.min(0.30, db * 0.42 + 0.05));
 
       const radius = cssH * 0.5;
       const inset = radius * 0.1875;
@@ -887,13 +890,13 @@ export const DockGlass: React.FC<DockGlassProps> = ({
       gl.uniform1f(uLoc.shift, currentPosRef.current);
       gl.uniform3f(uLoc.dockRgb, dr, dg, db);
       gl.uniform3f(uLoc.dockGlow, glowR, glowG, glowB);
-      gl.uniform1f(uLoc.useNativeOxblood, isOxblood ? 1.0 : 0.0);
+      gl.uniform1f(uLoc.useNativeOxblood, 0.0);
       gl.uniform1f(uLoc.reflMoveAmt, 1.0);
       gl.uniform1f(uLoc.matteAmt, CHAMFER_MATTE_AMT[finishRef.current]);
       gl.uniform1f(uLoc.sparkleAmt, 1.0);
       gl.uniform1f(uLoc.plateShiftPx, plateShiftPx);
       gl.uniform2f(uLoc.tilt, tilt.x, tilt.y);
-      const mat = GLASS_MATERIALS[materialRef.current] ?? GLASS_MATERIALS.flint;
+      const mat = GLASS_MATERIALS[materialRef.current] ?? GLASS_MATERIALS.sapphire;
       gl.uniform3f(uLoc.glassIor, mat.ior[0], mat.ior[1], mat.ior[2]);
       gl.uniform3f(uLoc.glassSigma, mat.sigma[0], mat.sigma[1], mat.sigma[2]);
 
