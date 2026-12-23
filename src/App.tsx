@@ -703,6 +703,7 @@ export default function App() {
         activeTab={activeTab}
         theme={activeTheme}
         chamferFinish={state.chamferFinish}
+        glassMaterial={state.glassMaterial}
         onSelect={setActiveTab}
       />
 
@@ -740,9 +741,13 @@ export default function App() {
           activeThemeId={state.activeThemeId}
           customTheme={state.customTheme}
           chamferFinish={state.chamferFinish}
+          glassMaterial={state.glassMaterial}
           onSelectTheme={(id) => setState((prev) => ({ ...prev, activeThemeId: id }))}
           onSelectChamferFinish={(chamferFinish) =>
             setState((prev) => ({ ...prev, chamferFinish }))
+          }
+          onSelectGlassMaterial={(glassMaterial) =>
+            setState((prev) => ({ ...prev, glassMaterial }))
           }
           onUpdateCustomTheme={(patch: Partial<ThemeSpec>) =>
             setState((prev) => ({

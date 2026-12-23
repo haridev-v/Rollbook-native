@@ -19,6 +19,7 @@ export interface RollbookState {
   activeThemeId: string;
   customTheme: ThemeSpec;
   chamferFinish: 'glossy' | 'satin' | 'matte';
+  glassMaterial: 'crown' | 'float' | 'flint' | 'sapphire';
   snoozedNeeds: string[];
 }
 
@@ -354,6 +355,7 @@ export function createInitialState(): RollbookState {
       subtitle: 'Your custom colour palette',
     },
     chamferFinish: 'matte',
+    glassMaterial: 'flint',
     snoozedNeeds: [],
   };
 }
@@ -381,6 +383,13 @@ export function loadState(): RollbookState {
         parsed.chamferFinish === 'matte'
           ? parsed.chamferFinish
           : 'matte',
+      glassMaterial:
+        parsed.glassMaterial === 'crown' ||
+        parsed.glassMaterial === 'float' ||
+        parsed.glassMaterial === 'flint' ||
+        parsed.glassMaterial === 'sapphire'
+          ? parsed.glassMaterial
+          : 'flint',
       nextSerial: typeof parsed.nextSerial === 'number' ? parsed.nextSerial : base.nextSerial,
     };
   } catch {

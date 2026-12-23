@@ -3,14 +3,21 @@ import { BookOpen, Check, Download, Palette, RotateCcw, Upload, X } from 'lucide
 import { ThemeSpec } from '../types/rollbook';
 import { THEME_PRESETS } from '../lib/theme';
 
-import { ChamferFinish } from './DockGlass';
+import {
+  ChamferFinish,
+  GLASS_MATERIAL_ORDER,
+  GLASS_MATERIALS,
+  GlassMaterial,
+} from './DockGlass';
 
 interface SettingsModalProps {
   activeThemeId: string;
   customTheme: ThemeSpec;
   chamferFinish: ChamferFinish;
+  glassMaterial: GlassMaterial;
   onSelectTheme: (id: string) => void;
   onSelectChamferFinish: (finish: ChamferFinish) => void;
+  onSelectGlassMaterial: (material: GlassMaterial) => void;
   onUpdateCustomTheme: (patch: Partial<ThemeSpec>) => void;
   onExportBackup: () => void;
   onImportBackup: (jsonText: string) => void;
@@ -23,8 +30,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   activeThemeId,
   customTheme,
   chamferFinish,
+  glassMaterial,
   onSelectTheme,
   onSelectChamferFinish,
+  onSelectGlassMaterial,
   onUpdateCustomTheme,
   onExportBackup,
   onImportBackup,
@@ -110,8 +119,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           </section>
 
-          {/* Glass Dock Chamfer Finish */}
-          <section className="rb-card rounded-2xl p-4 space-y-2.5">
+          {/* Glass Dock Chamfer Finish & Optical Glass Material */}
+          <section className="rb-card rounded-2xl p-4 space-y-4">
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <div>
                 <h3 className="font-serif-rollbook text-base font-medium">Dock Glass Chamfer</h3>
@@ -138,6 +147,39 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </button>
                 ))}
               </div>
+            </div>
+
+            <div className="pt-3 border-t space-y-2" style={{ borderColor: 'var(--rb-border)' }}>
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div>
+                  <h3 className="font-serif-rollbook text-base font-medium">Optical Glass</h3>
+                  <p className="text-[11px] font-mono" style={{ color: 'var(--rb-accent)' }}>
+                    {GLASS_MATERIALS[glassMaterial].code}
+                  </p>
+                </div>
+                <div
+                  className="inline-flex rounded-xl p-1 border"
+                  style={{ backgroundColor: 'var(--rb-paper)', borderColor: 'var(--rb-border)' }}
+                >
+                  {GLASS_MATERIAL_ORDER.map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => onSelectGlassMaterial(m)}
+                      className="px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer"
+                      style={{
+                        backgroundColor: glassMaterial === m ? 'var(--rb-accent)' : 'transparent',
+                        color: glassMaterial === m ? '#FFFFFF' : 'var(--rb-ink-muted)',
+                      }}
+                    >
+                      {GLASS_MATERIALS[m].label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <p className="text-xs leading-snug" style={{ color: 'var(--rb-ink-muted)' }}>
+                {GLASS_MATERIALS[glassMaterial].summary}
+              </p>
             </div>
           </section>
 
