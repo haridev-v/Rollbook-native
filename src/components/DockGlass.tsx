@@ -33,10 +33,10 @@ void main() {
 }
 `;
 
-// Monolithic single-piece chamfered solid-glass optical shader.
-// Uses a single continuous height profile z(d) -> smooth normal N(d),
-// real Snell refraction (n = 1.54) through one solid glass volume, unified
-// GGX specular + studio reflection, and opposing internal caustic bounce.
+// Monolithic single-piece chamfered flint-glass optical shader (n = 1.75).
+// Preserves full Snell refraction, Cauchy RGB dispersion, architectural skylight reflections,
+// metallic flake sparkle, TIR internal glow, and outer-rim Fresnel diffraction across ONE
+// continuous C2 crystal profile — zero inner-pill shadow or shoulder outline seam.
 const FRAGMENT_SHADER_SRC = `
 precision highp float;
 
@@ -76,7 +76,6 @@ vec3 tintPigment(vec3 raw) {
   return clamp(mono * s + o, 0.0, 1.0);
 }
 
-// Evaluate the recessed substrate (pigment + embedded brushed-silver indicator) underneath the solid glass
 vec3 evalSubstrate(vec2 coord, float pillCx, float radius, float pillHalfW, float pillHalfH, float pillR) {
   vec2 lo = vec2(1.0, 1.0);
   vec2 hi = max(lo, uBounds - vec2(1.0, 1.0));
@@ -86,7 +85,7 @@ vec3 evalSubstrate(vec2 coord, float pillCx, float radius, float pillHalfW, floa
   vec3 pigCol = tintPigment(texture2D(uPigmentTex, pigUv).rgb);
 
   float d = pillSdf(c, pillCx, radius, pillHalfW, pillHalfH, pillR);
-  float silMask = 1.0 - smoothstep(-0.9, 0.9, d);
+  float silMask = 1.0 - smoothstep(-1.0, 1.0, d);
   if (silMask > 0.001) {
     vec2 silUv = clamp(
       vec2(
@@ -102,107 +101,99 @@ vec3 evalSubstrate(vec2 coord, float pillCx, float radius, float pillHalfW, floa
   return pigCol;
 }
 
-// Exact Snell refraction displacement through a solid slab of local optical thickness h
 vec2 snellOffset(vec3 N, vec3 V, float ndotv, float ior, float thickness) {
   float eta = 1.0 / ior;
   float k = max(0.0, 1.0 - eta * eta * (1.0 - ndotv * ndotv));
   float f = eta * ndotv - sqrt(k);
   vec3 T = -eta * V + f * N;
-  float scale = thickness / max(0.35, -T.z);
+  float scale = thickness / max(0.30, -T.z);
   float tz0 = -sqrt(max(0.1, 1.0 - eta * eta * (1.0 - V.z * V.z)));
-  float scale0 = thickness / max(0.35, -tz0);
+  float scale0 = thickness / max(0.30, -tz0);
   return T.xy * scale - (-eta * V.xy) * scale0;
 }
 
-// Physically based GGX specular distribution
-float ggxD(float ndoth, float roughness) {
-  float a = max(0.035, roughness * roughness);
-  float a2 = a * a;
-  float denom = ndoth * ndoth * (a2 - 1.0) + 1.0;
-  return a2 / (3.14159265 * denom * denom + 1e-5);
-}
-
-// Smooth C2 chamfer profile: returns vec2(normalized height z in [0..1], slope |dz/dd|)
-// Single monolithic crystal cross-section: flat optical table -> smooth fillet -> chamfer plane -> outer edge roll
-vec2 glassProfile(float d) {
-  float bevelW = 0.22; // chamfer width as fraction of dock radius (~7px on 64px dock)
-  if (d >= bevelW) {
-    return vec2(1.0, 0.0);
-  }
-  // t = 0 at outer rim, t = 1 at top flat table
-  float t = clamp(d / bevelW, 0.0, 1.0);
-  // Smooth cubic-quintic transition into a crisp ~38 deg chamfer with micro-fillet at shoulder & rim
-  // Height z(t) rises smoothly from 0 at rim to 1 at flat table with zero C1 kink
-  float s = t * t * (3.0 - 2.0 * t);
-  float z = mix(pow(t, 0.72), s, 0.55);
-  // Exact analytical derivative dz/dt converted to physical slope dz/d_px
-  float dzdt = mix(0.72 * pow(max(0.004, t), -0.28), 6.0 * t * (1.0 - t), 0.55);
-  // Scale slope: flat at t=1 (slope=0), ~0.78 on mid-chamfer, rolling smoothly steeper right at the outer edge
-  float shoulderFade = 1.0 - smoothstep(0.68, 1.0, t);
-  float edgeRoll = smoothstep(0.22, 0.0, t) * 1.15;
-  float slope = (0.72 * shoulderFade + edgeRoll) * clamp(dzdt * 0.85, 0.0, 2.4);
-  return vec2(clamp(z, 0.0, 1.0), slope);
-}
-
-// Continuous physical studio environment (no hard overlays — sampled strictly via reflected vector R)
-vec3 sampleStudioEnv(vec3 R, float parallax) {
-  vec2 dir = R.xy + vec2(parallax * 0.28, 0.0);
-  // Soft overhead skylight strip + subtle warm horizon bounce
-  float skyGrad = smoothstep(-0.65, 0.85, -dir.y);
-  float keyBox = exp(-pow((dir.x + 0.38) / 0.55, 2.0) - pow((dir.y + 0.52) / 0.34, 2.0));
-  float fillBox = exp(-pow((dir.x - 0.62) / 0.72, 2.0) - pow((dir.y + 0.28) / 0.45, 2.0));
-  float horizonDip = exp(-pow((dir.y - 0.12) / 0.24, 2.0));
-
-  vec3 skyCol = mix(vec3(0.05, 0.055, 0.065), vec3(0.26, 0.25, 0.23), skyGrad);
-  vec3 warmKey = vec3(1.00, 0.94, 0.84) * keyBox * 0.95;
-  vec3 coolFill = vec3(0.84, 0.90, 0.96) * fillBox * 0.42;
-  vec3 env = (skyCol + warmKey + coolFill) * (1.0 - 0.35 * horizonDip);
-  return env;
+float ggxHalf(vec3 N, vec3 V, vec3 L, float alpha) {
+  vec3 H = normalize(L + V);
+  float nh = clamp(dot(N, H), 0.0, 1.0);
+  float a2 = alpha * alpha;
+  float denom = nh * nh * (a2 - 1.0) + 1.0;
+  return clamp((a2 * a2) / (denom * denom + 1e-5), 0.0, 1.0);
 }
 
 float flakeGlint(vec2 cell, vec2 lightTilt, float width) {
   vec3 h = hash32(cell);
-  float gate = smoothstep(0.62, 0.97, h.z);
-  vec2 d = (h.xy - 0.5) * 1.15 - lightTilt;
+  float gate = smoothstep(0.56, 0.96, h.z);
+  vec2 d = (h.xy - 0.5) * 1.18 - lightTilt;
   return exp(-dot(d, d) / width) * gate;
+}
+
+// Architectural dual-window skylight reflection environment (100% NaN-safe, x*x only)
+vec3 sampleSurroundings(float rx, float ry) {
+  float sL = rx + 0.18 * ry;
+  float winL = (smoothstep(-2.35, -2.05, sL) - smoothstep(-0.72, -0.46, sL))
+      * (0.45 + 0.55 * smoothstep(0.65, -0.55, ry));
+  float m1 = (ry + 0.08) / 0.11;
+  float m2 = (sL + 1.48) / 0.07;
+  float transomL = max(0.18, 1.0 - 0.68 * exp(-(m1 * m1)) - 0.45 * exp(-(m2 * m2)));
+  float fL1 = (sL + 2.42) / 0.18;
+  float fL2 = (sL + 0.56) / 0.20;
+  float frameShadowL = (exp(-(fL1 * fL1)) + exp(-(fL2 * fL2))) * 0.42;
+
+  float sR = rx - 0.16 * ry;
+  float winR = (smoothstep(0.62, 0.88, sR) - smoothstep(1.95, 2.28, sR))
+      * (0.42 + 0.58 * smoothstep(0.75, -0.50, ry));
+  float sillR = 0.82 + 0.18 * cos(ry * 2.8);
+  float fR1 = (sR - 0.55) / 0.22;
+  float fR2 = (sR - 2.18) / 0.20;
+  float frameShadowR = (exp(-(fR1 * fR1)) + exp(-(fR2 * fR2))) * 0.36;
+
+  float dc = (rx - 0.06) / 0.68;
+  float darkCenter = exp(-(dc * dc)) * (0.50 + 0.50 * smoothstep(-0.55, 0.65, ry));
+  float envDark = clamp(darkCenter * 0.85 + frameShadowL + frameShadowR, 0.0, 1.0);
+  return vec3(clamp(winL * transomL, 0.0, 1.0), clamp(winR * sillR, 0.0, 1.0), envDark);
 }
 
 void main() {
   vec2 xy = vec2(vUv.x * uBounds.x, (1.0 - vUv.y) * uBounds.y);
 
   float radius = max(1.0, uBounds.y * 0.5);
+  float pxPerDp = radius / 32.0;
   vec2 p = xy - uBounds * 0.5;
   float spanX = max(0.0, uBounds.x * 0.5 - radius);
   vec2 radial = p - vec2(clamp(p.x, -spanX, spanX), 0.0);
   float len = length(radial);
 
-  float outerAlpha = 1.0 - smoothstep(radius - 0.8, radius + 0.35, len);
+  float outerAlpha = 1.0 - smoothstep(radius - 0.85, radius + 0.35, len);
   if (outerAlpha <= 0.001) {
     gl_FragColor = vec4(0.0);
     return;
   }
 
-  // Outward unit normal in the 2D stadium plane
-  vec2 n2 = radial / max(0.0005, len);
+  vec2 n = radial / max(0.0005, len);
   float d = clamp(1.0 - len / radius, 0.0, 1.0);
+  float eDp = d * 32.0; // density-independent distance from outer glass rim in dp
   float u = xy.x / max(1.0, uBounds.x);
   float v = xy.y / max(1.0, uBounds.y);
   float isoX = p.x / radius;
   float isoY = p.y / radius;
 
-  // Single continuous glass surface height & slope
-  vec2 prof = glassProfile(d);
-  float heightZ = prof.x;
-  float slope = prof.y;
-
-  // Gentle optical crown across the flat top so the entire slab reads as one solid lens
-  float bevelFactor = clamp(slope / 0.85, 0.0, 1.0);
-  vec2 crownGrad = vec2(isoX * 0.008, isoY * 0.028) * (1.0 - bevelFactor * 0.7);
+  // Continuous C2 monolithic crystal bevel: NO step-cut inner pill, NO inner shadow, NO shoulder outline!
+  // Smoothly bends from gentle crown on the flat table into a high-refraction chamfer skirt at the rim.
+  float bevelW = 0.29;
+  float bevelT = smoothstep(bevelW, 0.0, d); // 0 on flat crown -> smoothly 1 at outer crystal rim
+  float outerTurn = smoothstep(0.11, 0.0, d);
+  float slope = pow(max(0.0001, bevelT), 1.35) * 1.48 + pow(max(0.0001, outerTurn), 1.65) * 2.25;
   float nz = inversesqrt(1.0 + slope * slope);
-  vec3 N = normalize(vec3(n2.x * slope * nz + crownGrad.x, n2.y * slope * nz + crownGrad.y, nz));
+  vec2 crownSlope = vec2(isoX * 0.006, isoY * 0.024) * (1.0 - bevelT * 0.65);
+  vec3 N = normalize(vec3(n.x * slope * nz + crownSlope.x, n.y * slope * nz + crownSlope.y, nz));
 
-  // View vector with gentle perspective across the dock width
-  vec3 V = normalize(vec3((u - 0.5) * 0.16 - uTilt.x * 0.08, (v - 0.5) * 0.10 - uTilt.y * 0.06, 1.0));
+  float obTiltX = -0.80 + uTilt.x * 0.28 * uSparkleAmt;
+  float obTiltY = -0.80 + uTilt.y * 0.24 * uSparkleAmt;
+  vec2 obL = normalize(vec2(obTiltX, obTiltY));
+  float obLit = clamp(dot(n, obL), 0.0, 1.0);
+  float obOpp = clamp(-dot(n, obL), 0.0, 1.0);
+
+  vec3 V = normalize(vec3((u - 0.5) * 0.20, (v - 0.5) * 0.12, 1.0));
   float ndotv = clamp(dot(N, V), 0.001, 1.0);
 
   // Underlying recessed silver plate geometry
@@ -213,118 +204,167 @@ void main() {
   float pillHalfH = max(1.0, radius - inset);
   float pillR = min(pillHalfH, radius * 0.75);
 
-  // Continuous solid-glass Snell refraction (n = 1.54 optical glass) scaled by true local slab thickness
-  float slabThick = radius * (0.14 + 0.24 * heightZ);
-  vec2 offG = snellOffset(N, V, ndotv, 1.540, slabThick);
-  vec2 offR = snellOffset(N, V, ndotv, 1.522, slabThick);
-  vec2 offB = snellOffset(N, V, ndotv, 1.564, slabThick);
+  // Full flint-crystal Snell refraction (n = 1.750) + strong Cauchy RGB dispersion (1.712 / 1.750 / 1.798)
+  float fres = 0.0744 + 0.9256 * pow(max(0.0001, 1.0 - ndotv), 4.2);
+  float fresBoost = 1.0 + 0.95 * fres;
+  float glassThick = radius * (0.36 - 0.09 * bevelT) * fresBoost;
+  vec2 offG = snellOffset(N, V, ndotv, 1.750, glassThick);
+  vec2 offR = snellOffset(N, V, ndotv, 1.712, glassThick);
+  vec2 offB = snellOffset(N, V, ndotv, 1.798, glassThick);
 
   vec2 sampleAt = xy + offG;
-  vec2 sampleR = xy + offG + (offR - offG) * 2.2;
-  vec2 sampleB = xy + offG + (offB - offG) * 2.2;
+  vec2 sampleR = xy + offG + (offR - offG) * 3.0;
+  vec2 sampleB = xy + offG + (offB - offG) * 3.0;
 
-  vec3 subG = evalSubstrate(sampleAt, pillCx, radius, pillHalfW, pillHalfH, pillR);
-  vec3 subCol = vec3(
+  vec3 cG = evalSubstrate(sampleAt, pillCx, radius, pillHalfW, pillHalfH, pillR);
+  vec3 c = vec3(
     evalSubstrate(sampleR, pillCx, radius, pillHalfW, pillHalfH, pillR).r,
-    subG.g,
+    cG.g,
     evalSubstrate(sampleB, pillCx, radius, pillHalfW, pillHalfH, pillR).b
   );
+  vec3 cDispDelta = c - cG;
 
-  // Optional Satin / Matte chamfer micro-scatter — smoothly weighted by bevel slope (no hard inner edge!)
-  float chamferScatter = uMatteAmt * smoothstep(0.08, 0.85, bevelFactor);
-  if (chamferScatter > 0.01) {
+  // Continuous frosted micro-facet scatter along the outer chamfer for Satin / Matte finishes
+  // Smoothly ramps with bevelT^1.6 so there is NEVER a hard inner ring separating two pills
+  float frostWeight = uMatteAmt * pow(max(0.0001, bevelT), 1.6);
+  if (frostWeight > 0.01) {
     vec3 mj = hash32(xy);
-    float blurRad = 2.6 * chamferScatter;
-    vec2 jit = (mj.xy - 0.5) * 1.8 * chamferScatter;
-    vec3 b0 = evalSubstrate(sampleAt + jit, pillCx, radius, pillHalfW, pillHalfH, pillR);
-    vec3 b1 = evalSubstrate(sampleAt + vec2(blurRad, 0.0), pillCx, radius, pillHalfW, pillHalfH, pillR);
-    vec3 b2 = evalSubstrate(sampleAt - vec2(blurRad, 0.0), pillCx, radius, pillHalfW, pillHalfH, pillR);
-    vec3 b3 = evalSubstrate(sampleAt + vec2(0.0, blurRad), pillCx, radius, pillHalfW, pillHalfH, pillR);
-    vec3 b4 = evalSubstrate(sampleAt - vec2(0.0, blurRad), pillCx, radius, pillHalfW, pillHalfH, pillR);
-    vec3 frosted = (b0 + b1 + b2 + b3 + b4) * 0.20 + (mj.z - 0.5) * 0.022 * chamferScatter;
-    subCol = mix(subCol, frosted, chamferScatter * 0.65);
+    vec2 jit = (mj.xy - 0.5) * (2.6 * pxPerDp) * frostWeight;
+    float rad = (3.6 * pxPerDp) * frostWeight;
+    vec3 f0 = evalSubstrate(sampleAt + jit, pillCx, radius, pillHalfW, pillHalfH, pillR);
+    vec3 f1 = evalSubstrate(sampleAt + vec2(rad, 0.0), pillCx, radius, pillHalfW, pillHalfH, pillR);
+    vec3 f2 = evalSubstrate(sampleAt - vec2(rad, 0.0), pillCx, radius, pillHalfW, pillHalfH, pillR);
+    vec3 f3 = evalSubstrate(sampleAt + vec2(0.0, rad), pillCx, radius, pillHalfW, pillHalfH, pillR);
+    vec3 f4 = evalSubstrate(sampleAt - vec2(0.0, rad), pillCx, radius, pillHalfW, pillHalfH, pillR);
+    vec3 frosted = (f0 + f1 + f2 + f3 + f4) * 0.20 + (mj.z - 0.5) * 0.032 * frostWeight;
+    c = mix(cG, frosted, frostWeight * 0.72) + cDispDelta * (1.0 - frostWeight * 0.35);
   }
 
-  // Refracted mask of the recessed silver indicator under the glass
+  // Exact refracted silver selector plate mask + soft recessed drop shadow in pigment
   float pillDist = pillSdf(sampleAt, pillCx, radius, pillHalfW, pillHalfH, pillR);
-  float pillFeather = 0.9 + 1.8 * chamferScatter;
+  float pillFeather = (0.9 + 2.2 * frostWeight) * pxPerDp;
   float silver = 1.0 - smoothstep(-pillFeather, pillFeather, pillDist);
   float pigment = 1.0 - silver;
+  float pillShadowDist = pillSdf(sampleAt - vec2(1.4, 1.8) * pxPerDp, pillCx, radius, pillHalfW, pillHalfH, pillR);
+  float pillAo = smoothstep(4.2 * pxPerDp, -0.5 * pxPerDp, pillShadowDist) * pigment;
 
-  // Soft internal ambient occlusion right beside the recessed silver inlay
-  float pillAoDist = pillSdf(sampleAt - vec2(1.0, 1.4), pillCx, radius, pillHalfW, pillHalfH, pillR);
-  float pillAo = smoothstep(3.6, -0.6, pillAoDist) * pigment;
+  // Smooth monolithic glass volume shading (deep bottom-right flop + outer edge absorption trough; ZERO inner shadow!)
+  float chamferShade = 1.0 - bevelT * (0.20 * obOpp + 0.05 * (1.0 - obLit));
+  float troughPos = (eDp - 1.8) / 1.15;
+  float edgeTrough = 1.0 - exp(-(troughPos * troughPos)) * (0.32 * obOpp + 0.12 * (1.0 - obLit)) * (1.0 - 0.45 * uMatteAmt);
+  float flopCoord = isoY * 0.80 + (isoX / 4.75) * 0.45;
+  float flopShade = (1.0 - 0.70 * smoothstep(0.15, 1.05, flopCoord) * (0.42 + 0.58 * obOpp) * pigment)
+      * chamferShade * edgeTrough * (1.0 - fres * 0.18 * bevelT * obOpp) * (1.0 - pillAo * 0.30);
 
-  // True Beer-Lambert volume depth shading through the single solid glass body
-  float pathLen = (0.45 + 0.55 * heightZ) / max(0.45, ndotv);
-  vec3 volumeTint = mix(vec3(1.0), clamp(uDockRgb * 1.35 + vec3(0.18), 0.25, 1.0), pigment * 0.35);
-  vec3 glassAtten = exp(-vec3(0.14, 0.22, 0.20) * pathLen * pigment);
-  // Subtle natural directional volume shading across the whole slab (top-left lit, bottom-right deeper)
-  vec3 Lkey = normalize(vec3(-0.42 + uTilt.x * 0.25, -0.62 + uTilt.y * 0.20, 0.66));
-  vec3 Lrim = normalize(vec3(0.55, 0.58, 0.60));
-  float bodyShade = 0.86 + 0.16 * clamp(dot(N, Lkey), 0.0, 1.0);
-  // Subtle dark internal edge depth right at the very outer wall (total internal reflection darkening)
-  float outerWallDark = 1.0 - 0.28 * smoothstep(0.07, 0.0, d) * (1.0 - 0.45 * uMatteAmt);
+  vec3 rgb = c * flopShade;
+  float lum = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+  rgb = mix(rgb, max(vec3(0.0), vec3(lum) + (rgb - vec3(lum)) * 1.12) * 0.88, pigment);
 
-  vec3 rgb = subCol * volumeTint * glassAtten * bodyShade * outerWallDark * (1.0 - pillAo * 0.26);
+  // Subtle metallic rim catch on the recessed silver plate beneath the glass
+  float pillRimMask = smoothstep(-3.0 * pxPerDp, -1.1 * pxPerDp, pillDist) * (1.0 - smoothstep(-1.1 * pxPerDp, 0.2 * pxPerDp, pillDist));
+  vec2 pillEdgeVec = sampleAt - vec2(clamp(sampleAt.x, pillCx - (pillHalfW - pillR), pillCx + (pillHalfW - pillR)), radius);
+  float pillLit = clamp(dot(normalize(pillEdgeVec + vec2(0.0001, 0.0001)), obL), 0.0, 1.0);
+  rgb += silver * pillRimMask * (0.05 + 0.16 * pillLit) * vec3(1.00, 0.90, 0.70) * (1.0 - rgb * 0.40);
 
-  // Subtle metallic flake glint embedded inside the deep pigment substrate (visible through the glass)
+  // Metallic flake sparkle + Beer-Lambert internal diffusion
   vec3 texBase = (
-    evalSubstrate(sampleAt + vec2(1.4, 0.0), pillCx, radius, pillHalfW, pillHalfH, pillR) +
-    evalSubstrate(sampleAt - vec2(1.4, 0.0), pillCx, radius, pillHalfW, pillHalfH, pillR) +
-    evalSubstrate(sampleAt + vec2(0.0, 1.4), pillCx, radius, pillHalfW, pillHalfH, pillR) +
-    evalSubstrate(sampleAt - vec2(0.0, 1.4), pillCx, radius, pillHalfW, pillHalfH, pillR)
+    evalSubstrate(sampleAt + vec2(1.5, 0.0) * pxPerDp, pillCx, radius, pillHalfW, pillHalfH, pillR) +
+    evalSubstrate(sampleAt - vec2(1.5, 0.0) * pxPerDp, pillCx, radius, pillHalfW, pillHalfH, pillR) +
+    evalSubstrate(sampleAt + vec2(0.0, 1.5) * pxPerDp, pillCx, radius, pillHalfW, pillHalfH, pillR) +
+    evalSubstrate(sampleAt - vec2(0.0, 1.5) * pxPerDp, pillCx, radius, pillHalfW, pillHalfH, pillR)
   ) * 0.25;
-  float flake = smoothstep(0.02, 0.085, dot(subG - texBase, vec3(0.2126, 0.7152, 0.0722)));
-  vec2 flakeCell = floor((sampleAt - vec2(uPlateShiftPx, 0.0)) / 1.7);
+  float flake = smoothstep(0.018, 0.082, dot(cG - texBase, vec3(0.2126, 0.7152, 0.0722)));
+  vec2 flakeCell = floor((sampleAt - vec2(uPlateShiftPx, 0.0)) / (1.6 * pxPerDp));
   vec2 lightTilt = vec2(
-    (uTilt.x * 0.55 + (u - 0.5) * 0.12 - 0.08) / 1.6,
-    (uTilt.y * 0.55 + (v - 0.5) * 0.10 - 0.08) / 1.6
+    (uTilt.x * 0.62 * uSparkleAmt + (u - 0.5) * 0.14 - 0.10) / 1.75,
+    (uTilt.y * 0.60 * uSparkleAmt + (v - 0.5) * 0.10 - 0.10) / 1.75
   );
-  float glint = pow(max(0.0, flakeGlint(flakeCell, lightTilt, 0.036)), 1.4);
-  vec3 flakeHue = mix(normalize(max(subG, vec3(0.08))), vec3(1.0, 0.92, 0.74), 0.40);
-  rgb += pigment * uSparkleAmt * flake * glint * flakeHue * (1.0 - chamferScatter * 0.7) * 0.75;
+  float g0 = flakeGlint(flakeCell, lightTilt, 0.032);
+  float gN = flakeGlint(flakeCell + vec2(1.0, 0.0), lightTilt, 0.072);
+  float gS = flakeGlint(flakeCell - vec2(1.0, 0.0), lightTilt, 0.072);
+  float gE = flakeGlint(flakeCell + vec2(0.0, 1.0), lightTilt, 0.072);
+  float gW = flakeGlint(flakeCell - vec2(0.0, 1.0), lightTilt, 0.072);
+  float core = pow(max(0.0001, g0), 1.35) * (1.0 - 0.65 * frostWeight);
+  float bloom = (pow(max(0.0001, gN), 2.2) + pow(max(0.0001, gS), 2.2)
+      + pow(max(0.0001, gE), 2.2) + pow(max(0.0001, gW), 2.2)) * 0.18;
+  float pathLen = 0.75 + 0.38 * bevelT + 0.25 * (1.0 - ndotv);
+  vec3 beerAtten = exp(-vec3(0.20, 0.44, 0.36) * pathLen);
+  float internalTrans = 1.0 - fres * 0.62;
+  vec3 pigmentDir = normalize(max(cG, vec3(0.08)));
+  vec3 flakeHue = mix(pigmentDir, vec3(1.00, 0.90, 0.68), 0.36);
+  rgb += pigment * uSparkleAmt * flake * internalTrans * beerAtten * flakeHue * (core * 1.35 + bloom * 0.58) * (1.0 - rgb * 0.28);
 
-  // Subtle brushed metal angle sheen on the recessed silver selector
-  float pillSheen = silver * exp(-pow(((sampleAt.x - pillCx) / max(1.0, pillHalfW)) - uTilt.x * 0.75, 2.0) / 0.50);
-  rgb += vec3(1.0, 0.96, 0.88) * pillSheen * 0.07;
+  // Brushed silver angle sheen (using x*x, never pow(negative, 2.0))
+  float sheenDx = ((sampleAt.x - pillCx) / max(1.0, pillHalfW)) - uTilt.x * 0.85;
+  float pillSheen = uSparkleAmt * silver * exp(-(sheenDx * sheenDx) / 0.42);
+  rgb += vec3(1.00, 0.94, 0.80) * (pillSheen * 0.07) * (1.0 - rgb * 0.40);
 
-  // Schlick Fresnel for optical crown/flint glass (F0 = 0.048)
-  float fres = 0.048 + 0.952 * pow(1.0 - ndotv, 4.6);
+  // Total Internal Reflection along the chamfer (sin theta_c = 1 / 1.75 = 0.571)
+  float sinInternal = sqrt(max(0.0, 1.0 - N.z * N.z));
+  float tir = smoothstep(0.50, 0.64, sinInternal) * bevelT;
+  float tirSpark = tir * (0.35 + 0.65 * obLit) * bloom * flake * uSparkleAmt * pigment * (1.0 - 0.45 * uMatteAmt);
+  rgb += tirSpark * uDockGlow * 1.65;
+  // Warm internal caustic glow transmitted out the opposing bottom-right bevel
+  float oppCaustic = tir * pow(max(0.0001, obOpp), 1.3) * (0.35 + 0.65 * fres) * (1.0 - 0.35 * uMatteAmt);
+  rgb += mix(uDockGlow * 2.2, vec3(1.00, 0.84, 0.56), 0.35) * oppCaustic * mix(0.65, 0.25, silver);
 
-  // Unified surface reflection of the continuous studio environment via R = reflect(-V, N)
+  // Unified continuous skylight/window reflection via R = reflect(-V, N) across the ENTIRE glass piece
+  float reflShift = uReflMoveAmt * (uShift - 2.0) * 0.72;
+  float tiltReflX = uTilt.x * 0.42 * uSparkleAmt;
+  float tiltReflY = uTilt.y * 0.30 * uSparkleAmt;
   vec3 R = reflect(-V, N);
-  float reflParallax = uReflMoveAmt * (uShift - 2.0) * 0.45 - uTilt.x * 0.35;
-  vec3 envCol = sampleStudioEnv(R, reflParallax);
-  // Roughness smoothly transitions from polished flat glass (0.14) to subtle satin/matte on the chamfer
-  float surfRough = mix(0.14, mix(0.16, 0.44, uMatteAmt), bevelFactor);
-  vec3 envSoft = mix(envCol, vec3(dot(envCol, vec3(0.30, 0.59, 0.11))) * vec3(1.02, 0.96, 0.88), chamferScatter * 0.55);
+  float envX = isoX * 0.52 + R.x * 1.85 + reflShift - tiltReflX;
+  float envY = isoY * 0.65 + R.y * 1.75 - tiltReflY;
+  vec3 env = sampleSurroundings(envX, envY);
+  float darkMul = 1.0 - env.z * mix(0.24, 0.10, silver) * (0.65 + 0.35 * bevelT);
+  rgb *= darkMul;
 
-  // Physically based GGX specular from key light (top-left) — smoothly sweeps over the chamfer curvature
-  vec3 Hkey = normalize(Lkey + V);
-  float ndothKey = clamp(dot(N, Hkey), 0.0, 1.0);
-  float specKey = ggxD(ndothKey, surfRough) * (0.048 + 0.952 * pow(1.0 - clamp(dot(Hkey, V), 0.0, 1.0), 5.0));
+  float travelCoord = isoX + reflShift * 1.90 - tiltReflX * 1.40;
+  float et1 = (travelCoord + 1.15) / 2.10;
+  float et2 = (travelCoord - 2.15) / 1.55;
+  float edgeTravel = clamp(0.42 + 0.72 * exp(-(et1 * et1)) + 0.58 * exp(-(et2 * et2)), 0.20, 1.35);
 
-  // Secondary opposing internal glass caustic (light entering top-left, refracting & bouncing out lower-right chamfer)
-  float oppMask = smoothstep(0.15, 0.92, dot(N.xy, normalize(vec2(0.58, 0.81))));
-  float internalCaustic = oppMask * bevelFactor * (0.28 + 0.72 * fres) * (1.0 - 0.45 * uMatteAmt);
-  vec3 causticCol = mix(uDockGlow * 2.2, vec3(1.0, 0.86, 0.64), 0.35);
+  // Smooth chamfer Fresnel + side grazing specular (NO inner shoulder line!)
+  float bevelRough = mix(0.20, 0.44, uMatteAmt);
+  float fresBevel = bevelT * (0.06 + 0.94 * pow(max(0.0001, obLit), 1.30)) * (0.24 + 0.76 * fres)
+      * (0.45 + 0.55 * outerTurn) * edgeTravel;
 
-  // Subtle top-left rim grazing Fresnel catchlight strictly at the physical chamfer edge
-  float topLeftCatch = smoothstep(0.10, 0.95, dot(N.xy, normalize(vec2(-0.52, -0.85))));
-  float bevelSheen = topLeftCatch * bevelFactor * fres * mix(0.95, 0.55, uMatteAmt);
+  vec3 LsideL = normalize(vec3(-0.95, -0.16, 0.24));
+  vec3 LsideR = normalize(vec3( 0.95, -0.16, 0.24));
+  float dL = clamp(dot(N, LsideL), 0.0, 1.0);
+  float dR = clamp(dot(N, LsideR), 0.0, 1.0);
+  float wrapL = smoothstep(0.26, 0.88, dL) * bevelT * (0.40 + 0.60 * outerTurn);
+  float wrapR = smoothstep(0.26, 0.88, dR) * bevelT * (0.40 + 0.60 * outerTurn);
+  float ggxSide = bevelT * (ggxHalf(N, V, LsideL, bevelRough) * 0.78 + ggxHalf(N, V, LsideR, bevelRough) * 0.68);
+  float sideChamfer = (wrapL * 0.46 + wrapR * 0.38 + ggxSide * mix(0.50, 0.36, uMatteAmt))
+      * edgeTravel * mix(0.90, 0.45, silver);
+  float matteSatin = frostWeight * (0.10 + 0.22 * obLit * edgeTravel) * (1.0 - 0.35 * env.z);
+  // Single continuous reflection weight across crown + chamfer (no split face/bevel jump!)
+  float surrSpec = (env.x * 0.28 + env.y * 0.22) * mix(0.88, mix(1.38, 0.76, uMatteAmt), bevelT);
+  float warmSpec = surrSpec * mix(1.0, 0.44, silver)
+      + fresBevel * mix(0.60, 0.40, uMatteAmt) * mix(0.82, 0.42, silver)
+      + sideChamfer + matteSatin * mix(0.75, 0.35, silver);
+  vec3 warmAmber = vec3(1.00, 0.84, 0.54);
+  rgb += warmAmber * warmSpec * (1.0 - rgb * 0.30);
 
-  // Combine transmitted solid-glass volume + Fresnel reflection + unified GGX specular + internal caustic
-  float reflWeight = mix(0.16, 0.82, fres) * mix(1.0, 0.55, silver);
-  rgb = mix(rgb, rgb + envSoft * 0.85, reflWeight);
-  rgb += vec3(1.00, 0.95, 0.86) * min(0.85, specKey * 0.24) * mix(1.0, 0.50, silver);
-  rgb += vec3(1.00, 0.91, 0.74) * bevelSheen * mix(0.85, 0.42, silver);
-  rgb += causticCol * internalCaustic * mix(0.55, 0.25, silver);
+  // Prismatic Fresnel diffraction fringes ONLY along the true outer crystal edge (zero inner pill ring!)
+  float diffScat = 1.0 - 0.52 * uMatteAmt * bevelT;
+  float rM = smoothstep(5.4, 0.3, eDp) * (0.18 + 0.82 * obLit) * diffScat;
+  float fR = exp(-eDp * 0.55) * cos(eDp * 1.35 - 0.55) * rM;
+  float fG = exp(-eDp * 0.57) * cos(eDp * 1.62 - 0.55) * rM;
+  float fB = exp(-eDp * 0.60) * cos(eDp * 1.90 - 0.55) * rM;
+  float dg = (0.42 + 0.58 * fres) * mix(0.118, 0.065, silver);
+  rgb += vec3(fR, fG, fB) * dg;
 
-  // Crisp subtle outer physical rim hairline (only the true outer 1.2px edge of the cut crystal)
-  float outerLip = smoothstep(1.6, 0.2, d * radius);
-  float lipLight = 0.25 + 0.75 * clamp(dot(n2, normalize(vec2(-0.65, -0.76))), 0.0, 1.0);
-  rgb += vec3(1.00, 0.92, 0.78) * outerLip * lipLight * mix(0.38, 0.22, uMatteAmt);
+  // Moving warm intense highlight ONLY along the true outer physical crystal rim
+  float sideCatch = pow(max(0.0001, abs(n.x)), 1.25) * (0.45 + 0.55 * smoothstep(0.45, -0.55, n.y));
+  float edgeDir = clamp((0.88 * pow(max(0.0001, obLit), 1.15) + 0.68 * sideCatch + 0.08) * edgeTravel, 0.0, 1.45);
+  float edgeSharp = mix(1.0, 0.68, uMatteAmt);
+  float outEdgeCore = smoothstep(mix(0.88, 1.35, uMatteAmt), 0.04, eDp);
+  float outEdgeGlow = smoothstep(mix(2.25, 3.05, uMatteAmt), 0.20, eDp);
+  float outerInt = (outEdgeCore * 1.05 + outEdgeGlow * 0.48) * (0.28 + 0.72 * edgeDir) * (0.60 + 0.40 * fres) * edgeSharp;
+  float hotCore = outEdgeCore * 0.85 * edgeDir * edgeSharp;
+  rgb += vec3(1.00, 0.77, 0.36) * outerInt + vec3(0.37, 0.45, 0.38) * hotCore;
 
   gl_FragColor = vec4(clamp(rgb, 0.0, 1.0), outerAlpha);
 }
