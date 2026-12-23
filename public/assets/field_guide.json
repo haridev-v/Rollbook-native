@@ -1,0 +1,787 @@
+[
+  {
+    "id": "start",
+    "title": "Choosing an exposure in ten seconds",
+    "keywords": "quick start urgent exposure mixed light",
+    "lines": [
+      ">Decide what must still be readable. Take a reading in that light. Check whether the resulting shutter speed will draw motion the way you want.",
+      "##The face and the shutter",
+      "A friend is standing under an awning. The metal shutter behind her is lit by the sun. Both appear grey enough to meter. You want her expression and the lettering behind her to interact. Which reading matters?",
+      "Start by asking which loss would spoil the picture. If the joke needs the expression, a barely visible face is a failure. If it needs the outline of her head against a word, the same black shape might be perfect.",
+      "##A practical sequence",
+      "1. Check the exposure index (EI) on the meter. On a zoom, set the focal length before reading. Start with f/5.6 if you have no strong preference about depth of field.",
+      "2. For the expression, hold a grey card beside the face in the same shade. Fill the metering area and note the shutter speed. For the silhouette, read a midtone in the brighter background.",
+      "3. If the shutter is too slow, open the lens. At f/5.6 and 1/60, changing to f/4 and 1/125 gives about the same exposure with less motion blur.",
+      "4. Lock the reading or set it manually. Recompose, focus and wait. Repeat the reading if the light on her changes.",
+      "!Already know the exposure? Keep it. A white bus entering the background can change an automatic reading while the light on the face stays exactly the same."
+    ]
+  },
+  {
+    "id": "stops",
+    "title": "Exposure in shutter speeds",
+    "keywords": "aperture shutter ISO EI stop triangle f number",
+    "lines": [
+      ">At a fixed aperture, twice the time gives twice the exposure. At a fixed time, opening from f/8 to f/5.6 does the same.",
+      "##What film receives",
+      "Exposure at a point on film is the light arriving there per unit area, accumulated over time. The scene supplies the light. The aperture restricts the cone of rays. The shutter decides how long the film receives them. The film responds according to its sensitivity and development.",
+      "Changing the ISO dial on a loaded camera changes the meter’s advice. If time and aperture stay fixed, the film receives exactly the same light. Rating ISO 400 film at EI 200 asks a functioning meter for one stop more.",
+      "##Read the fractions first",
+      "The denominator is upside down relative to exposure. A camera displaying 500 usually means 1/500 second. A seconds mark, as in 2″, means two whole seconds. At f/8, compare these with 1/500.",
+      "|Time|Exposure|Change",
+      "|1/2000|One quarter|−2 stops",
+      "|1/1000|One half|−1 stop",
+      "|1/500|Reference|0",
+      "|1/250|Twice|+1 stop",
+      "|1/125|Four times|+2 stops",
+      "##Why the aperture numbers look strange",
+      "The f-number is focal length divided by entrance pupil diameter. Light admitted roughly follows area. Multiply the f-number by √2 to halve that area. The rounded sequence is f/2, 2.8, 4, 5.6, 8, 11, 16, 22.",
+      "!You can skip memorising the sequence. In Av, move the aperture until the shutter time doubles or halves. You just moved one stop. A single dial click may be only a fraction of one."
+    ]
+  },
+  {
+    "id": "priority",
+    "title": "Aperture, time and a moving subject",
+    "keywords": "Av Tv M camera settings priority movement",
+    "lines": [
+      ">Choose the thing you refuse to compromise. Fix time for movement, aperture for depth, or both when the light stays still.",
+      "##The missing reference in Tv",
+      "Suppose the camera reads f/8 at 1/250 in Av. Change to Tv and select 1/250 while pointing at the same patch. You should see about f/8. The reference survived the change of mode. Now turn to 1/500. The camera should open to f/5.6.",
+      "|Shutter|Aperture|Same light at the film",
+      "|1/125|f/11|More movement",
+      "|1/250|f/8|Starting point",
+      "|1/500|f/5.6|Less movement",
+      "|1/1000|f/4|Shallower focus",
+      "##When the lens runs out",
+      "At the long end of an f/3.5–5.6 zoom, f/4 is impossible. If the camera is already at f/5.6 and 1/500, demanding 1/1000 loses a stop. A flashing aperture can be the camera telling you exactly that. Return to 1/500, change the light, or deliberately accept the loss.",
+      "##Two reasons for blur",
+      "Camera shake moves the whole view. Subject movement can blur a face while every sign behind it stays crisp. A stabilizer can help with the first. To change the second, change time, wait for a pause or move with the subject.",
+      "!Try two frames of someone crossing a doorway. Make one at 1/500 and another at 1/60 with equivalent exposure. Look separately at the door edge, hands and feet."
+    ]
+  },
+  {
+    "id": "grey",
+    "title": "What 18% grey actually solves",
+    "keywords": "gray card grey incident reflectance metering colour calibration",
+    "lines": [
+      ">Take the card to the light you want to measure. An 18% card in sunlight and the same card in shade should give different readings.",
+      "##Pigment and illumination",
+      "A matte grey surface reflecting approximately 18% of incident visible light is a repeatable target. Double the illumination and the same card sends about twice as much light toward the meter. Halve the reflectance in the original light and the meter sees about half as much.",
+      "A reflected reading combines these two variables. Even a tiny spot meter cannot separate them. A card holds reflectance steady so that you can compare illumination. An incident meter instead measures incoming light at the subject.",
+      "##Why not use coloured paper?",
+      "A known, stable surface can be calibrated for a given light and film. A coloured surface can reflect strongly in one part of the spectrum and poorly elsewhere. Daylight, a red shop sign and an LED can give it very different readings. A meter, a phone and orthochromatic film may disagree. A neutral card reduces that uncertainty.",
+      "##Make a reading",
+      "Place the card at the subject facing roughly as the important surface faces. Follow the card’s angle instructions, avoid glare, and check that your body or phone has not shaded it. Fill the metered region. Read, lock, remove the card and recompose.",
+      "!18% describes the card. Meter calibration and the final scan’s middle tone are separate matters. Follow the instructions for your card and test your combination before adopting any permanent half-stop adjustment."
+    ]
+  },
+  {
+    "id": "compare",
+    "title": "Two grey cards, three possible pictures",
+    "keywords": "backlight cafe road face aluminium shadow highlights reading",
+    "lines": [
+      ">Use the same card twice, at one EI and aperture. The ratio of shutter times tells you how different the two pools of light are.",
+      "##An experiment without taking a picture",
+      "At f/8, you get 1/1000 in the sun and 1/125 under the awning. Imagine opening the shutter for 1/1000, then twice that time at 1/500, twice again at 1/250 and again at 1/125. The difference is three stops.",
+      "|You choose|Sunlit card|Shaded card",
+      "|1/1000|Reference|−3 stops",
+      "|1/500|+1 stop|−2 stops",
+      "|1/250|+2 stops|−1 stop",
+      "|1/125|+3 stops|Reference",
+      "##What the road cannot tell you",
+      "A road that appears mid-grey might genuinely have the right reflectance. It can still be receiving eight times as much light as your friend. Reflective aluminium is harder again. Its angle can send you a reflection of the sky.",
+      "Changing 1/1000 to 1/500 is a coherent decision if you want the shade two stops below its reference. If you want normal brightness in the shade, the example needs 1/125. Neither result follows from the road being grey.",
+      "##Two subjects matter equally",
+      "If the bright sign and the shaded expression both need texture, compare the actual brightest and darkest details too. The cards measured only the lighting difference. Black fabric in shade and white lettering in sun may be much farther apart.",
+      "!Try changing where the person stands. Moving one step toward the edge of the awning can reduce contrast while preserving your framing."
+    ]
+  },
+  {
+    "id": "seven",
+    "title": "The 7-stop rule, tested",
+    "keywords": "seven stops dynamic range latitude exposure zones 128 contrast",
+    "lines": [
+      ">Use seven stops as a scene-contrast exercise. A seven-stop brightness difference is 128 to 1. It does not guarantee that your film or scan will hold both ends.",
+      "##Count intervals between readings",
+      "At a fixed EI and aperture, meter the darkest texture you care about and the brightest texture you care about. Exclude the sun, bare bulbs and reflections that may go white. Suppose the readings are 1/15 and 1/2000.",
+      "1/15 → 1/30 → 1/60 → 1/125 → 1/250 → 1/500 → 1/1000 → 1/2000. Eight readings, seven intervals. Rounded shutter markings make this just over seven stops. For any pair, use log₂(longer time ÷ shorter time).",
+      "##Try placing the shadows",
+      "Set 1/60. The dark fabric receives two stops less than its own meter reading. The pale wall receives about five stops more than its own. If that wall loses its texture, moving to 1/125 makes the wall one stop darker and the fabric one stop darker too. The gap is unchanged.",
+      "##Three different ranges",
+      "Scene range is the measured spread. Recording range is the span you can use through this film, development and output. Exposure latitude is how far you can move the whole exposure and still meet your criteria. A high-contrast scene usually leaves less room to shift.",
+      "!Seven numbered zones from II through VIII have six intervals. A seven-stop span centred on a reference reaches 3½ stops either side. A usable negative need not put the reference halfway between its limits."
+    ]
+  },
+  {
+    "id": "zones",
+    "title": "Put a tone where you want it",
+    "keywords": "Zone System Ansel Adams exposure placement reflected spot metering",
+    "lines": [
+      ">A reflected reading tries to bring the measured patch toward a middle value. To keep a dark patch dark, give less exposure than its own reading suggests.",
+      "##The apparently backwards step",
+      "You point a spot meter at black cloth with a visible weave. It suggests 1/30 at f/8. If you use that setting, the meter has tried to brighten the cloth toward a middle tone. You want it darker with texture. Use about 1/125 at f/8. That is two stops less than the cloth reading.",
+      "|Intended tone|Zone shorthand|From its own reading",
+      "|Dark texture|III|−2 stops",
+      "|Middle tone|V|0",
+      "|Light texture|VII|+2 stops",
+      "Now meter a white shirt. At the same aperture it reads 1/500. Give that reading two stops more and you arrive at 1/125. Both placements agree. If the shirt reads 1/2000, the two placements disagree by two stops. You have discovered a contrast problem.",
+      "##Why people say “expose for the shadows”",
+      "In this method the shadow sets a lower bound on exposure. Reading the shadow and placing it below middle are two separate actions. A shadow already two stops below a correctly metered grey card needs no additional correction.",
+      "!This is a practical adaptation of tonal placement. The full Zone System includes testing, negative development and printing. Frames sharing a roll generally receive the same development. Rollbook’s Shadows and Highlights modes already apply the indicated shift."
+    ]
+  },
+  {
+    "id": "sun",
+    "title": "Sunny 16 without a meter",
+    "keywords": "sunny sixteen daylight cloudy outdoors emergency",
+    "lines": [
+      ">In clear, strong sunlight, try f/16 and a shutter time near 1 divided by the exposure index in seconds. Judge the shadows falling on the subject’s ground.",
+      "##Keep time fixed and read shadow edges",
+      "|Light on the subject|Starting aperture",
+      "|Clear sun, crisp shadow|f/16",
+      "|Hazy sun, softer edge|f/11",
+      "|Bright overcast, faint edge|f/8",
+      "|Heavy cloud, almost no edge|f/5.6",
+      "|Open shade with a view of sky|Try f/4, then check",
+      "These are estimates. Open shade under a wide sky and shade deep inside a shop can differ by several stops. A bright sky behind a face does not make the face sunlit.",
+      "##Which shutter speed is close enough?",
+      "At EI 400 the nominal time is 1/400. A camera with 1/500 gives about one third of a stop less. At 1/300 it gives about 0.4 stop more. If your dial has neither, trade an aperture stop for a time stop. Check the real dial before making that trade.",
+      "##A shutter ceiling changes the picture",
+      "EI 400 in full sun at f/16 and 1/400 becomes f/8 and 1/1600. On a camera that ends at 1/500, you cannot have that opening at that exposure without reducing the light. Stop down, change location or consider an ND filter.",
+      "!Sunny 16 is a valuable cross-check on an ageing meter. If it gives a wildly different answer, check EI, compensation, filters, light direction and the actual subject before trusting either number."
+    ]
+  },
+  {
+    "id": "latitude",
+    "title": "Film speed, latitude and pushing",
+    "keywords": "EI ISO slide E6 C41 push pull negative positive",
+    "lines": [
+      ">Decide the exposure index before the walk. Tell the lab separately if you want a development change. An EI written in a notebook does not change processing.",
+      "##What an acceptable negative means",
+      "A lab may recover a recognisable picture from a thin negative while the texture you cared about is already missing. A dense negative can preserve highlight separation yet exceed a particular scanner’s reach. “Usable” depends on what you want to see.",
+      "For colour negative film, check vulnerable shadows and leave enough exposure for them. With reversal film the processed transparency is the positive. Important highlights can wash out abruptly. Start at box speed and test smaller brackets when possible.",
+      "##A concrete distinction",
+      "Kodak describes Gold 200 as tolerating up to two stops under and three over. That is a stock-specific statement. A frame at either extreme can differ from the reference in colour, grain and retained detail. It says nothing about Ektar or Ektachrome.",
+      "Rating ISO 400 film at 800 asks for half the exposure. If you also request a one-stop push, extra development can raise density and contrast. It cannot fully restore unrecorded shadow information. The brighter values may become harder to print.",
+      "##Test a roll",
+      "Photograph one person beside patterned black fabric and a pale textured wall at −1, 0 and +1. Keep the framing and light steady. Ask for consistent scans and compare the negatives too.",
+      "!For an expired or respooled roll, first establish what the stock is, how it was stored and which process the lab accepts. A formula based only on age misses all three."
+    ]
+  },
+  {
+    "id": "meter",
+    "title": "Working with the phone meter",
+    "keywords": "Android Rollbook calibration Hold AE area spot",
+    "lines": [
+      ">Choose the loaded camera and verify the film EI. Tap the part of the preview you want to read. Check whether Rollbook reports Area weighted or Whole frame.",
+      "##What the phone knows",
+      "Rollbook estimates scene light from the phone’s automatic exposure time, lens aperture and sensitivity metadata. The phone may brighten a backlit subject, protect the sky or reach its own low-light limit. Its spectral response also differs from your film.",
+      "A solid marker shows the target. The dashed suggestion comes from nearby brightness and texture. It cannot know that the bright patch is a reflection, or that your photograph depends on a face staying dark. Tap again after moving.",
+      "##Make the phone useful",
+      "For a whole-frame reading, move close until the chosen reference fills the phone view. Keep it in the same light. Use Hold, return to your position and set the film camera. With area weighting the phone can still include surrounding tones. Neither mode promises a one-degree reading.",
+      "Choose Fix aperture for a shutter recommendation. Choose Fix shutter for the reverse. If a dial cannot reach the answer, read the residual difference. A displayed +0.8 EV means the selected combination gives more light than the target.",
+      "##Calibrate once, then question it",
+      "At the same EI and aperture, a trusted meter says 1/250 and the phone says 1/500. The phone needs one stop more exposure. Try +1 in Camera, EI & calibration. Repeat in sun and shade before saving a permanent correction.",
+      "!The phone does not see through a filter on the film lens. Clear any previous compensation, and avoid applying a filter or tone correction twice."
+    ]
+  },
+  {
+    "id": "focus",
+    "title": "Focus, scale and the edge of the frame",
+    "keywords": "hyperfocal distance zone focus rangefinder parallax perspective",
+    "lines": [
+      ">Choose your position for perspective. Choose the focal length for what fits. Focus where the important action will happen.",
+      "##Why a longer lens seems to compress space",
+      "Stay still, make a wide picture and crop it to match a longer lens. The sizes of near and far objects relative to one another stay the same. Walk backwards to keep a person the same size with the longer lens and the background now looks bigger relative to them. Position made the difference.",
+      "If a person must look tiny beside a painted face, back away from both and see how their sizes converge toward the real size ratio. Then choose the lens that removes distractions.",
+      "##Depth of field is a tolerance",
+      "Only one distance is exactly in focus. What else looks sharp depends on aperture, magnification, enlargement and viewing distance. A vintage scale was calculated for a particular tolerance. A large scan can reveal softness invisible in a small print.",
+      "On a marked lens, focus first. Find your chosen f-number on each side of the index and read the two distances opposite those marks. They estimate the near and far limits. A hyperfocal setting puts the far limit at infinity, where sharpness is just acceptable.",
+      "##A doorway exercise",
+      "Focus on the pavement seam where a walker will enter the rectangle of light. Check that there is margin in front of and behind the seam. Now watch hands, feet and background rather than chasing focus.",
+      "!With a separate finder, move your eye to the intended viewpoint and leave room at the edges at close distance. The taking lens looks from a slightly different position."
+    ]
+  },
+  {
+    "id": "street",
+    "title": "Compose first, then let something happen",
+    "keywords": "street timing advertisements juxtaposition ethics selection",
+    "lines": [
+      ">Build a frame that makes a specific encounter possible. Decide what would complete it and what would spoil it.",
+      "##The two looks",
+      "Find a face in an advertisement. Trace its gaze to the pavement. Place that crossing point where an approaching stranger will be visible against the simplest background. The composition has a question. Who is the advertisement looking at?",
+      "Before the person arrives, meter the light at the crossing point. Focus there. If the billboard is bright, make a second reading of its important texture. Decide how much of the print can disappear without losing the eyes.",
+      "##A few centimetres matter",
+      "A passer-by can appear to balance a head on a shelf or merely stand near a shop. Look for the tangent, the instant when two edges almost touch. Shift sideways or lower the camera before spending another frame. A second person can either establish scale or destroy the illusion.",
+      "##Make a useful sequence",
+      "Expose once on approach, once at the strongest alignment, and once just after separation if the moment warrants it. Later compare all three at contact-sheet size. Ask what changed the first reading of the picture. That difference is a practical timing lesson.",
+      "!A chance juxtaposition can suggest something false about a stranger. Before publishing, ask who becomes the joke, what a caption implies and whether a different frame preserves the humour without the harm."
+    ]
+  },
+  {
+    "id": "night",
+    "title": "Night, flash and long exposures",
+    "keywords": "tripod bulb reciprocity flash second curtain sync trails",
+    "lines": [
+      ">Choose the ambient exposure for the background. Decide separately whether flash should describe a moving subject. Long exposures may need a film-specific correction.",
+      "##Two images share one frame",
+      "Within ordinary flash sync limits, a short flash can record a crisp edge while the shutter keeps gathering ambient light. At fixed aperture and manual flash output, moving from 1/30 to 1/8 adds roughly two stops to the ambient image. The brief flash contributes about the same amount.",
+      "Rear-curtain sync puts the flash near the end. A moving person can leave a trail behind the final sharp outline. A long exposure can still record two visible faces if the ambient light on the face is strong.",
+      "##Time can stop behaving proportionally",
+      "In low light a film may need more time than the meter predicts. Use the data for the actual stock. ILFORD gives Delta 400 an exponent of 1.41 for its long-exposure calculation. For a metered 4 seconds, 4 raised to 1.41 gives roughly 7.1 seconds. For 10 seconds it gives about 26 seconds.",
+      "Use the formula only where its maker recommends it. Do not multiply the time by 1.41. On colour film the layers may also shift relative to one another.",
+      "##An easy mistake with filters",
+      "A six-stop filter takes 1/8 second to 8 seconds before reciprocity correction. If the phone metered the scene without the filter, apply the filter factor first. If the camera already read through the filter accurately, do not add it again.",
+      "!At night, brace the camera, keep light out of the finder if it affects metering and look at the entire frame for stray lamps."
+    ]
+  },
+  {
+    "id": "colour",
+    "title": "Why colour changes the reading",
+    "keywords": "ortho red filters spectral response polarizer ND tungsten Ektar",
+    "lines": [
+      ">Use neutral references to compare light. Then use the film’s colour response to predict which objects will separate or merge.",
+      "##A red jumper against a dark wall",
+      "To your eye, the red may dominate. On an orthochromatic film the red can lose much of its brightness. Two different pigments may become almost the same grey. More exposure lifts both together. It cannot create separation that the emulsion never recorded.",
+      "Look for a lighter background, a rim of side light or a different colour relationship. On Foma Ortho 400, try placing red lettering beside blue lettering on a pale surface. Photograph it on another film later and compare.",
+      "##White balance is part of the material",
+      "Tungsten-balanced film in daylight may render the street blue. A warm storefront can then become the visual anchor. If you ask the lab to neutralise every frame, the colour difference you intended could disappear. Put your preference in the scan instructions.",
+      "##Filters change the scene and the exposure",
+      "Rotate a polariser while watching reflections. A shop window can turn from a mirror into a doorway. Decide which picture you want before taking the reading. A phone beside the lens sees neither the same reflection nor the light loss through the filter.",
+      "An ND8 that means an eightfold filter factor costs three stops. A marked optical density of 0.9 also means about three stops. Check the maker’s notation.",
+      "!Try the same window twice, once with the strongest reflection and once with the weakest. Adjust exposure independently for each."
+    ]
+  },
+  {
+    "id": "roll",
+    "title": "Loading, changing and finishing rolls",
+    "keywords": "leader rewind reload counter half frame 120 switching",
+    "lines": [
+      ">Write a short roll ID on the cartridge. Record completed exposures and any blank positions separately. A camera counter may show the next frame or the remaining frames.",
+      "##When a roll is already inside",
+      "If you do not know how many positions have passed the gate, leave the count unknown. A confident zero is dangerous. Check the model’s counter convention. An ascending display of 12 can mean frame 12 is ready, with 11 completed.",
+      "After a manual load, watch for appropriate signs of film movement as you advance. Some rewind knobs only turn after cassette slack has been taken up. Never open a loaded back in daylight just to check.",
+      "##Changing a 35 mm roll partway",
+      "Record the last image, camera, format and position. Rewind by that camera’s procedure. Mark a protruding leader clearly as exposed in part. If the motor strains, stop. Keep the back shut. A changing bag or a lab is safer than a dark-looking room.",
+      "On reloading, the leader may sit at a different depth. If the camera permits it, advance past the used film with an opaque cap, flash disabled and exposure minimised. Leave a safety margin. Automatic loading and prewinding cameras may follow different sequences.",
+      "##Half-frame and 120",
+      "Twenty half-frames occupy approximately the length of ten full frames, but starting alignment and spacing vary. Do not plan a precise splice by arithmetic alone. A 120 roll’s capacity depends on the camera gate. A 6×6 camera commonly yields 12 frames and a 6×9 about eight.",
+      "!Ordinary 120 film winds onto a take-up spool. Finish winding and seal the backing paper. Never use a 35 mm rewind recipe for it."
+    ]
+  },
+  {
+    "id": "lab",
+    "title": "Read the negative before blaming the meter",
+    "keywords": "develop scan lab thin dense blank C-41 ECN-2 E-6",
+    "lines": [
+      ">Keep the roll ID with the lab order. Specify the actual emulsion, exposure index and intended process. Ask for the negatives back.",
+      "##A useful lab note",
+      "“F012. ILFORD Delta 400, metered at 400. Normal black-and-white development. Please keep the low-key night frames dark, avoid strong sharpening, and return the negatives in frame order.”",
+      "For respooled cinema film, confirm whether remjet is present and whether the lab handles the required process. Original VISION3 stock needs specialist handling. Do not infer processing from a reused cartridge label.",
+      "##Look at the strip",
+      "On a conventional negative, a clear or nearly clear image area with normal edge printing suggests little image exposure. If the edge markings you expect are also missing, investigate processing before diagnosing the shutter. Some bulk films have no useful edge markings.",
+      "A very dense negative can reflect heavy exposure, fog or development. Look at the spaces between frames. Fog extending into the margins points you toward a different cause than density confined neatly to each image.",
+      "##Separate capture from interpretation",
+      "A scanner can lift thin shadows until the picture looks bright and noisy. A different scan can make a usable dense negative look blocked. Ask for one frame rescanned with restrained contrast, then compare shadow texture and highlight separation.",
+      "!A reversal transparency is already a positive. The density clues above reverse in important ways. On slides, too much exposure makes the image pale."
+    ]
+  },
+  {
+    "id": "edit",
+    "title": "The contact sheet as a teacher",
+    "keywords": "critique cull review progress editing feedback",
+    "lines": [
+      ">Look at the entire roll once before zooming in. Make a selection of your own before reading anyone else’s verdict.",
+      "##Three passes",
+      "First pass, mark the pictures that interrupt your gaze. You do not need to know why yet. Second pass, find a picture that nearly works and name the single change that could help. Third pass, inspect the full scan for details that matter at the intended output size.",
+      "A soft photograph can make a precise observation. A technically excellent photograph can give you no reason to return. An automatic check of edges and tones cannot settle that question.",
+      "##Give an edit a job",
+      "If an advertisement is looking at a person, temporarily cover the brightest distraction with your hand. Does the exchange become clearer? Try a crop that removes the distraction. Restore the edge and check whether the crop also removed the clue that made the scale funny.",
+      "##Make the next roll different",
+      "When a frame fails, describe what you could have done before exposure. “Wait for the foot to clear the kerb” is usable. “Improve composition” is hard to act on. Keep one such instruction for the next walk.",
+      "Track experiments alongside keeper rates. A roll devoted to awkward light may produce fewer finished pictures and more learning. Compare similar conditions and similar editing standards.",
+      "!In Rollbook, Keep, Edit and Cull are labels. Cull does not erase the original. Technical feedback is optional. Judge fine focus from the full scan, never solely from a thumbnail."
+    ]
+  },
+  {
+    "id": "canon",
+    "title": "Canon EOS 50E in the field",
+    "keywords": "Elan IIE 55 AE lock partial evaluative AF 9.5 compensation",
+    "lines": [
+      ">For a face under an awning, start in Av. Select partial metering, check C.Fn 4 and 8, then lock a reading in the light on the face before recomposing.",
+      "##What the controls do",
+      "In Av, use the Main Dial to select aperture and watch the shutter speed. In Tv, choose time and watch the aperture. In M, use the Main Dial for time and the enabled rear Quick Control Dial for aperture. Metering gives a reference, and you decide whether to centre it.",
+      "With the standard button assignment, half-press to meter and focus. The star button locks exposure in an automatic exposure mode. Check for the lock symbol. If the star starts autofocus or darkens the finder, inspect C.Fn 4.",
+      "##Where the reading comes from",
+      "Partial covers about 9.5% of the frame. A small face inside that area can still be overwhelmed by a bright wall. Move closer or fill the area with a card. C.Fn 8 determines whether the partial area stays central or follows a selected focus point.",
+      "At a fixed aperture, if Av proposes 1/1000 and you want 1/500, use +1 exposure compensation with the rear dial enabled while metering is active. Verify the display. Return compensation to zero after the sequence.",
+      "##Before the next scene",
+      "Check the ISO display, compensation and AF mode. For several frames with unchanged light, consider reading in Av and transferring the same pair to M. A bright bus entering the frame then cannot move the exposure.",
+      "!Normal flash sync tops out at 1/125. A camera showing that speed repeatedly with flash in Av may be following C.Fn 9. See the two Custom Functions pages."
+    ]
+  },
+  {
+    "id": "cf1",
+    "title": "EOS 50E • Custom Functions 1–5",
+    "keywords": "CF C.Fn 1 2 3 4 5 rewind leader DX back button AF mirror lock",
+    "lines": [
+      ">Set the Command Dial to CF. Turn the Main Dial to the function number. Press the AE lock button to change its value. Check both digits and return to your shooting mode.",
+      "##01 • Rewind sound and speed",
+      "0 selects quiet automatic rewind. 1 selects faster automatic rewind. A motor that repeatedly struggles may indicate film resistance. Switching speed is not a repair.",
+      "##02 • Leave the leader out",
+      "0 winds the leader inside. 1 leaves it protruding. For mid-roll changes, write the roll ID and used position on the cassette immediately. A leader left out can look exactly like a fresh roll.",
+      "##03 • Film speed",
+      "0 uses automatic DX film speed. 1 selects manual film speed control. For a respool or a reused cassette, check the ISO display after loading. Use the ISO position and Main Dial to choose the intended speed, then return to your mode.",
+      "##04 • Focus and exposure lock",
+      "0 gives half-press AF and star-button AE lock. 1 puts AF on the star button and exposure lock on the half-press. 2 keeps half-press AF and makes the star button a depth-of-field preview. With settings 1 or 2 the usual 380EX flash exposure lock is unavailable.",
+      "##05 • Mirror vibration",
+      "0 gives normal timer and remote operation. 1 enables a mirror pre-release with a two-second delay in the relevant self-timer operation. Select the self-timer for the tripod sequence. Test the timing before the moment matters.",
+      "!Do not copy function numbers from another EOS generation. Photograph your current settings before changing a borrowed camera."
+    ]
+  },
+  {
+    "id": "cf2",
+    "title": "EOS 50E • Custom Functions 6–11",
+    "keywords": "CF C.Fn 6 7 8 9 10 11 flash rear curtain partial metering eye control",
+    "lines": [
+      ">For a night portrait with a moving background, check both flash timing and the ambient shutter speed. The two functions solve different problems.",
+      "##06 • Flash timing",
+      "0 fires at the first curtain. 1 selects rear-curtain timing with the built-in flash or compatible 380EX operation. Check the flash unit’s own controls. A walking person can appear at the end of the ambient streak.",
+      "##07 • AF illumination",
+      "0 allows automatic AF assistance. 1 suppresses it. For discreet low-light work, try 1 and pre-focus on a contrast edge if the camera hunts.",
+      "##08 • Partial reading and FE lock",
+      "0 keeps partial metering and flash exposure lock at the centre. 1 links them to the selected focus point. Automatic point selection returns this function to the centre. C.Fn 4 can separately change the lock button’s role.",
+      "##09 • Av with flash",
+      "0 allows the camera to choose an ambient shutter time. 1 fixes 1/125 in Av with flash. If a dim street disappears behind a well-lit face, check this setting. Allowing a slower time can restore background light while introducing movement.",
+      "##10 • Focus point display",
+      "0 allows the focusing point to flash. 1 suppresses the indication. It does not switch autofocus off.",
+      "##11 • Eye-controlled preview",
+      "0 enables the eye-operated depth-of-field preview on the 50E during the brief interval after One-Shot focus. 1 disables it. Check eye control and calibration first. The non-eye-control model differs.",
+      "!Try one change at a time. Return the dial from CF before testing. A darkened finder during preview is the working aperture becoming visible."
+    ]
+  },
+  {
+    "id": "zorki",
+    "title": "Zorki 4 and 4K • before you turn the dial",
+    "keywords": "USSR cock shutter speed forbidden 30 1 rangefinder Jupiter Industar",
+    "lines": [
+      ">Fully cock the shutter before changing speed. Never turn the speed dial across the gap between 30 and 1. These instructions are for the Zorki 4 and 4K.",
+      "##The order of operations",
+      "1. Establish whether the camera has already been wound. For the next frame complete the advance with the knob on the 4 or the lever on the 4K. Do not force a mechanism already at its stop.",
+      "2. Once cocked, lift the shutter speed selector. Rotate along the permitted sequence to the marked value, avoiding the forbidden gap. Lower it into engagement. Do not force it down to a uniform height.",
+      "3. Set the aperture on the lens. Focus by superimposing the two images on a vertical edge at the required distance. Compose and release without obstructing the rotating dial.",
+      "##Why the order matters",
+      "Winding repositions the timing mechanism. The scale can move as the shutter cycles. A dial that seems to give a plausible reading after release is not a reliable invitation to change speed. If resistance is unexpected, stop and check the exact version.",
+      "##Metering with a separate finder",
+      "Read the scene externally. At EI 100 in hard sunlight, f/16 and 1/125 is a practical approximation. For 1/500, open to about f/8. Use the markings on your example. Some bodies have different speed sequences.",
+      "!A plain “Zorki” label is insufficient to infer a dial layout. Check the model name. A 50 mm finder does not show the exact boundaries of a different focal length."
+    ]
+  },
+  {
+    "id": "mercury",
+    "title": "Mercury II CX • half-frame workflow",
+    "keywords": "Universal Tricor rotary wind T B counter 35mm",
+    "lines": [
+      ">Wind fully before selecting a shutter speed. Press the speed knob inward while turning. Do not cross directly between T and 1/1000.",
+      "##Set up one frame",
+      "Finish the normal advance and winding cycle. Confirm that the rewind control is in its forward position for shooting. Press the speed knob and align the desired marking with the body index. Set the lens aperture separately. Estimate or measure distance and transfer it to the focusing scale.",
+      "The finder is for framing. A clear view does not guarantee focus. For a repeatable street distance, measure a familiar doorway or pavement width once, then use it as a reference.",
+      "##A daylight example for Delta 400",
+      "Sunny 16 suggests f/16 at 1/400. On a dial with 1/300 and 1/1000, f/16 at 1/300 gives about 0.4 stop more. At 1/1000, f/11 gives roughly a quarter stop less than the original target. Choose the latter for movement if the top speed has been tested.",
+      "##Long times and counters",
+      "B holds the shutter open while you hold the release. T opens on one press and closes on another. Use support. A nominal 36-exposure roll can yield roughly twice as many half-frames, depending on loading, spacing and the roll. Set capacity to what your camera actually gives.",
+      "!A dial engraved 1000 does not prove a vintage shutter still delivers that time. Check a test roll or a measured shutter result before committing scarce slide film."
+    ]
+  },
+  {
+    "id": "retina",
+    "title": "Kodak Retina Reflex III",
+    "keywords": "Schneider Xenon Xenar Synchro Compur wheel counter selenium",
+    "lines": [
+      ">The setting wheel below the lens changes aperture first. To move the shutter speed, reach an end of the aperture scale and continue through the normal detent.",
+      "##Using an external reading",
+      "Suppose your meter suggests f/8 at 1/125. Watch the marked shutter speed as you turn the wheel. At the aperture limit you should feel a small change in resistance. Bring 125 to its index, then return the aperture to f/8 while checking the speed stays at 125.",
+      "The ordinary detent is distinct from a stiff, jammed or grinding mechanism. Stop if it will not move normally. These cameras use linked parts. Forcing a ring can make a repair much harder.",
+      "##The needle and the picture",
+      "With a functioning original meter, choose the shutter speed and adjust the setting wheel until the finder needle sits between its reference marks. Compare with a trusted meter in more than one light level. A weak selenium meter can be wrong by different amounts in bright and dim scenes.",
+      "##Counting the other way",
+      "The exposure counter runs down. On a 36-exposure load the manual starts with the diamond between 36 and 1. Complete the initial winding and release sequence until 36 is indicated. A properly set display of 24 remaining then means about 12 positions used. Enter 12 in Rollbook.",
+      "!The shutter runs from 1 second to 1/500 plus B. The 50 mm Xenon opens to f/1.9. The Xenar version opens to f/2.8. Check the lens engraving before taking a wide-open recommendation."
+    ]
+  },
+  {
+    "id": "lenses",
+    "title": "A lens changes the answer",
+    "keywords": "Canon EF 28-135 40 50 85 IS STM USM Schneider Xenon zoom",
+    "lines": [
+      ">Set focal length before metering. Check the widest aperture available at that setting. A lens’s printed maximum can be an optimistic number at the long end.",
+      "##EF 28–135 mm f/3.5–5.6 IS USM",
+      "At 28 mm the maximum is f/3.5. At 135 mm it is f/5.6. At the same shutter time the long end admits about 1⅓ stops less wide open. If you were at 1/250, the same exposure may need roughly 1/100. That change matters even with stabilisation.",
+      "Half-press and allow the view to settle. With a reassigned AF button the stabilizer may follow that button. For this particular lens Canon instructs switching IS off on a tripod. Avoid generalising that instruction to every stabilised lens.",
+      "##EF 40 mm f/2.8 STM and EF 50 mm f/1.8 STM",
+      "The 40 gives more context from the same position. Try keeping it level in a shop doorway. With the 50 at f/1.8, focus on the nearer eye and check how much the subject moves before release. At close range even a small shift can change the sharpest plane.",
+      "##EF 85 mm f/1.8 USM",
+      "The closest focusing distance is 0.85 m. Back up if you are inside that limit. For a candid portrait, start near 1/250 if light allows. At f/1.8, focus and recompose carefully. A nearby off-centre eye can leave the focus plane.",
+      "!For an unfamiliar manual lens, check the distance units, the aperture ring and whether the diaphragm closes when expected. Test the full sequence before loading."
+    ]
+  },
+  {
+    "id": "trouble",
+    "title": "When the picture does not match the plan",
+    "keywords": "troubleshooting blank roll underexposed shake shutter failure focus",
+    "lines": [
+      ">Change one variable at a time. Use the negative, your field note and a reference frame to separate a metering error from a camera or scan problem.",
+      "##The face is black and the street is right",
+      "Ask where you metered. The reading may have been accurate for the street. Repeat with the card in each light. If the difference is three stops, a one-stop correction cannot reproduce the shaded reference. Decide whether the foreground actually needs all three.",
+      "##The meter changes when I recompose",
+      "Check AE lock, metering mode, autofocus linkage, changing zoom aperture and any compensation. If the subject light is stable, set the measured pair manually. If the reading still changes, investigate the meter rather than following it around the frame.",
+      "##Every photograph looks soft",
+      "Compare stationary lettering and moving people. Uniform directional streaks suggest movement. A sharp pavement behind a blurred face suggests focus distance. A sharp negative with a soft file points to the scan. Test in bright light with support, one stationary target and several apertures.",
+      "##The film advance strains",
+      "Stop. Check the counter convention, rewind status and camera manual. Do not fight the mechanism. Treat uncertain film as exposed. If safe rewind fails, keep the back shut and arrange dark handling.",
+      "##One lesson for tomorrow",
+      "Choose one difficult location. Take a reading in each light, write the two shutter speeds down, then make one deliberate choice. At review, cover the exposure notes before looking. Which picture communicates the relationship you intended? The answer is the reason to learn the controls."
+    ]
+  },
+  {
+    "id": "begin45_discover",
+    "title": "Discover photography",
+    "keywords": "film digital smartphone beginner",
+    "lines": [
+      ">Photography starts with noticing, not buying a camera.",
+      "##Choose a medium",
+      "A phone is enough to learn timing, composition and light. Digital cameras offer immediate feedback and interchangeable lenses on many models. Film gives a finite number of exposures and delayed feedback, with recurring film, development and scanning costs.",
+      "##What do you enjoy?",
+      "Street photography rewards observation and timing; portraits reward communication and light; landscapes reward patience; wildlife often needs reach and fast autofocus. You do not need to choose a genre permanently.",
+      "##Try today",
+      "Photograph the same ordinary object from three viewpoints with your phone. Compare the backgrounds, not just the object.",
+      "!Do not buy equipment until you can explain what your current equipment prevents you from doing."
+    ]
+  },
+  {
+    "id": "begin45_buy",
+    "title": "Choose your first camera",
+    "keywords": "buy budget price used recommendations DSLR mirrorless compact",
+    "lines": [
+      ">Choose a camera you will actually carry, with controls you can understand and lenses you can afford.",
+      "##Budget · use what you have or buy used",
+      "Digital examples: Canon EOS 200D/Rebel SL2 or Nikon D3500 with kit zoom; Sony a6000 if you prefer a compact mirrorless body. Film examples: Canon EOS 50E or EOS 300 with an EF lens; a tested manual Pentax K1000 if you prefer mechanical controls. Older mechanical cameras can cost more than electronic bodies.",
+      "##Mid-range · more flexibility",
+      "Digital examples: Canon EOS R50, Nikon Z50 II or Sony a6400 with a standard zoom. Film: a serviced Nikon FM2 or Canon AE-1 Program if manual handling appeals to you. Check lens availability and service costs before choosing.",
+      "##Premium · only for a defined need",
+      "Digital examples: Canon EOS R8 or Sony a7 III with a suitable lens. Full frame is not necessary to learn and lenses may be larger and more expensive. Film: a serviced Nikon F3 or a premium rangefinder if its handling suits you; prestige does not improve composition.",
+      "##Compare total cost",
+      "Ask local sellers for current body, lens, battery, memory card or film and processing prices. These are illustrative equipment tiers, not live prices or verified availability. Used condition can change the ranking substantially.",
+      "##Inspect before buying",
+      "Check shutter, controls, viewfinder, battery compartment, lens mount, autofocus and sample images. For digital, inspect sensor condition and card writing. For film, check light seals, transport, rewind and meter; ask for a recent test roll. Inspect lenses for fungus, haze, scratches and sticky aperture blades. Prefer a return window.",
+      "!Never force an unfamiliar mechanism. Read the model manual and verify lens compatibility, including electronic aperture and autofocus support."
+    ]
+  },
+  {
+    "id": "begin45_equipment",
+    "title": "What equipment do I need?",
+    "keywords": "gear accessories battery memory card film",
+    "lines": [
+      ">Start with the smallest kit that lets you make photographs.",
+      "##Digital essentials",
+      "Camera, compatible lens, charged battery, supported memory card and a way to copy and back up files. A standard kit zoom is usually enough. Format a card in camera only after confirming its contents are backed up.",
+      "##Film essentials",
+      "Camera, compatible lens, fresh film of the correct format, batteries if required, and a plan for development and scanning. ISO 400 colour negative or black and white film is a flexible starting point; check local lab process support.",
+      "##Useful later",
+      "A strap, spare battery, blower, lens cloth and protective bag are practical. A tripod helps long exposures; a reflector helps portraits. Filters, flashes and additional lenses solve specific problems rather than being mandatory.",
+      "##Budget exercise",
+      "Write down the complete cost of your first month, including processing or storage. Compare it with the cost of the camera alone.",
+      "!Do not clean a sensor or delicate shutter curtain with a cloth. Follow the manufacturer's cleaning instructions."
+    ]
+  },
+  {
+    "id": "begin45_t5i_anatomy",
+    "title": "Camera anatomy · Canon Rebel T5i",
+    "keywords": "canon rebel t5i 700d kiss x7i anatomy body lens mount viewfinder mirror pentamirror shutter sensor vari angle touchscreen buttons",
+    "lines": [
+      ">Every interchangeable-lens camera is a light-tight box with a lens on the front, a shutter in the middle, and a sensor (or film) at the back. The Canon EOS Rebel T5i (EOS 700D) puts every essential control right under your fingers, plus a flip-out touchscreen that makes learning faster.",
+      "@img:guide_art/t5i_optical_path.png|Canon EOS Rebel T5i (700D) optical light path through the reflex mirror & pentamirror (left), and key physical controls on the rear and top plate (right).",
+      "##How light travels inside a DSLR",
+      "When you look through the Rebel T5i's optical viewfinder, you are seeing real light passing through the lens. Light enters the glass elements and aperture blades, hits a 45-degree reflex mirror, bounces up through a focusing screen and pentamirror, and exits the eyepiece.",
+      "When you press the shutter button all the way down, four things happen in milliseconds: the aperture closes to your chosen f-number, the mirror flips up out of the way (the viewfinder goes briefly black), the focal-plane shutter curtains travel across the 18 MP APS-C sensor to expose it, and the mirror drops back down.",
+      "##Front of the body & 18–55mm IS STM kit lens",
+      "| Part | Where it sits | What it does |",
+      "| Lens mount | Front centre | Red dot aligns EF lenses; white square aligns EF-S lenses such as the 18–55mm IS STM kit zoom |",
+      "| Lens release button | Right of the mount (looking at front) | Hold to twist the lens off — never force a lens without pressing it |",
+      "| Depth-of-Field preview | Lower-right edge of mount | Stops the lens down to your chosen aperture so you can preview background blur through the viewfinder |",
+      "| AF / MF switch | Side of the lens barrel | Switches between quiet STM autofocus and turning the front focus ring by hand |",
+      "| Stabilizer (IS) switch | Side of the lens barrel | Steadies handheld shots; switch OFF when locked on a tripod |",
+      "| Pop-up flash & button | Upper-left shoulder | Press the lightning-bolt button to raise the built-in flash in Creative Zone modes |",
+      "| IR remote sensor | Front of right handgrip | Receives wireless shutter signals from a Canon RC-6 infrared remote |",
+      "##Top plate, sides, back & bottom",
+      "| Part | Where it sits | What it does |",
+      "| Shutter button | Front of right grip | Two stages: half-press wakes the meter and locks focus; full-press takes the picture |",
+      "| Main Dial | Behind the shutter button | Serrated wheel your index finger rolls to change shutter speed, aperture, or ISO |",
+      "| ISO & DISP buttons | Top plate behind Main Dial | Dedicated ISO button for quick sensitivity changes; DISP turns the rear info screen on or off |",
+      "| Mode Dial & Power lever | Right top plate | 360-degree Mode Dial for exposure modes; 3-position lever switches OFF, ON, or Movie mode |",
+      "| Hot shoe | Top centre | Metal rail for an external speedlite or wireless flash trigger |",
+      "| Viewfinder, diopter & eye sensor | Back top centre | Spin the tiny wheel beside the eyepiece until the green numbers look crisp; the sensor below turns the LCD off near your eye |",
+      "| Vari-angle touchscreen | Back of body | Flips out and rotates for low-angle or overhead framing; supports tap-to-focus in Live View |",
+      "| SD card door & side ports | Right grip / left flank | Right side holds the SD card; left flap hides the 2.5mm wired remote (E3), 3.5mm mic, USB, and mini-HDMI ports |",
+      "| Battery door & tripod thread | Bottom plate | Holds the LP-E8 battery next to the 1/4-inch metal tripod socket |",
+      "##Reading the viewfinder bar",
+      "Half-press the shutter and look along the bottom edge inside the viewfinder. From left to right you will see shutter speed (e.g. 125 means 1/125 s, 0\"5 means half a second), aperture (e.g. 5.6 means f/5.6), the exposure level meter (-2..1..0..1..+2), ISO, shots remaining in the buffer, and a solid green focus-confirmation dot on the far right.",
+      "!Before shooting a single frame, adjust the diopter wheel beside the viewfinder while half-pressing the shutter until the green numbers at the bottom are tack-sharp. If the diopter is off, sharp photos will look blurry to your eye."
+    ]
+  },
+  {
+    "id": "begin45_t5i_controls",
+    "title": "Controls, dials & modes · Rebel T5i",
+    "keywords": "canon rebel t5i 700d buttons mode dial av tv manual program iso white balance picture style q button live view ae lock af point touchscreen",
+    "lines": [
+      ">You do not need to memorise every menu page. On the Canon Rebel T5i (EOS 700D), six physical controls handle 95% of real photography.",
+      "##The Mode Dial: leave the green box behind",
+      "The 360-degree Mode Dial is split into two halves. The Basic Zone (green A+, Flash Off, CA, Portrait, Landscape, Close-up, Sports, SCN) hides decisions from you. The Creative Zone — P, Tv, Av, and M — gives you deliberate control over the picture:",
+      "| Mode | You set | Camera sets | When to use it |",
+      "| P (Program) | ISO & exposure bias | Aperture + shutter | Fast walk-around when you still want RAW files and exposure compensation |",
+      "| Av (Aperture Priority) | Aperture (f-number) | Shutter speed | Everyday default: you control depth of field and background blur |",
+      "| Tv (Shutter Priority) | Shutter speed | Aperture | Moving subjects: freeze action or paint deliberate motion blur |",
+      "| M (Manual) | Both aperture & shutter | Meter needle only | Tricky light, consistent series, night work, or Bulb exposures |",
+      "##The Main Dial + Av ± combination",
+      "Because the Rebel T5i has one Main Dial instead of two, the Av ± button on the back right acts as a shift key. In Av mode, rolling the Main Dial changes aperture; holding Av ± while rolling it shifts Exposure Compensation brighter (+) or darker (-).",
+      "In M (Manual) mode, rolling the Main Dial alone changes shutter speed; holding Av ± while rolling the Main Dial changes aperture. Practice that thumb-and-index-finger pairing until you can do it without taking your eye from the viewfinder.",
+      "##The buttons you will use every day",
+      "| Button | Location | What it does |",
+      "| ISO | Top plate behind Main Dial | Press and roll the Main Dial (or tap the screen) to change sensor sensitivity without diving into menus |",
+      "| Q (Quick Control) | Right of LCD | Highlights every active setting on screen — tap any tile directly on the touchscreen or use the cross keys |",
+      "| Cross keys (Up/Down/Left/Right) | Around SET | Up = White Balance (WB), Down = Picture Style, Right = AF mode (One-Shot / AI Focus / AI Servo), Left = Drive / Self-timer |",
+      "| AF Point (+ / grid) | Top-right thumb | Lets you pick one of the 9 cross-type focus points (start with the centre point) instead of letting the camera guess |",
+      "| AE Lock (*) | Left of AF Point | Locks the current light reading for a few seconds so you can recompose without the exposure jumping |",
+      "| Live View (camera icon) | Right of viewfinder | Flips the mirror up to compose on the flip-out LCD — great for low angles, tripods, or 5x/10x manual-focus magnification |",
+      "| MENU, INFO & Playback | Left / lower right of LCD | MENU opens camera settings; INFO cycles rear displays and playback histograms; the triangle reviews your shots |",
+      "##A clean starting setup on the Rebel T5i",
+      "1. Slide the power lever to ON, set the Mode Dial to Av (Aperture Priority), and set the lens switch to AF.",
+      "2. Press Q, tap Image Quality, and select RAW (or RAW + L JPEG) so highlight and shadow data are preserved.",
+      "3. Press the AF Point button and select the single centre focus point. Press Right (AF) and choose One-Shot for still subjects.",
+      "4. Press the top ISO button and pick ISO 100 or 200 outdoors, or ISO 800–1600 indoors, so you always know what sensitivity you are shooting.",
+      "!Half-press to focus with the centre point on your subject's eye or main edge, keep holding half-way to recompose, then squeeze gently to release the shutter."
+    ]
+  },
+  {
+    "id": "begin45_controls",
+    "title": "Meet your camera",
+    "keywords": "power turn on load battery focus shutter buttons",
+    "lines": [
+      ">Learn the physical controls before worrying about perfect exposure.",
+      "##Turn it on",
+      "Find the power switch using the manual. Insert the specified charged battery in the marked orientation. Some mechanical film cameras have no power switch; batteries may power only the meter. Remove the lens cap.",
+      "##Digital setup",
+      "Insert a compatible card with power off, set date and time, choose JPEG or RAW+JPEG, select Auto or P, and choose single-shot autofocus for still subjects. Half-press the shutter to focus, then press fully. Review the image using playback.",
+      "##Film setup",
+      "Confirm the film format and loading instructions. Load in subdued light, engage the leader as specified and advance to the first frame. Set ISO if the camera does not read DX automatically. Never open the back until the film is fully rewound. Medium-format and unusual cameras have different loading procedures.",
+      "##Know the controls",
+      "Aperture controls light and depth of field; shutter time controls light and motion; ISO describes film sensitivity or digital exposure calibration. Focus determines the distance rendered sharp. Exposure compensation changes an automatic exposure target.",
+      "##Exercise",
+      "Find the shutter release, mode selector, focus control, exposure compensation and playback or frame counter on your camera. Consult its manual for anything unfamiliar."
+    ]
+  },
+  {
+    "id": "begin45_aperture",
+    "title": "Aperture & depth of field",
+    "keywords": "aperture f-stop depth of field bokeh circle of confusion diffraction sweet spot lens diaphragm",
+    "lines": [
+      ">Aperture is both a valve for light and a chisel for space. Optically, it is the stop that controls the angle of the light cone reaching your sensor — deciding both exposure and how much of the world from front to back looks sharp.",
+      "@img:guide_art/dof_ray_optics.png|Ray-optics mechanism of Depth of Field: stopping down blocks steep marginal rays, shrinking the out-of-focus blur disc (Circle of Confusion, c) on the sensor plane.",
+      "##What the f-number actually means",
+      "Inside your lens sits an iris of overlapping blades forming an entrance pupil of diameter D. The f-number N is simply the ratio of focal length f to that diameter: N = f / D. Because D is in the denominator, a small f-number (f/1.8, f/2.8) means a wide opening, and a large f-number (f/8, f/16) means a narrow pinhole.",
+      "Light throughput scales with the area of the opening (Area = πD² / 4). Doubling or halving the light — one full stop — therefore changes diameter by √2 (~1.414):",
+      "| Full stops | f/1.4 | f/2 | f/2.8 | f/4 | f/5.6 | f/8 | f/11 | f/16 |",
+      "| Relative light | 16x | 8x | 4x | 2x | 1x | 1/2 | 1/4 | 1/8 |",
+      "##How aperture makes depth of field possible (ray optics)",
+      "A lens satisfies the thin-lens relation (1/f = 1/u + 1/v) for only one exact object distance u at a time. Every point at that focused distance (P₀ in the diagram) projects a cone of rays that converges to a razor-sharp point on the sensor.",
+      "A point farther away or closer (P₁) converges slightly in front of or behind the sensor. By the time its rays cross the sensor plane, they have spread into a small circular disc called the Circle of Confusion (c).",
+      "Here is the key geometric insight: the width of that blur disc on the sensor is directly proportional to the aperture diameter D (c ∝ D · |Δz| / z). When you shoot wide open (large D), the ray cone is steep and wide, so even a slight focus mismatch produces a large blur disc — shallow depth of field.",
+      "When you stop down to f/8 or f/11 (small D), the iris trims away the steepest outer rays, narrowing the cone into a thin pencil of light. That same out-of-focus point P₁ now casts a tiny blur disc smaller than the eye's resolution threshold (c ≤ c_max, roughly 0.019 mm on the Rebel T5i's APS-C sensor) — so our eyes read it as tack-sharp. That acceptable sharpness zone in front of and behind P₀ is Depth of Field.",
+      "##The three levers of depth of field",
+      "1. Aperture (N = f / D): wider (f/2, f/3.5) steepens the ray cone for a thin slice of focus; narrower (f/8, f/11) narrows the cone and expands the sharp zone.",
+      "2. Subject distance (u): depth of field scales roughly with distance squared (DoF ∝ u²). Focusing close to a flower at 0.3 m gives paper-thin focus even at f/5.6; focusing on a building 20 m away renders almost the entire street sharp.",
+      "3. Focal length (f) & magnification: longer focal lengths (55mm vs 18mm) magnify background blur discs for the same subject distance, though if you walk back to keep the subject the exact same size in the frame, background compression changes more than true near-subject depth of field.",
+      "##Sweet spot, diffraction & choosing intentionally",
+      "Most lenses are softest wide open (due to lens aberrations) and sharpest around two stops down (f/5.6–f/8 on the Rebel T5i's 18–55mm IS STM). Stop down past f/11–f/16 and wave diffraction (Airy disc diameter d ≈ 2.44 · λ · N) softens the entire frame.",
+      "Do not default to maximum blur. Ask whether the background adds story or clutter: open up when you need isolation and intimacy; stop down to f/8 when the street, room, or horizon is part of what the photograph is about.",
+      "!Quick Rebel T5i drill: put a mug on a table near a window, set Av mode at 55mm, and shoot the exact same frame at f/5.6, f/8, and f/16. Watch how narrowing the ray cone turns the soft background chair into crisp geometry."
+    ]
+  },
+  {
+    "id": "begin45_aberrations",
+    "title": "Lens aberrations & optical flaws",
+    "keywords": "lens aberrations spherical chromatic loca laca dispersion coma astigmatism field curvature barrel pincushion distortion vignetting cos4 flare diffraction sweet spot",
+    "lines": [
+      ">No real lens is an ideal thin lens. Every piece of curved glass bends different wavelengths and off-axis rays slightly imperfectly — and understanding those optical flaws tells you how to control sharpness, character, and when to stop down.",
+      "@img:guide_art/lens_aberrations.png|Four core optical behaviours: spherical aberration (marginal vs paraxial focus), chromatic dispersion n(λ), geometric distortion & coma wings, and the aberration-vs-diffraction sweet spot.",
+      "##1. Spherical aberration: why stopping down sharpens a lens",
+      "A simple spherical glass surface refracts rays passing near its outer edge (marginal rays) slightly more strongly than rays near the optical axis (paraxial rays). Marginal rays cross the axis closer to the lens than paraxial rays, creating a soft halo around crisp detail wide open.",
+      "Stopping down the aperture physically blocks those outer marginal rays, leaving only the well-behaved central cone. That is the primary optical reason almost every lens gains micro-contrast and sharpness when stopped down 1–2 stops — and why modern lenses use precision-ground aspherical elements to correct outer curvature.",
+      "##2. Chromatic aberration: dispersion n(λ)",
+      "Glass bends shorter wavelengths (blue/violet) more strongly than longer wavelengths (red) because its refractive index depends on wavelength, n(λ). This dispersion splits white light into two distinct colour fringes:",
+      "| Type | Where you see it | Optical cause & fix |",
+      "| Longitudinal (LoCA) | Green/magenta edges in out-of-focus bokeh | Blue focuses slightly in front of red along the optical axis; improves noticeably when stopping down |",
+      "| Lateral (LaCA) | Purple/green fringes on high-contrast frame corners | Different colours magnify slightly differently off-axis; does not vanish by stopping down, but corrects cleanly in RAW software |",
+      "Higher-end lenses pair low-dispersion (UD/ED) glass with conventional crown/flint elements (achromatic or apochromatic doublets) to bring two or three wavelengths onto the exact same focal plane.",
+      "##3. Coma, astigmatism & field curvature",
+      "Off-axis point lights — streetlamps or stars near the corners of a night frame — expose three off-axis flaws:",
+      "Coma smears a point of light into a tiny comet or winged triangle pointing toward the corner because outer lens zones magnify off-axis rays differently from the centre. Stopping down 1–2 stops trims the outer rays and tames coma.",
+      "Astigmatism happens when rays in the radial (sagittal) plane and perpendicular (tangential) plane focus at slightly different distances, stretching corner points into tiny dashes or crosses.",
+      "Field curvature means the lens's true plane of sharpest focus is actually a shallow bowl (the Petzval surface) rather than a flat wall. If you focus on a brick wall at the centre, the corners may sit slightly behind or ahead of the flat APS-C sensor.",
+      "##4. Geometric distortion & vignetting",
+      "Distortion bends straight lines without blurring them. Wide-angle lenses (like the Rebel T5i's kit zoom at 18mm) typically show barrel distortion (straight edges bow outward), while telephoto settings show pincushion distortion (edges pinch inward). Distortion is a pure mapping error, not a loss of resolution.",
+      "Vignetting (corner darkening) comes from two sources: mechanical vignetting (lens barrels or hoods blocking steep off-axis rays, cured by stopping down) and natural optical falloff, which follows the cosine-fourth law (I ∝ cos⁴θ) — steeper angles θ strike the sensor more obliquely and from farther away.",
+      "##5. Aberrations vs diffraction: the optical sweet spot",
+      "If stopping down cures spherical aberration, LoCA, coma, and mechanical vignetting, why not shoot everything at f/22? Because light is a wave. Passing through a tiny aperture bends waves around the iris blades, spreading every ideal point into a fuzzy target called an Airy disc whose diameter grows linearly with f-number:",
+      "| Optical limit | Formula / scaling | Behaviour as you stop down (larger N) |",
+      "| Lens aberrations | Dominates at wide apertures (f/1.4–f/2.8) | Drops rapidly as outer rays are blocked |",
+      "| Diffraction (Airy disc) | d ≈ 2.44 · λ · N  (λ ≈ 0.55 μm green light) | Grows linearly; at f/16 on APS-C, d ≈ 21 μm (larger than 4–5 pixels) |",
+      "On the Rebel T5i's 18 MP APS-C sensor (~4.3 μm pixel pitch), diffraction begins softening fine detail past f/11 and becomes obvious at f/16–f/22. The crossover where aberrations have fallen and diffraction has not yet taken over — usually f/5.6 to f/8 — is your lens's optical sweet spot.",
+      "!Aberrations are not always enemies. Slight spherical glow, subtle corner vignetting, and warm flare give vintage lenses their unmistakable character. Know the physics so you can choose between clinical precision (f/5.6–f/8) and optical character wide open."
+    ]
+  },
+  {
+    "id": "begin45_shutter",
+    "title": "Shutter speed, curtains & bulb mode",
+    "keywords": "shutter speed focal plane curtain first second flash sync motion blur panning bulb mode long exposure tripod",
+    "lines": [
+      ">Shutter speed is how you sculpt time. A fast shutter slices a fraction of a second out of motion; a slow shutter lets movement accumulate into streaks, ghosts, and flow.",
+      "@img:guide_art/shutter_curtains.png|Vertical focal-plane shutter mechanics: full sensor exposure up to the ~1/200 s flash sync limit (left), versus a travelling slit at high shutter speeds (right).",
+      "##Inside the focal-plane shutter: two curtains",
+      "Directly in front of the Rebel T5i's sensor sits a vertical focal-plane shutter made of two lightweight blade assemblies: the first (front) curtain and the second (rear) curtain.",
+      "At slower speeds (up to roughly 1/200 s on the Rebel T5i), the first curtain travels all the way across to uncover the entire sensor, waits for the exposure duration, and then the second curtain follows to close it.",
+      "At faster speeds (1/500 s, 1/2000 s, 1/4000 s), the curtains cannot physically move any faster. Instead, the second curtain starts chasing the first curtain before it finishes crossing — sweeping a narrow travelling slit of light across the sensor. That is why every focal-plane DSLR has a maximum flash sync speed (~1/200 s on the T5i): any faster, and a brief flash burst only lights the slit, leaving a black bar across the frame.",
+      "##Reading shutter speeds & hand-holding",
+      "| Speed | What it does in the real world |",
+      "| 1/1000 s – 1/4000 s | Freezes running athletes, splashing water, birds in flight |",
+      "| 1/250 s – 1/500 s | Crisp candid walking, street gestures, kids |",
+      "| 1/60 s – 1/125 s | Still portraits; slight blur in swinging hands or fast vehicles |",
+      "| 1/15 s – 1/30 s | Panning cars/cyclists, intentional crowd blur (steady hands or brace) |",
+      "| 1 s – 30 s | Silky water, car light trails, night streets (tripod required) |",
+      "To avoid accidental camera shake handheld, use the reciprocal guideline: keep shutter speed at least 1 / (effective focal length). On the Rebel T5i's 1.6x APS-C crop sensor, at 55mm (~88mm equivalent), aim for 1/100 s or faster unless Image Stabilization is on and your stance is braced.",
+      "##Bulb mode: exposures longer than 30 seconds",
+      "In M (Manual) mode on the Rebel T5i, roll the Main Dial past 30\" until the screen reads BULB. In Bulb mode, the first curtain opens when you press the shutter and stays open until you let go — letting you expose for 45 seconds, 4 minutes, or longer for star trails, moonlit landscapes, or fireworks.",
+      "Because touching the camera body shakes a long exposure, mount the Rebel T5i on a tripod, turn lens IS OFF, use a wired RS-60E3 remote switch (2.5mm jack under the left flap) or a Canon RC-6 infrared remote, and cover the viewfinder eyepiece if bright light sits behind you.",
+      "!Try intentional motion in Tv mode: set 1/30 s, track a passing cyclist smoothly with your hips as you press the shutter, and keep following through. The cyclist stays sharp while the street streaks past."
+    ]
+  },
+  {
+    "id": "begin45_exposure",
+    "title": "Exposure, metering & the Zone System",
+    "keywords": "exposure triangle iso reciprocity metering evaluative partial center weighted 18 percent grey zone system ansel adams highlights shadows",
+    "lines": [
+      ">Exposure is not about getting the meter needle to zero. It is about deciding which tones in the scene deserve texture, and placing them accurately inside your sensor's or film's dynamic range.",
+      "@img:guide_art/zone_system_scale.png|Ansel Adams's 11-zone scale (1 stop per zone around the 18% grey Zone V meter target) and why digital RAW protects highlights while negative film protects shadows.",
+      "##The exposure balance & reciprocity",
+      "Aperture and shutter speed control the actual quantity of light hitting the sensor; ISO controls how strongly that signal is amplified (or how sensitive the film emulsion is). Halving the light with a one-stop narrower aperture (f/4 to f/5.6) while doubling the time (1/250 s to 1/125 s) delivers the exact same exposure — a principle called reciprocity.",
+      "In exposure terms, total luminous exposure is E = I · t, and every equivalent pair of aperture N and shutter time t shares the same Exposure Value: EV = log₂(N² / t). Each ±1 EV is one full stop (doubling or halving the light).",
+      "Higher ISO lets you shoot in dim rooms without blur, at the cost of electronic noise and slightly reduced dynamic range. Keep ISO as low as your shutter speed and aperture allow, but never fear raising ISO if the alternative is a blurry, missed moment.",
+      "##Why the camera meter gets fooled",
+      "Your Rebel T5i's reflected-light meter (Evaluative, Partial, Spot, or Center-Weighted) cannot know whether it is looking at a wedding dress or a lump of coal. It assumes every scene averages to middle grey (roughly 18% reflectance). Point it at bright snow or a sunlit white wall and it darkens the shot into muddy grey; point it at a black jacket in shadow and it overexposes it into washed-out grey.",
+      "In Av, Tv, or P mode, use Exposure Compensation (hold Av ± and turn the Main Dial): add +1 to +1.5 EV for snow or white sand so whites stay bright; dial -1 EV for dark scenes so blacks stay deep and rich.",
+      "##The Zone System in plain terms",
+      "Ansel Adams divided the tonal scale from pure black to pure white into 11 steps — Zones 0 through X — with each zone separated by exactly one stop of light. Your camera meter always tries to place whatever you measure onto Zone V (middle grey).",
+      "| Zone | Tone & texture | Real-world anchor |",
+      "| Zone 0–II | Pure black to barely textured darks | Deep night shadows, dark velvet |",
+      "| Zone III | Darkest shadows with clear texture | Dark foliage, black wool coat in shade |",
+      "| Zone IV | Open shadow | Dark skin in shade, shaded stone |",
+      "| Zone V | Middle grey (meter target) | Weathered concrete, green grass, grey card |",
+      "| Zone VI | Light midtone | Light skin in open light, pale sandstone |",
+      "| Zone VII–VIII | Bright textured highlights | Sunlit snow texture, bright clouds, white shirt |",
+      "| Zone IX–X | Glare & specular white | Direct sun reflections, light bulbs (no detail) |",
+      "##Digital vs film: which end to protect",
+      "Negative film forgives overexposure generously and loses detail abruptly in underexposed shadows — so meter for Zone III/IV shadows and let highlights roll off naturally. Digital sensors (like the Rebel T5i) are the opposite: clipped Zone X highlights are gone forever as flat white, whereas shadows can often be lifted cleanly in RAW. Protect your bright highlights first, and use the playback histogram (press DISP) to check that important brights are not slammed against the right wall.",
+      "!Use the Rebel T5i's Spot or Partial metering mode on a bright face or white shirt, then dial +1 EV (Zone VI) or +2 EV (Zone VII) deliberately — you are now placing tones instead of guessing."
+    ]
+  },
+  {
+    "id": "begin45_first",
+    "title": "Take your first photograph",
+    "keywords": "first photo exposure autofocus auto",
+    "lines": [
+      ">A successful first photograph is one you intended to make.",
+      "##Start in easy light",
+      "Choose a stationary subject near a window or outdoors in open shade. Avoid pointing the camera at the sun. Hold the camera with both hands, elbows relaxed, and check the edges of the frame.",
+      "##Make the exposure",
+      "Use Auto or P on a digital or automatic film camera. For manual cameras, set film ISO, start near f/5.6 and use a meter reading to choose shutter speed. If handheld speed is too slow, open the aperture or find brighter light. Focus on the subject, hold steady and release gently.",
+      "##Check the result",
+      "Digital: magnify the subject to inspect focus, and check for clipped highlights. Film: note settings and frame number, then compare the scan after development. A phone meter is an aid, not a calibrated guarantee.",
+      "##Exercise",
+      "Make three pictures of the same subject: eye level, low angle and closer. Decide which best expresses what interested you."
+    ]
+  },
+  {
+    "id": "begin45_emotion",
+    "title": "Photographs that carry emotion",
+    "keywords": "emotion mood storytelling motion blur bokeh focus timing gesture light quality atmosphere",
+    "lines": [
+      ">A sharp, well-exposed frame is only a record. A photograph carries emotion when your technical choices — blur, depth, focus, light, and timing — echo what the moment felt like to stand inside.",
+      "##Motion blur as energy and impermanence",
+      "Freezing everything at 1/2000 s can make a lively street look strangely sterile, like a waxed diorama. Dropping to 1/30 s or 1/15 s lets a passing bus smear into a ribbon of colour while a still commuter anchors the frame. Blur tells the viewer where time is rushing and where stillness lives.",
+      "##Bokeh and depth as intimacy or solitude",
+      "Shallow depth of field is not just about pretty circles of light; it is a psychological boundary. Melting a busy background behind a quiet face creates privacy and tenderness. Conversely, keeping a solitary figure sharp inside a vast, crisp landscape at f/8 emphasises scale, silence, or isolation.",
+      "##Deliberate focus placement",
+      "You do not always have to focus on the closest object. Focusing through a softly blurred foreground — a rain-streaked window, a doorway, a crowd's shoulders — turns the viewer into a quiet witness looking in. Shifting focus onto a hand holding a cup while the face softens into the background changes who the sentence is about.",
+      "##Light quality sets the emotional register",
+      "Hard, directional late-afternoon sun carves long shadows and drama — tension, grit, geometry. Soft window light or overcast sky wraps gently around faces — calm, vulnerability, honesty. Before lifting the camera, ask what the light already feels like, and let your subject step into it rather than fighting it.",
+      "##Wait for the micro-gesture",
+      "Emotion lives in the half-second before or after the obvious pose: the exhale after a laugh, a glance sideways, a hand resting on a railing, two strangers crossing paths in sync. Hold your framing steady, keep your finger half-pressed, and let the frame come alive inside the rectangle you built.",
+      "!When you review a photo that moves you, ask one question: which physical choice — blur, shadow, distance, or timing — made me feel that?"
+    ]
+  },
+  {
+    "id": "begin45_composition",
+    "title": "Composition from first principles",
+    "keywords": "composition design first principles framing edges corners negative space quadrants visual weight figure ground balance tension",
+    "lines": [
+      ">Composition is not a set of laws to obey. It is visual physics: how the human eye enters a rectangle, weighs shapes against emptiness, and reads relationships between everything you chose to include.",
+      "@img:guide_art/composition_physics.png|First-principles visual physics: tonal figure-ground separation with clean borders (1), quadrant visual weight and counterweights (2), and active negative space for anticipation (3).",
+      "##Decide what earns its place in the frame",
+      "Photography is an art of subtraction. Every element inside the four borders either strengthens your idea or dilutes it. Before pressing the shutter, ask: what is the subject, what supports it, and what is just noise? One step left, a slight crouch, or waiting two seconds for a bright car to pass often removes the noise completely.",
+      "##Patrol the edges and corners",
+      "Beginners stare at the centre of the viewfinder; experienced photographers scan the perimeter. A bright white sign clipped at the top edge, a lamppost sprouting out of a head, or a half-cut elbow pulls the viewer's eye straight out of the picture. Run your eye around all four edges before you release the shutter — clean edges hold attention inside the frame.",
+      "##Figure-ground separation",
+      "The brain parses an image in milliseconds by separating the subject (figure) from the backdrop (ground). You build separation through contrast in tone (light subject against dark shadow, or dark silhouette against a bright wall), contrast in colour, or contrast in sharpness. If a dark coat overlaps a dark doorway, take two steps sideways until a patch of sunlit plaster sits behind it.",
+      "##Negative space is active, not empty",
+      "Uncluttered sky, shadow, or blank wall is not wasted real estate — it gives the eye room to breathe and amplifies the subject's weight. Leaving generous space in the direction a person is looking or walking creates quiet anticipation; crowding them tightly against the frame edge creates claustrophobia and urgency. Both are valid tools when chosen on purpose.",
+      "##Quadrants, visual weight & balance",
+      "Think of the frame as a physical tray balanced on a pivot. Large objects, bright highlights, saturated colours, high-contrast edges, and human eyes all carry heavy visual weight. Placing a heavy subject in one quadrant and balancing it with a smaller counterweight or open negative space in the opposite quadrant creates dynamic equilibrium.",
+      "Centring a subject feels calm, monumental, or confrontational; shifting it off-centre into a quadrant introduces motion and tension. The popular 'rule of thirds' is simply one handy shortcut for off-centre balance — never a law.",
+      "##Pathways, geometry & interruption",
+      "Diagonals, railings, shadows, and architectural lines steer the viewer's gaze across the frame. Repeating patterns — windows, arches, chairs — establish a visual rhythm, and a single break in that rhythm (one open window, one person in red) becomes an instant focal point.",
+      "!Practice without taking a photo: lift the Rebel T5i, lock your eye on the four borders instead of the middle, and watch how small shifts of your feet make clutter vanish behind your subject."
+    ]
+  },
+  {
+    "id": "begin45_seeing",
+    "title": "Learn to see",
+    "keywords": "composition light timing ethics",
+    "lines": [
+      ">Composition is the arrangement of relationships, not a checklist of rules.",
+      "##Look before lifting the camera",
+      "Notice light direction, contrasting shapes, gestures, repetitions and the background. Move a little left or right to separate overlapping subjects. Wait for a meaningful gesture rather than taking many identical frames.",
+      "##Light and motion",
+      "Soft shade reduces contrast; side light reveals texture; backlight can produce silhouettes. A fast shutter freezes movement; a slower one can express it. Deliberate blur is a creative choice, not automatically a mistake.",
+      "##Photograph respectfully",
+      "Consider privacy, local rules, consent and the vulnerability of subjects. Avoid obstructing others or taking risks near roads. Ask permission where appropriate.",
+      "##Exercise",
+      "Choose one background and wait for a subject to complete it. Then make a second image that deliberately breaks your first composition."
+    ]
+  },
+  {
+    "id": "begin45_review",
+    "title": "Review and improve",
+    "keywords": "gallery keeper ratings backup editing",
+    "lines": [
+      ">Reviewing photographs is how experience becomes learning.",
+      "##Select with intention",
+      "Look at the whole set before editing. Ask what each picture communicates, whether the timing supports it, and what distracts. Compare similar frames. Do not judge a photograph only by sharpness.",
+      "##Diagnose one issue",
+      "If motion is unwanted, try a faster shutter. If focus missed, check focus mode and point. If the background distracts, change viewpoint or distance. If exposure missed, compare the light on the subject with the metered area.",
+      "##Keep a record",
+      "Record equipment, settings and observations in Rollbook. Use Gallery ratings to identify patterns, not to turn photography into a competition. Preserve originals and keep a separate backup; app backups are not a substitute for original photo storage.",
+      "##Exercise",
+      "Choose three pictures, write one strength and one experiment for each, then repeat the exercise next week.",
+      "!A low keeper rate is normal when experimenting. The goal is to learn what you intended and how to achieve it."
+    ]
+  }
+]

@@ -1,0 +1,5 @@
+{
+  "name": "Rollbook",
+  "description": "Analog film photography companion for tracking cameras, rolls, light metering, lab workflows, home development chemistry, field guides, and photo libraries.",
+  "requestFramePermissions": ["camera"]
+}

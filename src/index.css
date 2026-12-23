@@ -1,0 +1,83 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: 'Lora';
+  src: url('/fonts/lora_400.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Manrope';
+  src: url('/fonts/manrope_400.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Manrope';
+  src: url('/fonts/manrope_700.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --rb-dock: #6E1B2B;
+  --rb-header: #C8CFCF;
+  --rb-paper: #F7F6F1;
+  --rb-surface: #FFFFFF;
+  --rb-accent: #28615F;
+  --rb-highlight: #502832;
+  --rb-ink: #1C2021;
+  --rb-ink-muted: #5A6264;
+  --rb-header-ink: #181E1E;
+  --rb-dock-inactive: #FFF6EA;
+  --rb-dock-active: #3F1922;
+  --rb-border: rgba(28, 32, 33, 0.11);
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--rb-paper);
+    color: var(--rb-ink);
+    font-family: 'Manrope', system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    margin: 0;
+    padding: 0;
+  }
+}
+
+.font-serif-rollbook {
+  font-family: 'Lora', Georgia, serif;
+}
+
+.font-sans-rollbook {
+  font-family: 'Manrope', system-ui, -apple-system, sans-serif;
+}
+
+.rb-metallic-header {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--rb-header) 86%, white 14%) 0%,
+    var(--rb-header) 55%,
+    color-mix(in srgb, var(--rb-header) 88%, black 12%) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.14),
+    0 2px 10px rgba(0, 0, 0, 0.08);
+}
+
+.rb-card {
+  background-color: var(--rb-surface);
+  border: 1px solid var(--rb-border);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
