@@ -37,6 +37,7 @@ import { filmInCamera, isCompatible, isRollAvailable, PhotoNeed } from '../lib/s
 import { CameraMaterialComposition } from '../lib/materialLibrary';
 import { ENGRAVED_TITLE_STYLE, MachinedDeckCard } from './MachinedDeckCard';
 import { DetentStepper } from './PhysicalControls';
+import { ButtonKnurlLayer } from '../lib/buttonMaterialGl';
 
 interface TodayWorkspaceProps {
   mode: 'analog' | 'digital';
@@ -1070,9 +1071,12 @@ export const TodayWorkspace: React.FC<TodayWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenMeter(camera, loadedRoll)}
-                className="rb-machined-key inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl cursor-pointer whitespace-nowrap"
+                className="relative overflow-hidden rb-machined-key inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl cursor-pointer whitespace-nowrap"
               >
-                <Gauge className="w-3.5 h-3.5" /> Meter
+                <ButtonKnurlLayer accent={false} />
+                <span className="relative z-10 inline-flex items-center gap-1.5">
+                  <Gauge className="w-3.5 h-3.5" /> Meter
+                </span>
               </button>
 
               {!camera.digital ? (
@@ -1080,28 +1084,37 @@ export const TodayWorkspace: React.FC<TodayWorkspaceProps> = ({
                   <button
                     type="button"
                     onClick={() => onFinishRoll(loadedRoll.id, loadedRoll.count)}
-                    className="rb-machined-key inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-xl cursor-pointer whitespace-nowrap"
+                    className="relative overflow-hidden rb-machined-key inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-xl cursor-pointer whitespace-nowrap"
                   >
-                    <CheckCircle2 className="w-3.5 h-3.5" /> Finish roll
+                    <ButtonKnurlLayer accent={false} />
+                    <span className="relative z-10 inline-flex items-center gap-1">
+                      <CheckCircle2 className="w-3.5 h-3.5" /> Finish roll
+                    </span>
                   </button>
                 ) : (
                   <button
                     type="button"
                     onClick={() => onOpenLoadModal(camera)}
-                    className="rb-machined-key-accent inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-xl text-white hover:opacity-90 cursor-pointer whitespace-nowrap"
+                    className="relative overflow-hidden rb-machined-key-accent inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-xl text-white hover:opacity-90 cursor-pointer whitespace-nowrap"
                     style={{ backgroundColor: 'var(--rb-accent)' }}
                   >
-                    <Film className="w-3.5 h-3.5" /> Load film
+                    <ButtonKnurlLayer accent={true} />
+                    <span className="relative z-10 inline-flex items-center gap-1">
+                      <Film className="w-3.5 h-3.5" /> Load film
+                    </span>
                   </button>
                 )
               ) : (
                 <button
                   type="button"
                   onClick={() => onImportPhotos(camera.id, camera.name)}
-                  className="rb-machined-key-accent inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-xl text-white hover:opacity-90 cursor-pointer whitespace-nowrap"
+                  className="relative overflow-hidden rb-machined-key-accent inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-xl text-white hover:opacity-90 cursor-pointer whitespace-nowrap"
                   style={{ backgroundColor: 'var(--rb-accent)' }}
                 >
-                  <Upload className="w-3.5 h-3.5" /> Import
+                  <ButtonKnurlLayer accent={true} />
+                  <span className="relative z-10 inline-flex items-center gap-1">
+                    <Upload className="w-3.5 h-3.5" /> Import
+                  </span>
                 </button>
               )}
 

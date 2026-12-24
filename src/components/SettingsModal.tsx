@@ -459,9 +459,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   style={{ borderColor: 'var(--rb-border)' }}
                 >
                   <div>
-                    <h4 className="font-serif-rollbook text-base font-medium">Couple reflections to tilt</h4>
+                    <h4 className="font-serif-rollbook text-base font-medium">Dock tilt reflections</h4>
                     <p className="text-xs leading-snug" style={{ color: 'var(--rb-ink-muted)' }}>
-                      Shift glass reflections and incident light with viewing angle instead of keeping them still.
+                      Shift bottom dock glass reflections with viewing angle; machined surfaces, buttons, and top panel always stay live.
                     </p>
                   </div>
                   <button

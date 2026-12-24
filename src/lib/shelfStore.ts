@@ -385,7 +385,7 @@ export function createInitialState(): RollbookState {
       chamferFinish: 'glossy',
       glassMaterial: 'float',
       topFaceReflection: true,
-      tiltReflections: false,
+      tiltReflections: true,
       arCoatingEnabled: false,
       archivalPaperEnabled: true,
       fullBleedBase: true,
@@ -405,14 +405,14 @@ export function createInitialState(): RollbookState {
     chamferFinish: 'glossy',
     glassMaterial: 'float',
     topFaceReflection: true,
-    tiltReflections: false,
+    tiltReflections: true,
     arCoatingEnabled: false,
     archivalPaperEnabled: true,
     fullBleedBase: true,
     tactileEngine: 'auto',
     hapticsEnabled: true,
     mechanicalSoundEnabled: false,
-    glassDefaultsVersion: 6,
+    glassDefaultsVersion: 7,
     snoozedNeeds: [],
   };
 }
@@ -425,6 +425,7 @@ export function loadState(): RollbookState {
     const base = createInitialState();
     const migratedDefaults = (parsed.glassDefaultsVersion ?? 0) >= 4;
     const migratedArDefault = (parsed.glassDefaultsVersion ?? 0) >= 5;
+    const migratedTiltDefault = (parsed.glassDefaultsVersion ?? 0) >= 7;
     const rawThemeId = parsed.activeThemeId || DEFAULT_THEME.id;
     const matchedPreset = THEME_PRESETS.find((t) => t.id === rawThemeId);
     const resolvedThemeId = rawThemeId === 'custom' || matchedPreset ? rawThemeId : DEFAULT_THEME.id;
@@ -454,7 +455,9 @@ export function loadState(): RollbookState {
         ? parsed.topFaceReflection
         : true;
     const resolvedTilt =
-      typeof parsed.tiltReflections === 'boolean' ? parsed.tiltReflections : false;
+      migratedTiltDefault && typeof parsed.tiltReflections === 'boolean'
+        ? parsed.tiltReflections
+        : true;
     const resolvedAr =
       migratedArDefault && typeof parsed.arCoatingEnabled === 'boolean'
         ? parsed.arCoatingEnabled
@@ -493,7 +496,7 @@ export function loadState(): RollbookState {
           ? rawSavedMat.topFaceReflection
           : resolvedTopFace,
       tiltReflections:
-        typeof rawSavedMat?.tiltReflections === 'boolean'
+        migratedTiltDefault && typeof rawSavedMat?.tiltReflections === 'boolean'
           ? rawSavedMat.tiltReflections
           : resolvedTilt,
       arCoatingEnabled:
@@ -560,7 +563,7 @@ export function loadState(): RollbookState {
       tactileEngine: resolvedTactile,
       hapticsEnabled: resolvedHaptics,
       mechanicalSoundEnabled: resolvedSound,
-      glassDefaultsVersion: 6,
+      glassDefaultsVersion: 7,
       nextSerial: typeof parsed.nextSerial === 'number' ? parsed.nextSerial : base.nextSerial,
     };
   } catch {

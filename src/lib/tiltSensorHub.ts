@@ -19,12 +19,29 @@ export interface TiltSample {
 
 /**
  * Single fixed world-space key light direction for all material UI elements.
- * Upper-left overhead studio light (normalized): x = -0.361, y = -0.581, z = 0.732.
+ * Upper-left architectural light (normalized): x = -0.822, y = -0.441, z = 0.361.
  */
 export const FIXED_UI_LIGHT_DIR: readonly [number, number, number] = [
-  -0.361,
-  -0.581,
-  0.732,
+  -0.822,
+  -0.441,
+  0.361,
+];
+
+/**
+ * Overhead luxury hotel reception light source (~3 metres above the UI plane).
+ * High z-component (0.965) models a 3 m ceiling height with gentle forward-left offset;
+ * warm white (~3000K) linear RGB adds calm architectural hospitality radiance to all
+ * material surfaces without illuminating background paper, menus, or text.
+ */
+export const OVERHEAD_RECEPTION_LIGHT_DIR: readonly [number, number, number] = [
+  -0.14,
+  -0.22,
+  0.965,
+];
+export const OVERHEAD_RECEPTION_LIGHT_RGB: readonly [number, number, number] = [
+  1.06,
+  0.94,
+  0.78,
 ];
 
 class TiltSensorHub {
@@ -42,28 +59,53 @@ class TiltSensorHub {
   private lastCssEnabled: boolean | null = null;
   private lightRgbCss = '255, 250, 242';
 
-  private refAlpha: number | null = null;
-  private refBeta: number | null = null;
-  private refGamma: number | null = null;
+  private refWorld: [number, number, number] | null = null;
 
   private readonly sample: TiltSample = { x: 0, y: 0 };
 
   private readonly onOrientation = (e: DeviceOrientationEvent) => {
     if (this.paused) return;
     if (typeof e.gamma === 'number' && typeof e.beta === 'number') {
-      const a = typeof e.alpha === 'number' ? e.alpha : 0;
-      if (this.refBeta === null || this.refGamma === null) {
-        this.refAlpha = a;
-        this.refBeta = e.beta;
-        this.refGamma = e.gamma;
+      const deg = Math.PI / 180;
+      const a = (typeof e.alpha === 'number' ? e.alpha : 0) * deg;
+      const b = e.beta * deg;
+      const g = e.gamma * deg;
+      const cZ = Math.cos(a), sZ = Math.sin(a);
+      const cX = Math.cos(b), sX = Math.sin(b);
+      const cY = Math.cos(g), sY = Math.sin(g);
+
+      // Singularity-free W3C Z-X'-Y'' 3D rotation matrix columns (device axes in world space)
+      const x0 = cZ * cY - sZ * sX * sY;
+      const x1 = sZ * cY + cZ * sX * sY;
+      const x2 = -cX * sY;
+
+      const y0 = -sZ * cX;
+      const y1 = cZ * cX;
+      const y2 = sX;
+
+      const z0 = cZ * sY + sZ * sX * cY;
+      const z1 = sZ * sY - cZ * sX * cY;
+      const z2 = cX * cY;
+
+      if (!this.refWorld) {
+        this.refWorld = [z0, z1, z2];
+      } else {
+        // Gentle spherical nlerp adapts baseline posture smoothly with zero snaps
+        const rx = this.refWorld[0] * 0.994 + z0 * 0.006;
+        const ry = this.refWorld[1] * 0.994 + z1 * 0.006;
+        const rz = this.refWorld[2] * 0.994 + z2 * 0.006;
+        const rLen = Math.hypot(rx, ry, rz) || 1;
+        this.refWorld[0] = rx / rLen;
+        this.refWorld[1] = ry / rLen;
+        this.refWorld[2] = rz / rLen;
       }
-      let dAlpha = a - (this.refAlpha ?? a);
-      if (dAlpha > 180) dAlpha -= 360;
-      if (dAlpha < -180) dAlpha += 360;
-      const dGamma = e.gamma - this.refGamma;
-      const dBeta = e.beta - this.refBeta;
-      this.tx = Math.max(-1, Math.min(1, (dGamma + dAlpha * 0.45) / 28));
-      this.ty = Math.max(-1, Math.min(1, dBeta / 28));
+
+      // Project world baseline normal into current device frame (continuous across all 3D orientations)
+      const [rwX, rwY, rwZ] = this.refWorld;
+      const dx = x0 * rwX + x1 * rwY + x2 * rwZ;
+      const dy = y0 * rwX + y1 * rwY + y2 * rwZ;
+      this.tx = Math.tanh(-dx * 1.75);
+      this.ty = Math.tanh(dy * 1.75);
     }
   };
 
@@ -80,9 +122,7 @@ class TiltSensorHub {
     if (this.paused) {
       this.tx = 0;
       this.ty = 0;
-      this.refAlpha = null;
-      this.refBeta = null;
-      this.refGamma = null;
+      this.refWorld = null;
     }
   };
 
@@ -129,23 +169,25 @@ class TiltSensorHub {
   }
 
   /**
-   * Draw-phase read: advances smoothing at most once per frame timestamp, publishes
-   * unified scene lighting CSS variables for material UI controls (epsilon-gated),
-   * and returns a reusable mutable TiltSample (zero object allocation on hot path).
+   * Draw-phase read: advances smoothing at most once per frame timestamp, always publishes
+   * unified scene lighting CSS variables for machined controls (epsilon-gated), and returns
+   * a reusable mutable TiltSample (zeroed only when a specific caller like the bottom dock
+   * disables tilt reflections).
    */
   read(ts: number, enabled: boolean): TiltSample {
     if (ts !== this.lastStepTs) {
       const dt = this.lastStepTs > 0 ? Math.min(0.05, Math.max(0.001, (ts - this.lastStepTs) / 1000)) : 0.016;
       this.lastStepTs = ts;
       const alpha = 1 - Math.exp(-dt * 11);
-      if (enabled && !this.paused) {
+      if (!this.paused) {
         this.x += (this.tx - this.x) * alpha;
         this.y += (this.ty - this.y) * alpha;
       } else {
         this.x += (0 - this.x) * alpha;
         this.y += (0 - this.y) * alpha;
       }
-      this.syncMaterialLightCss(enabled ? this.x : 0, enabled ? this.y : 0, enabled);
+      // Machined buttons always respond to tilt + fixed & 3 m overhead lighting
+      this.syncMaterialLightCss(this.x, this.y, true);
     }
     this.sample.x = enabled ? this.x : 0;
     this.sample.y = enabled ? this.y : 0;
@@ -185,10 +227,19 @@ class TiltSensorHub {
     const castX = (-nx * 1.85).toFixed(2);
     const castY = (-ny * 2.15).toFixed(2);
 
+    // 3 m overhead warm-white reception downlight focal coordinates (subtle tilt parallax)
+    const ovx = OVERHEAD_RECEPTION_LIGHT_DIR[0] + sx * 0.28;
+    const ovy = OVERHEAD_RECEPTION_LIGHT_DIR[1] + sy * 0.26;
+    const ovLen = Math.hypot(ovx, ovy, OVERHEAD_RECEPTION_LIGHT_DIR[2]) || 1;
+    const ovSpecX = Math.max(20, Math.min(80, 50 + (ovx / ovLen) * 58));
+    const ovSpecY = Math.max(8, Math.min(62, 34 + (ovy / ovLen) * 58));
+
     const root = document.documentElement.style;
     root.setProperty('--rb-light-angle', `${angleDeg.toFixed(1)}deg`);
     root.setProperty('--rb-spec-x', `${specX.toFixed(1)}%`);
     root.setProperty('--rb-spec-y', `${specY.toFixed(1)}%`);
+    root.setProperty('--rb-overhead-x', `${ovSpecX.toFixed(1)}%`);
+    root.setProperty('--rb-overhead-y', `${ovSpecY.toFixed(1)}%`);
     root.setProperty('--rb-bevel-x', `${bevelX}px`);
     root.setProperty('--rb-bevel-y', `${bevelY}px`);
     root.setProperty('--rb-undercut-x', `${underX}px`);
@@ -222,9 +273,7 @@ class TiltSensorHub {
     this.ty = 0;
     this.x = 0;
     this.y = 0;
-    this.refAlpha = null;
-    this.refBeta = null;
-    this.refGamma = null;
+    this.refWorld = null;
   }
 }
 

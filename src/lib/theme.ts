@@ -406,13 +406,23 @@ export function resolveCameraMaterialTheme(
 ): ThemeSpec {
   const base = resolveBaseCameraEdition(camera);
   const custom = resolveCameraCustomization(camera);
-  if (!custom) return base;
+  const covering = resolveCameraCovering(base, camera?.name);
+  // Top panel is ALWAYS modelled after the actual camera's authentic rubber or leatherette wrap.
+  const resolvedHeaderHex = base.id.startsWith('auto_')
+    ? covering.coveringHex
+    : (custom?.palette?.headerHex ?? base.headerHex);
+  if (!custom) {
+    return {
+      ...base,
+      headerHex: resolvedHeaderHex,
+    };
+  }
   return {
     ...base,
     subtitle: custom.subtitle ?? base.subtitle,
     opticsBadge: custom.opticsBadge ?? base.opticsBadge,
     dockHex: custom.palette?.dockHex ?? base.dockHex,
-    headerHex: custom.palette?.headerHex ?? base.headerHex,
+    headerHex: resolvedHeaderHex,
     paperHex: custom.palette?.paperHex ?? base.paperHex,
     accentHex: custom.palette?.accentHex ?? base.accentHex,
     highlightHex: custom.palette?.highlightHex ?? base.highlightHex,
@@ -491,7 +501,7 @@ function resolveBaseCameraEdition(
     return CAMERA_MATERIAL_EDITIONS.auto_titanium_precision;
   }
 
-  // 5. Lathe-turned brass/nickel dial & diamond-knurled mechanical icons
+  // 5. High-precision electroplated anodized silver-chrome mechanical icons (never brass)
   if (
     n.includes('rolleiflex') ||
     n.includes('rolleicord') ||
@@ -506,7 +516,7 @@ function resolveBaseCameraEdition(
     n === 'nikon f' ||
     n.includes('nikon f2')
   ) {
-    return CAMERA_MATERIAL_EDITIONS.auto_knurled_brass;
+    return CAMERA_MATERIAL_EDITIONS.auto_satin_chrome_slr;
   }
 
   // 6. Brassed black rangefinder lacquer & dark medium-format / Bakelite classics
@@ -1484,6 +1494,199 @@ export function deriveCarouselHarmonizedPaper(
   return mixHex(liftedCarousel, spec.paperHex, 0.34);
 }
 
+export type ButtonFinishTier = 'knurled' | 'machined' | 'plastic';
+
+/**
+ * Classifies active camera hardware buttons into three authentic physical tiers:
+ * - 'plastic': cheaper / polycarbonate / point-and-shoot / toy / disposable / entry-level ABS bodies
+ * - 'knurled': precision German, Swedish, and Japanese mechanical/horological cameras
+ * - 'machined': consumer-grade & prosumer metal/anodised cameras (retains standard satin machined keys)
+ */
+export function resolveButtonFinishTier(
+  spec: ThemeSpec,
+  cameraName?: string | null,
+): ButtonFinishTier {
+  const n = (cameraName ?? '').trim().toLowerCase();
+
+  // 1. Cheaper / polycarbonate / ABS plastic cameras & toy/disposable bodies
+  if (
+    spec.dockSubstrate === 'bakelite' ||
+    n.includes('holga') ||
+    n.includes('diana') ||
+    n.includes('lomo') ||
+    n.includes('lc-a') ||
+    n.includes('smena') ||
+    n.includes('lubitel') ||
+    n.includes('h35') ||
+    n.includes('funsaver') ||
+    n.includes('quicksnap') ||
+    n.includes('sprite') ||
+    n.includes('harman') ||
+    n.includes('reusable') ||
+    n.includes('disposable') ||
+    n.includes('kodak m35') ||
+    n.includes('kodak m38') ||
+    n.includes('ultra f9') ||
+    n.includes('camp snap') ||
+    n.includes('vivitar') ||
+    n.includes('sureshot') ||
+    n.includes('sure shot') ||
+    n.includes('prima') ||
+    n.includes('autoboy') ||
+    n.includes('mju') ||
+    n.includes('stylus') ||
+    n.includes('olympus xa') ||
+    n.includes('xa2') ||
+    n.includes('xa3') ||
+    n.includes('eos 300') ||
+    n.includes('eos 500') ||
+    n.includes('eos 3000') ||
+    n.includes('rebel') ||
+    n.includes('kiss') ||
+    n.includes('snappy') ||
+    n.includes('af35') ||
+    n.includes('nikon f55') ||
+    n.includes('nikon f60') ||
+    n.includes('nikon f65') ||
+    n.includes('nikon f75') ||
+    n.includes('n55') ||
+    n.includes('n60') ||
+    n.includes('n65') ||
+    n.includes('n75') ||
+    n.includes('lite touch') ||
+    n.includes('l35af') ||
+    n.includes('one touch') ||
+    n.includes('dynax 3') ||
+    n.includes('dynax 4') ||
+    n.includes('dynax 5') ||
+    n.includes('maxxum 5') ||
+    n.includes('freedom') ||
+    n.includes('riva') ||
+    n.includes('espio') ||
+    n.includes('iqzoom') ||
+    n.includes('pc35') ||
+    n.includes('mz-') ||
+    n.includes('zx-') ||
+    n.includes('yashica t4') ||
+    n.includes('yashica t3') ||
+    n.includes('yashica t5') ||
+    n.includes('mf-1') ||
+    n.includes('mf-2') ||
+    n.includes('kyocera t') ||
+    n.includes('ricoh ff') ||
+    n.includes('myport') ||
+    n.includes('ricoh r1') ||
+    n.includes('simple ace') ||
+    n.includes('cardia') ||
+    n.includes('instax') ||
+    n.includes('polaroid') ||
+    n.includes('big mini') ||
+    n.includes('konica pop') ||
+    n.includes('c35 ef') ||
+    n.includes('c35 mf') ||
+    n.includes('af-1') ||
+    n.includes('af-10') ||
+    n.includes('superzoom') ||
+    n.includes('infinity') ||
+    n.includes('chinon') ||
+    n.includes('halina') ||
+    n.includes('hanimex') ||
+    n.includes('cosina') ||
+    n.includes('brownie') ||
+    n.includes('bakelite')
+  ) {
+    return 'plastic';
+  }
+
+  // 2. Precision German, Swedish & Japanese mechanical/horological cameras -> fine knurled buttons
+  if (
+    n.includes('leica') ||
+    n.includes('rolleiflex') ||
+    n.includes('rolleicord') ||
+    n.includes('rollei 35') ||
+    n.includes('retina') ||
+    n.includes('contax') ||
+    n.includes('zeiss') ||
+    n.includes('contaflex') ||
+    n.includes('contarex') ||
+    n.includes('ikonta') ||
+    n.includes('voigtlander') ||
+    n.includes('voigtländer') ||
+    n.includes('vitessa') ||
+    n.includes('bessa') ||
+    n.includes('prominent') ||
+    n.includes('exakta') ||
+    n.includes('linhof') ||
+    n.includes('hasselblad') ||
+    n === 'nikon f' ||
+    n.includes('nikon f ') ||
+    n.includes('nikon f2') ||
+    n.includes('nikon f3') ||
+    n.includes('nikon fm') ||
+    n.includes('nikon fe') ||
+    n.includes('nikon fa') ||
+    n.includes('nikon sp') ||
+    n.includes('nikon s2') ||
+    n.includes('nikon s3') ||
+    n.includes('35ti') ||
+    n.includes('28ti') ||
+    n.includes('nikon df') ||
+    n.includes('nikon zf') ||
+    n.includes('nikon z fc') ||
+    n.includes('nikonos') ||
+    n.includes('canon f-1') ||
+    n.includes('canon f1') ||
+    n === 'canon p' ||
+    n.includes('canon p ') ||
+    n.includes('canon p-') ||
+    n.includes('canon 7') ||
+    n.includes('canon vt') ||
+    n.includes('ftb') ||
+    n.includes('ql17') ||
+    n.includes('pen f') ||
+    n.includes('om-1') ||
+    n.includes('om-2') ||
+    n.includes('om-3') ||
+    n.includes('om-4') ||
+    n.includes('35 sp') ||
+    n.includes('35 rc') ||
+    n.includes('spotmatic') ||
+    n.includes('pentax lx') ||
+    n.includes('pentax mx') ||
+    n.includes('pentax kx') ||
+    n.includes('pentax 67') ||
+    n.includes('pentax 645') ||
+    n.includes('minolta cle') ||
+    n.includes('sr-t') ||
+    n.includes('srt') ||
+    n.includes('xd-7') ||
+    n.includes('xd7') ||
+    n.includes('xd11') ||
+    n.includes('tc-1') ||
+    n.includes('minolta xk') ||
+    n.includes('mamiya') ||
+    n.includes('bronica') ||
+    n.includes('x100') ||
+    n.includes('x-pro') ||
+    n.includes('gfx 50r') ||
+    n.includes('gw690') ||
+    n.includes('gsw690') ||
+    n.includes('klasse') ||
+    n.includes('gf670') ||
+    n.includes('tx-1') ||
+    n.includes('hexar') ||
+    n.includes('auto s2') ||
+    n.includes('gr1') ||
+    n.includes('gr21') ||
+    (!n && (spec.dockSubstrate === 'knurled_metal' || spec.headerSubstrate === 'knurled_dial'))
+  ) {
+    return 'knurled';
+  }
+
+  // 3. Consumer-grade & prosumer cameras -> retain standard machined buttons
+  return 'machined';
+}
+
 export function applyThemeToDocument(spec: ThemeSpec, cameraName?: string | null): void {
   const root = document.documentElement;
   const harmonizedPaper = deriveCarouselHarmonizedPaper(spec, cameraName);
@@ -1549,4 +1752,5 @@ export function applyThemeToDocument(spec: ThemeSpec, cameraName?: string | null
   root.style.setProperty('--rb-bg-vignette', tonalVignette);
   root.dataset.hwProfile = optics.hardwareProfile;
   root.dataset.bgMaterial = optics.bgMaterial;
+  root.dataset.buttonFinish = resolveButtonFinishTier(spec, cameraName);
 }

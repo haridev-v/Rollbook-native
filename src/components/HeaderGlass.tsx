@@ -327,8 +327,8 @@ vec3 sampleSurroundingsRadiance(
   float crossBar = 1.0 - crossGap * (0.94 * (1.0 - rough * 0.50));
   float skyContour = smoothstep(-0.08, 0.16, flatPerp + 0.035 * sin(flatDiag * 26.0));
   vec3 skyColor = mix(vec3(1.16, 1.11, 1.00), vec3(0.98, 0.94, 0.87), skyContour);
-  float flatMask = smoothstep(0.42, 0.24, length(R.xy));
-  vec3 flatTableSheen = skyColor * (pane1 * 2.15 + pane2 * 1.48) * crossBar * flatMask * topReflAmt;
+  float flatMask = smoothstep(0.38, 0.22, length(R.xy));
+  vec3 flatTableSheen = skyColor * (pane1 * 0.72 + pane2 * 0.46) * crossBar * flatMask * topReflAmt;
 
   float groundBand = smoothstep(0.74 - blur * 0.4, 0.94 + blur * 0.4, ey);
   vec3 groundBounce = vec3(0.925, 0.900, 0.836) * groundBand * 0.42;
@@ -470,17 +470,24 @@ vec3 evalCameraCoveringLinear(
     baseLin = mix(baseLin, max(baseLin * 1.08, vec3(0.015, 0.017, 0.020)), isRubber);
   }
 
+  // Raking dark-field light across camera covering pebbles & elastomer ribs
+  vec3 L_rakeCov = normalize(vec3(L_in.x * 1.18, L_in.y * 1.18, max(0.24, L_in.z * 0.58)));
   vec3 nCov = normalize(vec3(microSlope.x, microSlope.y, 1.0));
-  float ndl = clamp(dot(nCov, L_in), 0.0, 1.0);
+  vec3 L_overhead = vec3(0.0, 0.0, 1.0);
+  vec3 warmLobbyCol = vec3(1.06, 0.94, 0.78);
+  float ndl = clamp(dot(nCov, L_rakeCov), 0.0, 1.0);
+  float ndlOv = clamp(dot(nCov, L_overhead), 0.0, 1.0);
   float ndv = clamp(dot(nCov, V_in), 0.001, 1.0);
-  float ggxBroad = cookTorranceGGX(nCov, V_in, L_in, effRough, 1.50);
-  float ggxCrown = crownPol > 0.01 ? cookTorranceGGX(nCov, V_in, L_in, mix(0.36, 0.22, gloss), 1.54) * crownPol : 0.0;
+  float ggxBroad = cookTorranceGGX(nCov, V_in, L_rakeCov, effRough, 1.50);
+  float ggxCrown = crownPol > 0.01 ? cookTorranceGGX(nCov, V_in, L_rakeCov, mix(0.34, 0.20, gloss), 1.54) * crownPol : 0.0;
+  float ggxOv = cookTorranceGGX(nCov, V_in, L_overhead, mix(effRough, mix(0.42, 0.26, gloss), crownPol), 1.52);
   float grazingVelvet = pow(1.0 - ndv, 2.8) * (0.28 + 0.72 * ndl);
 
-  vec3 diffIrrad = E_sub * (0.48 + 0.72 * ndl * microShadow);
-  vec3 specTint = mix(vec3(0.11, 0.105, 0.10), vec3(0.095, 0.10, 0.11), isRubber);
-  vec3 specRad = specTint * uLightColor * (ggxBroad * 0.24 + ggxCrown * (0.18 + 0.20 * gloss)) * microShadow * bevelShade;
-  vec3 velvetRad = vec3(0.075, 0.076, 0.080) * uLightColor * grazingVelvet * bevelShade;
+  vec3 diffIrrad = E_sub * (0.22 + 1.24 * ndl * microShadow) + warmLobbyCol * (0.045 * ndlOv * microShadow);
+  vec3 specTint = mix(vec3(0.140, 0.134, 0.128), vec3(0.110, 0.115, 0.125), isRubber);
+  vec3 specRad = specTint * uLightColor * (ggxBroad * 0.36 + ggxCrown * (0.28 + 0.28 * gloss)) * microShadow * bevelShade
+      + specTint * warmLobbyCol * ggxOv * (0.08 + 0.14 * crownPol) * microShadow * bevelShade;
+  vec3 velvetRad = vec3(0.088, 0.090, 0.094) * mix(uLightColor, warmLobbyCol, 0.38) * grazingVelvet * bevelShade;
   return baseLin * cavityAo * diffIrrad + specRad + velvetRad;
 }
 
@@ -637,12 +644,23 @@ void main() {
   float subLum = dot(subG, vec3(0.2126, 0.7152, 0.0722));
   float lightSub = smoothstep(0.14, 0.54, subLum);
 
-  // --- 4. STUDIO LIGHTING ---
-  vec3 Lside = normalize(vec3(
-    uLightDir.x + uTilt.x * 0.26 * uSparkleAmt * uReflMoveAmt,
-    uLightDir.y + uTilt.y * 0.22 * uSparkleAmt * uReflMoveAmt,
-    uLightDir.z
-  ));
+  // --- 4. WORLD-FIXED ROOM LIGHTING (CONSTANT LOW-POWER DIFFUSE OVERHEAD + TWO OBLIQUE DIRECTIONAL LIGHTS) ---
+  vec2 effHdrTilt = uTilt * uSparkleAmt * uReflMoveAmt;
+  float axH = effHdrTilt.x * 0.54;
+  float ayH = effHdrTilt.y * 0.48;
+  float cxH = cos(axH), sxH = sin(axH);
+  float cyH = cos(ayH), syH = sin(ayH);
+  vec3 lwH1 = normalize(vec3(uLightDir.x, uLightDir.y, 0.34));
+  vec3 rH1 = vec3(lwH1.x * cxH + lwH1.z * sxH, lwH1.y, -lwH1.x * sxH + lwH1.z * cxH);
+  vec3 Lside = normalize(vec3(rH1.x, rH1.y * cyH + rH1.z * syH, max(0.16, -rH1.y * syH + rH1.z * cyH)));
+
+  vec3 lwH2 = normalize(vec3(-uLightDir.x * 0.86, -uLightDir.y * 0.78, 0.44));
+  vec3 rH2 = vec3(lwH2.x * cxH + lwH2.z * sxH, lwH2.y, -lwH2.x * sxH + lwH2.z * cxH);
+  vec3 Lrim = normalize(vec3(rH2.x, rH2.y * cyH + rH2.z * syH, max(0.18, -rH2.y * syH + rH2.z * cyH)));
+
+  // Constant diffuse low-power illumination linked strictly to the display plane normal
+  vec3 L_ovSub = vec3(0.0, 0.0, 1.0);
+
   vec3 Lbounce = normalize(vec3(0.12, 0.92, 0.37));
   vec3 creamPaperLin = vec3(0.925, 0.900, 0.836);
   vec2 sideDir2 = normalize(Lside.xy);
@@ -651,17 +669,21 @@ void main() {
   float bottomFacing = clamp(dot(N, Lbounce), 0.0, 1.0);
 
   float ndotlSide = clamp(dot(N, Lside), 0.0, 1.0);
+  float ndotlRim = clamp(dot(N, Lrim), 0.0, 1.0);
   float F_sideIn = fresnelDielectric(ndotlSide, 1.0, nG);
 
   float bevelDepthShade = 1.0 - inBevel * (mix(0.46, 0.34, lightSub) * sideOpp + mix(0.22, 0.15, lightSub) * tBevel);
   float shadowCreaseDrop = 1.0 - mix(0.22, 0.16, lightSub) * smoothstep(bevelDp + 0.28, bevelDp - 0.52, eDp) * sideOpp;
 
-  vec3 E_side = (vec3(1.22, 1.12, 0.98) * uLightColor) * (1.0 - F_sideIn) * (0.20 + 0.80 * ndotlSide);
+  float ndotlOvSub = clamp(dot(N, L_ovSub), 0.0, 1.0);
+  vec3 E_side = (vec3(1.86, 1.70, 1.48) * uLightColor) * (1.0 - F_sideIn) * (0.14 + 0.86 * ndotlSide);
+  vec3 E_rim = vec3(0.72, 0.80, 0.94) * (0.12 + 0.88 * ndotlRim);
+  vec3 E_overhead = vec3(1.02, 0.97, 0.90) * (0.05 * ndotlOvSub);
   vec3 E_bounce = creamPaperLin * (0.06 * inBevel * tBevel * smoothstep(0.25, 0.92, n2.y));
   float wallHemisphere = (1.0 - mix(0.30, 0.22, lightSub) * smoothstep(1.92, 0.0, eDp) * (0.35 + 0.65 * sideOpp))
       * bevelDepthShade * shadowCreaseDrop;
-  vec3 ambientFill = mix(vec3(0.62, 0.61, 0.59), vec3(0.45, 0.45, 0.44), lightSub) * mix(vec3(1.0), uLightColor, 0.22);
-  vec3 E_sub = (E_side * mix(1.0, 0.72, lightSub) + E_bounce + ambientFill) * wallHemisphere;
+  vec3 ambientFill = mix(vec3(0.28, 0.28, 0.27), vec3(0.24, 0.24, 0.23), lightSub) * mix(vec3(1.0), uLightColor, 0.20);
+  vec3 E_sub = ((E_side + E_rim) * mix(1.0, 0.72, lightSub) + E_overhead * mix(1.0, 0.78, lightSub) + E_bounce + ambientFill) * wallHemisphere;
 
   // --- 5. BEER-LAMBERT OPTICAL VOLUME ---
   vec3 T_viewIn = snellRefractDir(N, V, nG);
@@ -750,21 +772,21 @@ void main() {
   float knurlCrown = 0.0;
   float knurlAo = 1.0;
   if (knurlAmt > 0.005) {
-    float knurlScale = clamp(grainFreq / 0.78, 0.52, 2.05);
-    knurlBand = smoothstep(6.2, 3.4, eDp) * knurlAmt;
-    float kuF = fract((dpXy.x + dpXy.y) * (0.34 * knurlScale)) - 0.5;
-    float kvF = fract((dpXy.x - dpXy.y) * (0.34 * knurlScale)) - 0.5;
+    float knurlFreq = clamp(0.36 + grainFreq * 0.06, 0.38, 0.46);
+    knurlBand = smoothstep(6.0, 3.2, eDp) * knurlAmt;
+    float kuF = fract((dpXy.x + dpXy.y) * knurlFreq) - 0.5;
+    float kvF = fract((dpXy.x - dpXy.y) * knurlFreq) - 0.5;
     float ku = abs(kuF) * 2.0;
     float kv = abs(kvF) * 2.0;
     float pyrH = min(1.0 - ku, 1.0 - kv);
-    float kAa = max(0.05, 0.45 / max(1.0, pxPerDp));
-    knurlCrown = smoothstep(0.72 - kAa, 0.86 + kAa, pyrH);
+    float kAa = max(0.08, knurlFreq * 2.1 / max(1.0, pxPerDp));
+    knurlCrown = smoothstep(0.70 - kAa, 0.85 + kAa, pyrH);
     knurlAo = mix(1.0, mix(0.42, 1.24, smoothstep(0.04, 0.82, pyrH)), knurlBand);
     float useU = smoothstep(-kAa, kAa, ku - kv);
     vec2 knurlSlope = mix(vec2(sign(kvF), -sign(kvF)), vec2(sign(kuF), sign(kuF)), useU)
         * (0.48 * smoothstep(0.02, 0.18, pyrH) * (1.0 - knurlCrown * 0.85) * knurlBand);
     microGrad += knurlSlope;
-    float tickX = abs(fract(dpXy.x / (7.5 / clamp(knurlScale, 0.65, 1.45))) - 0.5);
+    float tickX = abs(fract(dpXy.x / 7.5) - 0.5);
     float tickMark = smoothstep(0.09, 0.02, tickX)
         * smoothstep(10.0, 7.2, (uBounds.y / pxPerDp) - dpXy.y)
         * smoothstep(2.8, 4.4, (uBounds.y / pxPerDp) - dpXy.y) * knurlAmt;
@@ -989,10 +1011,11 @@ void main() {
 
   float subReflMod = mix(1.0, 1.12, clearcoatW * wearAmt)
       * mix(1.0, 0.72, seleniumAmt * (1.0 - inBevel))
-      * mix(1.0, 0.82, patinaAmt * (1.0 - inBevel));
-  vec3 envRefl = envRad * F_enter * subReflMod * mix(1.0, mix(0.78, 0.64, inBevel), lightSub);
+      * mix(1.0, 0.82, patinaAmt * (1.0 - inBevel))
+      * mix(0.48, 1.0, inBevel);
+  vec3 envRefl = envRad * F_enter * subReflMod * mix(1.0, mix(0.76, 0.64, inBevel), lightSub);
   float comaWing = ggxComa * inBevel * tBevel * abs(n2.x) * (1.0 - 0.55 * uMatteAmt);
-  vec3 sideInPlaneSpec = (vec3(1.64, 1.54, 1.38) * uLightColor) * (ggxSide * (0.07 + 0.93 * inBevel * edgeTravel) + comaWing * 0.20)
+  vec3 sideInPlaneSpec = (vec3(1.64, 1.54, 1.38) * uLightColor) * (ggxSide * (0.03 + 0.97 * inBevel * edgeTravel) + comaWing * 0.20)
       * mix(1.0, 0.72, lightSub);
 
   float arrisDistDp = abs(eDp - bevelDp);
@@ -1001,11 +1024,16 @@ void main() {
   vec3 arrisCreaseGlint = (vec3(2.08, 1.98, 1.80) * uLightColor) * arrisSpecBand * pow(max(0.0001, sideLit), 1.35)
       * F_enter * (1.0 - 0.68 * uMatteAmt) * mix(1.0, 0.76, lightSub) * mix(0.55, 1.0, chamferSharp);
 
-  vec3 paperBounceRefl = creamPaperLin * (ggxBounce * 0.07 + 0.09 * bottomFacing * inBevel * tBevel * tBevel * F_enter.g)
+  vec3 paperBounceRefl = creamPaperLin * (ggxBounce * 0.04 + 0.09 * bottomFacing * inBevel * tBevel * tBevel * F_enter.g)
       * smoothstep(0.20, 0.90, n2.y) * mix(1.0, 0.65, lightSub);
   vec3 satinSheen = frostWeight * (vec3(0.24, 0.22, 0.19) * uLightColor) * (0.10 + 0.90 * sideLit * edgeTravel) * mix(0.82, 0.48, lightSub);
 
-  vec3 surfaceReflection = envRefl + sideInPlaneSpec + arrisCreaseGlint + paperBounceRefl + satinSheen;
+  float ggxRimGlass = cookTorranceGGX(N, V, Lrim, max(0.06, surfRough), nG);
+  vec3 rimBevelSpec = vec3(0.92, 0.98, 1.10) * ggxRimGlass * (0.02 + 0.74 * inBevel * (0.35 + 0.65 * sideOpp)) * mix(1.0, 0.72, lightSub);
+  float ggxOverheadGlass = cookTorranceGGX(N, V, L_ovSub, max(0.26, surfRough + 0.16), nG);
+  vec3 overheadLobbyRefl = vec3(1.02, 0.97, 0.90) * ggxOverheadGlass * (0.004 + 0.04 * inBevel) * mix(1.0, 0.68, lightSub);
+
+  vec3 surfaceReflection = envRefl + sideInPlaneSpec * 1.18 + rimBevelSpec + arrisCreaseGlint + paperBounceRefl + satinSheen + overheadLobbyRefl;
 
   // --- 10. EDGE DIFFRACTION & OUTER POLISHED ARRIS ---
   float coherence = exp(-surfRough * surfRough * 7.5);
@@ -1088,16 +1116,18 @@ export const HeaderGlass: React.FC<HeaderGlassProps> = ({
     });
   const coveringSpec = resolveCameraCovering(theme, cameraName);
 
+  // Top panel is ALWAYS modelled after the actual camera's authentic rubber or leatherette wrap
+  // across all tabs on camera editions so it never flips between metal and leatherette.
+  const alwaysCovering = theme.id.startsWith('auto_') || tactileSurface;
   const targetCompRef = useRef(targetComp);
-  const tiltReflRef = useRef(tiltReflections);
+  void tiltReflections;
   const fidelityRef = useRef(resolveEvaluationFidelity(isLightweight));
   const coveringRef = useRef(coveringSpec);
-  const tactileTargetRef = useRef(tactileSurface ? 1.0 : 0.0);
+  const tactileTargetRef = useRef(alwaysCovering ? 1.0 : 0.0);
   targetCompRef.current = targetComp;
-  tiltReflRef.current = tiltReflections;
   fidelityRef.current = resolveEvaluationFidelity(isLightweight);
   coveringRef.current = coveringSpec;
-  tactileTargetRef.current = tactileSurface ? 1.0 : 0.0;
+  tactileTargetRef.current = alwaysCovering ? 1.0 : 0.0;
 
   useEffect(() => {
     if (isLightweight) {
@@ -1245,7 +1275,8 @@ export const HeaderGlass: React.FC<HeaderGlassProps> = ({
         canvas.height = targetH;
       }
 
-      const t = tiltSensorHub.read(ts, tiltReflRef.current);
+      // Top surface always responds to tilt & studio/overhead lighting even if bottom dock reflections are toggled off
+      const t = tiltSensorHub.read(ts, true);
 
       // Continuously morph all 7 physical material layers (~760ms physical transformation)
       currentComp = stepCompositionMorph(currentComp, targetCompRef.current, dt, 4.0);
@@ -1277,7 +1308,7 @@ export const HeaderGlass: React.FC<HeaderGlassProps> = ({
       gl.uniform1f(uLoc.pxPerDp, dpr);
       gl.uniform3f(uLoc.headerRgb, hr, hg, hb);
       gl.uniform3f(uLoc.headerGlow, glowR, glowG, glowB);
-      gl.uniform1f(uLoc.reflMoveAmt, tiltReflRef.current ? 1.0 : 0.0);
+      gl.uniform1f(uLoc.reflMoveAmt, 1.0);
       gl.uniform1f(uLoc.matteAmt, comp.glass.chamferMatte);
       gl.uniform1f(uLoc.sparkleAmt, 1.0);
       gl.uniform2f(uLoc.tilt, t.x, t.y);
@@ -1341,9 +1372,9 @@ export const HeaderGlass: React.FC<HeaderGlassProps> = ({
         className="relative max-w-5xl mx-auto overflow-hidden pointer-events-auto"
         style={{
           borderRadius: 'var(--rb-header-radius, 20px)',
-          color: tactileSurface && !isLightweight ? 'var(--rb-header-ink-tactile, #F7F5EE)' : 'var(--rb-header-ink)',
-          border: isLightweight || !tactileSurface ? '1px solid var(--rb-border)' : undefined,
-          boxShadow: isLightweight || !tactileSurface
+          color: alwaysCovering && !isLightweight ? 'var(--rb-header-ink-tactile, #F7F5EE)' : 'var(--rb-header-ink)',
+          border: isLightweight || !alwaysCovering ? '1px solid var(--rb-border)' : undefined,
+          boxShadow: isLightweight || !alwaysCovering
             ? '0 2px 8px rgba(18, 22, 26, 0.08)'
             : glassMaterial === 'float'
               ? '0 1px 2px rgba(24,18,16,0.22), 4px 8px 18px -8px rgba(24,18,16,0.34), 2px 5px 10px -4px rgba(34,128,98,0.20)'
@@ -1352,7 +1383,7 @@ export const HeaderGlass: React.FC<HeaderGlassProps> = ({
                 : '0 1px 2px rgba(24,18,16,0.22), 4px 8px 18px -8px rgba(24,18,16,0.32), 2px 4px 8px -4px rgba(244,248,252,0.18)',
           backgroundColor: webglReady && !isLightweight
             ? 'transparent'
-            : tactileSurface
+            : alwaysCovering
               ? coveringSpec.coveringHex
               : 'var(--rb-header)',
         }}

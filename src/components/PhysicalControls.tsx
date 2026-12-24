@@ -5,6 +5,7 @@ import {
   TactileTuning,
   triggerTactileFeedback,
 } from '../lib/tactileEngine';
+import { ButtonKnurlLayer } from '../lib/buttonMaterialGl';
 
 interface FeedbackProps {
   tactileTuning?: TactileTuning;
@@ -23,7 +24,7 @@ export interface MachinedButtonProps
 /**
  * Reusable machined physical control button.
  * Couples engraved depression physics, active camera tactile feedback, fillet radius,
- * and the single fixed UI scene light source (never lighting text or menus).
+ * real GPU concentric-lathe knurling for precision cameras, and the fixed UI scene light.
  */
 export const MachinedButton: React.FC<MachinedButtonProps> = ({
   variant = 'panel',
@@ -73,7 +74,7 @@ export const MachinedButton: React.FC<MachinedButtonProps> = ({
       disabled={disabled}
       data-physical-control="true"
       onClick={handleClick}
-      className={`${variantClass} ${sizeClass} inline-flex items-center justify-center gap-1.5 font-bold cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${className}`}
+      className={`relative overflow-hidden ${variantClass} ${sizeClass} inline-flex items-center justify-center gap-1.5 font-bold cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${className}`}
       style={{
         borderRadius: 'clamp(8px, calc(var(--rb-deck-radius, 20px) * 0.62), 14px)',
         ...(variant === 'accent' ? { backgroundColor: 'var(--rb-accent)' } : {}),
@@ -81,7 +82,12 @@ export const MachinedButton: React.FC<MachinedButtonProps> = ({
       }}
       {...rest}
     >
-      {children}
+      {variant !== 'dark-surface' && (
+        <ButtonKnurlLayer accent={variant === 'accent' || variant === 'active'} />
+      )}
+      <span className="relative z-10 inline-flex items-center justify-center gap-1.5">
+        {children}
+      </span>
     </button>
   );
 };
@@ -126,14 +132,17 @@ export const EngravedChip: React.FC<EngravedChipProps> = ({
       disabled={disabled}
       data-physical-control="true"
       onClick={handleClick}
-      className={`${selected ? 'rb-panel-btn-active' : 'rb-panel-btn'} px-2.5 py-1 text-xs font-bold tabular-nums cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${className}`}
+      className={`relative overflow-hidden ${selected ? 'rb-panel-btn-active' : 'rb-panel-btn'} px-2.5 py-1 text-xs font-bold tabular-nums cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${className}`}
       style={{
         borderRadius: 'clamp(7px, calc(var(--rb-deck-radius, 20px) * 0.48), 11px)',
         ...style,
       }}
       {...rest}
     >
-      {children}
+      <ButtonKnurlLayer accent={selected} />
+      <span className="relative z-10 inline-flex items-center justify-center gap-1">
+        {children}
+      </span>
     </button>
   );
 };
@@ -193,12 +202,13 @@ export const DetentStepper: React.FC<DetentStepperProps> = ({
           fire();
           onDecrement();
         }}
-        className={`rb-machined-key ${keyDims} flex items-center justify-center disabled:opacity-30 cursor-pointer shrink-0`}
+        className={`relative overflow-hidden rb-machined-key ${keyDims} flex items-center justify-center disabled:opacity-30 cursor-pointer shrink-0`}
         style={radiusStyle}
         aria-label={decrementLabel}
         title={decrementLabel}
       >
-        <Minus className="w-3.5 h-3.5" />
+        <ButtonKnurlLayer accent={false} />
+        <Minus className="relative z-10 w-3.5 h-3.5" />
       </button>
 
       <div className="flex-1 flex items-center justify-center min-w-0">{children}</div>
@@ -211,7 +221,7 @@ export const DetentStepper: React.FC<DetentStepperProps> = ({
           fire();
           onIncrement();
         }}
-        className={`${
+        className={`relative overflow-hidden ${
           accentIncrement ? 'rb-machined-key-accent text-white hover:opacity-90' : 'rb-machined-key'
         } ${keyDims} flex items-center justify-center disabled:opacity-30 cursor-pointer shrink-0`}
         style={{
@@ -221,7 +231,8 @@ export const DetentStepper: React.FC<DetentStepperProps> = ({
         aria-label={incrementLabel}
         title={incrementLabel}
       >
-        <Plus className="w-3.5 h-3.5" />
+        <ButtonKnurlLayer accent={accentIncrement} />
+        <Plus className="relative z-10 w-3.5 h-3.5" />
       </button>
     </div>
   );

@@ -76,6 +76,7 @@ uniform vec3 uOptN;
 uniform vec3 uOptK;
 uniform vec4 uFinish;      // roughness, anisotropy, polishAngle, radialPolish
 uniform vec4 uMicroA;      // grainAmp, grainFreq, brushAmp, leatherRelief
+uniform vec4 uMicroB;      // polymerRibRelief, knurlAmp, flakeDensity, seleniumGrid
 uniform vec4 uCoating;     // thicknessNm, ior, clearcoatWeight, inlayGold
 uniform vec4 uGeom;        // bevelWidthDp, chamferSharpness, filletRadiusDp, engravingDepth
 uniform vec3 uPigmentTint; // metallicTintRgb
@@ -133,7 +134,38 @@ float fbmRot(vec2 p) {
 
 float nyquistAtten(float freqPerDp, float pxPerDp) {
   float cyclesPerPx = freqPerDp / max(1.0, pxPerDp);
-  return smoothstep(0.62, 0.16, cyclesPerPx);
+  return smoothstep(0.68, 0.18, cyclesPerPx);
+}
+
+// Aperiodic stochastic Voronoi micro-facets tolerate higher spatial frequencies without moire
+float voronoiAtten(float freqPerDp, float pxPerDp) {
+  float cyclesPerPx = freqPerDp / max(1.0, pxPerDp);
+  return smoothstep(1.18, 0.24, cyclesPerPx);
+}
+
+// Sharp-tipped stochastic Voronoi cones: returns vec3(height_01, sharpSlopeX, sharpSlopeY)
+// Constant crisp micro-facet slope right into the sharp apex & sharp V-valley (zero blunt domes)
+vec3 evalSharpCones(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  float d1 = 8.0;
+  vec2 v1 = vec2(0.0);
+  for (int y = -1; y <= 1; y++) {
+    for (int x = -1; x <= 1; x++) {
+      vec2 g = vec2(float(x), float(y));
+      vec2 rnd = hash22(i + g) * 0.42 + vec2(0.5);
+      vec2 r = g + rnd - f;
+      float d = dot(r, r);
+      if (d < d1) {
+        d1 = d;
+        v1 = r;
+      }
+    }
+  }
+  float dist = sqrt(d1);
+  vec2 sharpSlope = v1 / max(dist, 0.045);
+  float h = clamp(1.0 - dist * 1.18, 0.0, 1.0);
+  return vec3(h, sharpSlope.x, sharpSlope.y);
 }
 
 vec3 toLinear(vec3 c) {
@@ -225,27 +257,35 @@ vec3 metalToneMap(vec3 x) {
 }
 
 vec3 sampleChromeEnv(vec3 R, float rough, float envContrast, vec3 lightColor) {
-  float blur = 0.032 + rough * 0.42;
-  float keyBox = smoothstep(-1.14 - blur, -0.56 + blur, R.x + 0.24 * R.y)
-      * smoothstep(0.32 + blur, -0.48 - blur, R.y);
-  float rimStrip = smoothstep(0.56 - blur, 0.88 + blur, R.x - 0.14 * R.y)
-      * smoothstep(0.24 + blur, -0.36 - blur, R.y) * 0.44;
-  float overheadBar = exp(-((R.y + 0.58) * (R.y + 0.58)) / (0.042 + rough * 0.24))
-      * smoothstep(0.75, -0.40, R.x) * 0.36;
-  float horizonBand = exp(-((R.y - 0.08) * (R.y - 0.08)) / (0.022 + rough * 0.18));
-  float tableBounce = smoothstep(0.45 - blur * 0.5, 0.92 + blur * 0.5, R.y) * 0.24;
+  float blur = 0.012 + rough * rough * 0.65 + rough * 0.14;
+  // Crisp upper-left architectural studio softbox (razor sharp on polished Hasselblad, softly diffused on fine matte)
+  float keyBox = smoothstep(-1.10 - blur, -0.44 + blur, R.x + 0.26 * R.y)
+      * smoothstep(0.28 + blur, -0.46 - blur, R.y);
+  // Cool sky fill strip on opposite edge
+  float rimStrip = smoothstep(0.52 - blur, 0.86 + blur, R.x - 0.14 * R.y)
+      * smoothstep(0.22 + blur, -0.34 - blur, R.y) * 0.56;
+  // Warm 3 m luxury hotel reception ceiling downlight reflection band
+  float overheadBar = exp(-((R.y + 0.52) * (R.y + 0.52)) / (0.018 + rough * rough * 0.45 + rough * 0.08))
+      * smoothstep(0.78, -0.44, R.x) * 0.54;
+  // Steely dark studio horizon flag — dramatic on mirror-polished chrome, soft on coarse satin, gentle on fine matte
+  float horizonBand = exp(-((R.y - 0.12) * (R.y - 0.12)) / (0.010 + rough * rough * 0.38 + rough * 0.07));
+  // Subtle lower workbench reflection bounce
+  float tableBounce = smoothstep(0.42 - blur * 0.45, 0.90 + blur * 0.45, R.y) * 0.32;
 
-  vec3 skyCol = vec3(1.06, 1.06, 1.09) * mix(vec3(1.0), lightColor, 0.42);
-  vec3 coolRim = vec3(0.92, 0.96, 1.04);
-  vec3 midSilver = vec3(0.66, 0.68, 0.71);
-  vec3 darkFlag = vec3(0.08, 0.10, 0.12);
-  vec3 warmTable = vec3(0.86, 0.82, 0.75);
+  vec3 skyCol = vec3(1.16, 1.16, 1.20) * mix(vec3(1.0), lightColor, 0.38);
+  vec3 lobbyWarm = vec3(1.14, 1.00, 0.83);
+  vec3 coolRim = vec3(0.94, 0.99, 1.10);
+  vec3 midSilver = vec3(0.73, 0.75, 0.79);
+  vec3 darkFlag = mix(vec3(0.06, 0.08, 0.11), vec3(0.34, 0.36, 0.39), smoothstep(0.10, 0.38, rough));
+  vec3 warmTable = vec3(0.90, 0.86, 0.80);
 
-  float darkStrength = clamp(mix(0.90, 0.28, rough) * envContrast, 0.16, 0.94);
+  float darkStrength = clamp(mix(0.96, 0.14, smoothstep(0.08, 0.40, rough)) * envContrast, 0.10, 0.96);
   vec3 env = mix(midSilver, darkFlag, horizonBand * darkStrength);
-  env += skyCol * (keyBox + overheadBar) * mix(0.84, 0.28, rough) * envContrast;
-  env += coolRim * rimStrip * mix(0.74, 0.24, rough) * envContrast;
-  env += warmTable * tableBounce;
+  float reflClarity = mix(1.18, 0.20, smoothstep(0.08, 0.40, rough));
+  env += skyCol * keyBox * reflClarity * envContrast;
+  env += lobbyWarm * overheadBar * reflClarity * 0.92 * envContrast;
+  env += coolRim * rimStrip * reflClarity * 0.86 * envContrast;
+  env += warmTable * tableBounce * mix(1.0, 0.55, smoothstep(0.15, 0.40, rough));
   return env;
 }
 
@@ -280,56 +320,78 @@ void main() {
   float u = xy.x / max(1.0, uBounds.x);
   float v = xy.y / max(1.0, uBounds.y);
 
-  // Morph continuously between crisp 2-facet machined chamfer (Retina/Leica, sharp=1.0)
+  // Morph continuously between crisp 2-facet machined chamfer (Nikon F/Retina/Leica, sharp=1.0)
   // and smooth organic rolled edge (Canon EOS 50e, sharp=0.28)
-  float edgeFeather = mix(1.05, 0.32, chamferSharp);
+  float edgeFeather = mix(1.05, 0.28, chamferSharp);
   float inBevel = smoothstep(bevelDp + edgeFeather, bevelDp - edgeFeather * 0.85, eDp);
   float tBevel = clamp(1.0 - eDp / bevelDp, 0.0, 1.0);
   float secondaryFacet = smoothstep(0.54, 0.86, tBevel) * chamferSharp;
-  float sharpSlope = mix(0.46, 0.82, pow(max(0.0001, tBevel), 1.08)) + secondaryFacet * 0.28;
+  float sharpSlope = mix(0.48, 0.86, pow(max(0.0001, tBevel), 1.08)) + secondaryFacet * 0.30;
   float organicSlope = sin(tBevel * 1.48) * 0.64;
   float chamferSlope = inBevel * mix(organicSlope, sharpSlope, chamferSharp);
 
   // Parting groove scales smoothly with engravingDepth & chamfer sharpness
-  float stepCenter = bevelDp + mix(1.05, 0.70, chamferSharp);
+  float stepCenter = bevelDp + mix(1.05, 0.68, chamferSharp);
   float stepDelta = eDp - stepCenter;
-  float grooveWidth = mix(0.18, 0.092, chamferSharp);
+  float grooveWidth = mix(0.18, 0.084, chamferSharp);
   float stepGroove = exp(-(stepDelta * stepDelta) / grooveWidth) * engraveDepth;
-  float stepSlope = -stepDelta * stepGroove * mix(0.72, 1.35, chamferSharp);
+  float stepSlope = -stepDelta * stepGroove * mix(0.72, 1.42, chamferSharp);
 
-  // --- 2. CONTINUOUS MICROSTRUCTURE & AGEING LAYERS WITH DEPTH PARALLAX ---
-  float satinMask = 1.0 - inBevel * mix(0.55, 0.84, chamferSharp);
-  float sheetOffset = uContinuousParallax * (uCardOffsetPx - uScrollPx * 0.56);
-  vec2 matXy = dpXy + vec2(sheetOffset * satinMask, 0.0);
-
-  float grainAmp = uMicroA.x;
-  float grainFreq = max(0.35, uMicroA.y);
-  float brushAmp = uMicroA.z;
-  float radialPolish = clamp(uFinish.w, 0.0, 1.0);
+  // --- 2. PRECISION CNC MICROSTRUCTURE & AGEING LAYERS ---
+  float satinMask = 1.0 - inBevel * mix(0.55, 0.86, chamferSharp);
   float patinaAmt = clamp(uAgeing.x, 0.0, 1.0);
   float oxidationAmt = clamp(uAgeing.y, 0.0, 1.0);
   float wearAmt = clamp(uAgeing.z, 0.0, 1.0);
   float evalQuality = uAgeing.w;
 
-  // Isotropic dual-octave satin micro-peening / bead-blasting
-  float aaMed = nyquistAtten(grainFreq, pxScale);
-  float aaFine = nyquistAtten(grainFreq * 1.92, pxScale);
-  vec3 beadA = gradNoiseD(matXy * grainFreq + vec2(3.1, 7.7));
-  vec3 beadB = gradNoiseD(OCT_ROT * (matXy * grainFreq * 1.92) + vec2(14.3, 5.9));
-  vec2 beadGrad = beadA.yz * (0.60 * aaMed) + (OCT_ROT_T * beadB.yz) * (0.40 * aaFine);
-  float beadVal = mix(0.5, beadA.x, aaMed) * 0.62 + mix(0.5, beadB.x, aaFine) * 0.38;
+  // Aged metal patina/background texture moves 1:1 along with the carousel card (zero differential parallax)
+  float agedLock = 1.0 - smoothstep(0.04, 0.18, max(patinaAmt, oxidationAmt * 0.7));
+  float sheetOffset = uContinuousParallax * agedLock * (uCardOffsetPx - uScrollPx * 0.56);
+  vec2 matXy = dpXy + vec2(sheetOffset * satinMask, 0.0);
 
-  // Fine directional satin polish trace (scaled smoothly by brushAmp; 0 on EOS 50e satin Al)
+  float grainAmp = uMicroA.x;
+  float grainFreq = max(0.45, uMicroA.y);
+  float brushAmp = uMicroA.z;
+  float radialPolish = clamp(uFinish.w, 0.0, 1.0);
+
+  // Razor-sharp randomly distributed microscopic peaks & sharp V-troughs
+  // Calibrated in the physically visible sweet spot: coarse satin (~0.74-0.84), X100V matte (~0.96), very fine matte (~1.28-1.34), polished mirror-satin (~1.50)
+  float effGrainFreq = clamp(grainFreq, 0.55, 2.20);
+  float fPeak = effGrainFreq * 1.08;
+  float fTrough = effGrainFreq * 1.46;
+  float aaPeak = voronoiAtten(fPeak, pxScale);
+  float aaTrough = voronoiAtten(fTrough, pxScale);
+  vec3 cPeak = evalSharpCones(matXy * fPeak + vec2(3.1, 7.7));
+  vec3 cTrough = evalSharpCones(OCT_ROT * (matXy * fTrough) + vec2(19.4, 11.3));
+
+  // Pointy micro-peaks (+cPeak.yz) combined with independent inverted sharp V-troughs (-cTrough.yz)
+  vec2 sharpGrad = cPeak.yz * (0.64 * aaPeak) - (OCT_ROT_T * cTrough.yz) * (0.58 * aaTrough);
+  vec2 softOxGrad = gradNoiseD(matXy * effGrainFreq + vec2(3.1, 7.7)).yz * (0.62 * aaPeak);
+  vec2 beadGrad = mix(softOxGrad, sharpGrad, clamp(1.0 - patinaAmt * 0.80, 0.0, 1.0));
+  float peakTroughH = mix(0.5, cPeak.x, aaPeak) * 0.54 + mix(0.5, 1.0 - cTrough.x, aaTrough) * 0.46;
+  float beadVal = peakTroughH;
+  // Razor-sharp micro-crystalline facet glint right at sharp apexes & V-trough edges
+  float sharpEdge = max(pow(cPeak.x, 3.2) * aaPeak, pow(cTrough.x, 3.2) * aaTrough);
+  float microCrystal = clamp(sharpEdge * 1.45 + abs(cPeak.x - (1.0 - cTrough.x)) * 0.65 * aaTrough, 0.0, 1.0);
+
+  // Sharp precision hairline machining scratches (crisp V-cut slopes, uniform roughness!)
   vec2 brushGrad = vec2(0.0);
   float brushTrace = 0.0;
   if (brushAmp > 0.005) {
     float cAng = cos(uFinish.z);
     float sAng = sin(uFinish.z);
     vec2 bXy = vec2(matXy.x * cAng - matXy.y * sAng, matXy.x * sAng + matXy.y * cAng);
-    float aaBr = nyquistAtten(1.60, pxScale);
-    vec3 br1 = gradNoiseD(vec2(bXy.x * 0.055, bXy.y * 1.60) + vec2(1.7, 4.3));
-    brushTrace = (mix(0.5, br1.x, aaBr) - 0.5) * 0.065 * brushAmp;
-    brushGrad = vec2(-sAng, cAng) * (br1.z * 0.14 * aaBr * brushAmp);
+    float aaBr1 = nyquistAtten(2.45, pxScale);
+    float aaBr2 = nyquistAtten(4.20, pxScale);
+    vec3 br1 = gradNoiseD(vec2(bXy.x * 0.022, bXy.y * 2.45) + vec2(1.7, 4.3));
+    vec3 br2 = gradNoiseD(vec2(bXy.x * 0.058, bXy.y * 4.20) + vec2(11.3, 8.9));
+    float ridge1 = (1.0 - abs(br1.x * 2.0 - 1.0)) - 0.5;
+    float ridge2 = (1.0 - abs(br2.x * 2.0 - 1.0)) - 0.5;
+    brushTrace = (ridge1 * aaBr1 * 0.62 + ridge2 * aaBr2 * 0.38) * 0.115 * brushAmp;
+    float sharpSlope1 = sign(br1.z) * pow(max(0.0001, abs(br1.z)), 0.72);
+    float sharpSlope2 = sign(br2.z) * pow(max(0.0001, abs(br2.z)), 0.72);
+    float grooveSlope = (sharpSlope1 * 0.095 * aaBr1 + sharpSlope2 * 0.062 * aaBr2) * brushAmp;
+    brushGrad = vec2(-sAng, cAng) * grooveSlope;
   }
 
   // Concentric CNC lathe-turned tracks (scaled smoothly by radialPolish)
@@ -345,8 +407,8 @@ void main() {
     float latheWave = (sin(dRad * 4.4) * 0.5 + 0.5) * aaLathe + 0.5 * (1.0 - aaLathe);
     float aaHarm = nyquistAtten(1.45, pxScale);
     float latheHarm = (sin(dRad * 9.2 + 1.1) * 0.5 + 0.5) * aaHarm + 0.5 * (1.0 - aaHarm);
-    latheGrad = radDir * (((latheWave - 0.5) * 0.13 + (latheHarm - 0.5) * 0.055) * radialPolish);
-    latheVar = ((latheWave - 0.5) * 0.054 + (latheHarm - 0.5) * 0.022) * radialPolish;
+    latheGrad = radDir * (((latheWave - 0.5) * 0.11 + (latheHarm - 0.5) * 0.048) * radialPolish);
+    latheVar = ((latheWave - 0.5) * 0.058 + (latheHarm - 0.5) * 0.026) * radialPolish;
   }
 
   // Organic atmospheric oxide patina bloom & cast micro-dimples (scaled smoothly by patinaAmt)
@@ -369,36 +431,65 @@ void main() {
     patinaGrad = -(OCT_ROT_T * dimpleN.yz) * (softDimple * 0.065);
   }
 
-  float grainScale = grainAmp * mix(1.0, mix(1.0, 0.62, oxBurnish), patinaAmt);
+  // Sharp micro-peaks & V-troughs normal relief (pure machined metal face, zero repeating grids behind card)
+  // Clamped identically to Android so X100V matte, very fine matte (EOS 50e), coarse satin (Leica/Retina), and polished mirror-satin (Hasselblad) match across platforms
+  float bareMetalMask = clamp(1.0 - patinaAmt * 0.85 - oxidationAmt * 0.75, 0.0, 1.0);
+  float clampedGrainAmp = clamp(grainAmp, 0.008, 0.20);
+  float grainScale = clampedGrainAmp * mix(1.0, 1.65, bareMetalMask) * mix(1.0, mix(1.0, 0.62, oxBurnish), patinaAmt);
   vec2 microNormal = beadGrad * grainScale + brushGrad + latheGrad + patinaGrad;
 
-  vec3 N = normalize(vec3(
-    n2.x * (chamferSlope + stepSlope) + (u - 0.5) * 0.048 + microNormal.x * satinMask,
-    n2.y * (chamferSlope + stepSlope) + (v - 0.5) * 0.056 + microNormal.y * satinMask,
+  vec3 N_macro = normalize(vec3(
+    n2.x * (chamferSlope + stepSlope) + (u - 0.5) * 0.072,
+    n2.y * (chamferSlope + stepSlope) + (v - 0.5) * 0.084,
     1.0
   ));
-  vec3 V = normalize(vec3((u - 0.5) * 0.16, (v - 0.5) * 0.11, 1.0));
+  vec3 N = normalize(vec3(
+    N_macro.x + microNormal.x * satinMask,
+    N_macro.y + microNormal.y * satinMask,
+    1.0
+  ));
+  vec3 V = normalize(vec3((u - 0.5) * 0.22, (v - 0.5) * 0.16, 1.0));
   float ndotv = clamp(dot(N, V), 0.001, 1.0);
 
-  // --- 3. SHARED FIXED UI STUDIO LIGHTING COUPLED TO TILT & CAROUSEL PARALLAX ---
-  vec3 Lside = normalize(vec3(
-    uLightDir.x + uTilt.x * 0.26 * uReflMoveAmt + uScrollParallax * 0.22,
-    uLightDir.y + uTilt.y * 0.22 * uReflMoveAmt,
-    uLightDir.z
-  ));
-  vec3 Lkey = normalize(vec3(
-    uLightDir.x * 0.85 + uTilt.x * 0.20 * uReflMoveAmt + uScrollParallax * 0.14,
-    uLightDir.y * 0.88 + uTilt.y * 0.16 * uReflMoveAmt,
-    uLightDir.z + 0.08
-  ));
+  // --- 3. WORLD-FIXED ROOM LIGHTING TRANSFORMED STRICTLY BY DEVICE TILT ---
+  // Constant low-power diffuse overhead + two fixed oblique directional lights (primary upper-left & secondary lower-right).
+  // All lights remain fixed in room space and rotate rigidly into the device frame via orthonormal tilt rotation.
+  vec2 effTilt = uTilt * uReflMoveAmt;
+  float axT = effTilt.x * 0.56;
+  float ayT = effTilt.y * 0.50;
+  float cxT = cos(axT), sxT = sin(axT);
+  float cyT = cos(ayT), syT = sin(ayT);
+
+  // Primary oblique directional light #1 (fixed upper-left grazing ~20 deg)
+  vec3 lw1 = normalize(vec3(uLightDir.x, uLightDir.y, 0.34));
+  vec3 r1a = vec3(lw1.x * cxT + lw1.z * sxT, lw1.y, -lw1.x * sxT + lw1.z * cxT);
+  vec3 Lside = normalize(vec3(r1a.x, r1a.y * cyT + r1a.z * syT, max(0.16, -r1a.y * syT + r1a.z * cyT)));
+
+  // Raking facet component of fixed oblique light #1 (same azimuth, low grazing elevation)
+  vec3 lw1Rake = normalize(vec3(uLightDir.x * 1.05, uLightDir.y * 1.04, 0.24));
+  vec3 r1r = vec3(lw1Rake.x * cxT + lw1Rake.z * sxT, lw1Rake.y, -lw1Rake.x * sxT + lw1Rake.z * cxT);
+  vec3 Lrake = normalize(vec3(r1r.x, r1r.y * cyT + r1r.z * syT, max(0.14, -r1r.y * syT + r1r.z * cyT)));
+
+  // Secondary oblique directional light #2 (fixed opposite lower-right ~28 deg)
+  vec3 lw2 = normalize(vec3(-uLightDir.x * 0.88, -uLightDir.y * 0.80, 0.44));
+  vec3 r2a = vec3(lw2.x * cxT + lw2.z * sxT, lw2.y, -lw2.x * sxT + lw2.z * cxT);
+  vec3 Lrim = normalize(vec3(r2a.x, r2a.y * cyT + r2a.z * syT, max(0.18, -r2a.y * syT + r2a.z * cyT)));
+
+  // Constant low-power diffuse illumination linked strictly to the display plane normal
+  vec3 L_overhead = vec3(0.0, 0.0, 1.0);
+
   vec3 Lbounce = normalize(vec3(0.14, 0.90, 0.40));
   vec2 sideDir2 = normalize(Lside.xy);
   float sideLit = clamp(dot(n2, sideDir2), 0.0, 1.0);
   float sideOpp = clamp(-dot(n2, sideDir2), 0.0, 1.0);
 
-  // --- 4. CONTINUOUS OPTICAL (n + ik), PIGMENTATION & SURFACE FINISH ---
+  // Raking micro-facet relief from both fixed oblique directional lights
+  float rakeMicroDelta = clamp((dot(N, Lrake) - dot(N_macro, Lrake)) * 1.90, -0.30, 0.34) * satinMask;
+  float rimMicroCatch = clamp((dot(N, Lrim) - dot(N_macro, Lrim)) * 1.50, 0.0, 0.32) * satinMask;
+
+  // --- 4. CONTINUOUS OPTICAL (n + ik), PIGMENTATION & PRECISION CONDUCTOR FINISH ---
   vec3 tint = mix(uPigmentTint, uPigmentTint * vec3(1.06, 1.06, 1.06), patinaAmt * oxBurnish);
-  float microVar = (beadVal - 0.5) * (0.18 * grainAmp + 0.012)
+  float microVar = (beadVal - 0.5) * 0.036
       + brushTrace
       + latheVar
       + patinaAmt * ((oxBloom - 0.5) * 0.055 - softDimple * 0.048);
@@ -407,68 +498,117 @@ void main() {
   vec3 F_view_raw = evalConductorFresnel(ndotv, uOptN, uOptK, evalQuality) * tint;
   // High-k aluminium alloys have naturally higher raw Fresnel (~0.92); keep satin ink legibility calibrated smoothly
   float alAtten = smoothstep(4.8, 6.6, uOptK.g);
-  vec3 F0 = clamp(F0_raw * mix(1.0, 0.78, alAtten) * (1.0 + microVar * satinMask), vec3(0.32), vec3(0.84));
-  vec3 F_view = clamp(F_view_raw * mix(1.0, 0.80, alAtten) * (1.0 + microVar * satinMask), vec3(0.32), vec3(0.94));
-  F0 = mix(F0, F0 * 1.07, inBevel * (0.38 + 0.22 * chamferSharp));
+  vec3 F0 = clamp(F0_raw * mix(1.0, 0.80, alAtten) * (1.0 + microVar * satinMask), vec3(0.32), vec3(0.88));
+  vec3 F_view = clamp(F_view_raw * mix(1.0, 0.82, alAtten) * (1.0 + microVar * satinMask), vec3(0.32), vec3(0.96));
+  F0 = mix(F0, F0 * 1.09, inBevel * (0.42 + 0.26 * chamferSharp));
 
+  // Uniform surface roughness across the machined face (no blotchy/uneven roughness variation)
   float baseRough = clamp(uFinish.x, 0.08, 0.85);
-  float deckRough = mix(baseRough, max(0.22, baseRough - 0.16), patinaAmt * oxBurnish);
-  float bevelRough = mix(0.145, 0.068, chamferSharp);
+  float deckRough = mix(baseRough, max(0.20, baseRough - 0.16), patinaAmt * oxBurnish);
+  float bevelRough = mix(0.12, 0.048, chamferSharp);
   float surfRough = mix(deckRough, bevelRough, inBevel);
 
   float ndotlSide = clamp(dot(N, Lside), 0.0, 1.0);
-  float ndotlKey = clamp(dot(N, Lkey), 0.0, 1.0);
+  float ndotlRim = clamp(dot(N, Lrim), 0.0, 1.0);
   float ndotlBounce = clamp(dot(N, Lbounce), 0.0, 1.0);
   float onOxide = oxidationAmt > 0.02 ? orenNayarDiffuse(N, V, Lside, 0.56) : ndotlSide;
 
-  vec3 R = reflect(-V, N);
+  // World-fixed environment reflection rotated strictly by device tilt
+  vec3 R_dev = reflect(-V, N);
+  vec3 R = normalize(vec3(R_dev.x - effTilt.x * 0.42, R_dev.y - effTilt.y * 0.34, R_dev.z));
   vec3 envChrome = sampleChromeEnv(R, surfRough, uEnvContrast, uLightColor);
 
-  // Continuous isotropic + directional linear/radial anisotropic GGX
+  vec3 warmLobbyCol = vec3(1.04, 0.96, 0.84);
+  vec3 coolRimCol = vec3(0.88, 0.95, 1.06);
+  float ndotlOv = clamp(dot(N, L_overhead), 0.0, 1.0);
+
+  // Continuous isotropic + crisp directional linear/radial anisotropic GGX metallic sheen bands
   float specSideIso = ggxSpec(N, V, Lside, surfRough);
-  float specKeyIso = ggxSpec(N, V, Lkey, mix(deckRough + 0.04, bevelRough + 0.035, inBevel));
+  float specRimIso = ggxSpec(N, V, Lrim, max(0.085, surfRough * 0.76));
+
   float anisoAmt = clamp(uFinish.y, 0.0, 1.0);
   vec2 linDir = vec2(cos(uFinish.z), sin(uFinish.z));
-  float specAnisoLin = anisoGGX(N, V, Lside, linDir, 0.22, 0.34);
-  float specAnisoRad = radialPolish > 0.01 ? anisoGGX(N, V, Lside, tanDir, 0.10, 0.46) : 0.0;
-  float specAniso = mix(specAnisoLin * (0.14 + 0.45 * anisoAmt), specAnisoRad * 0.94, radialPolish) * satinMask;
+  float axBrush = mix(0.24, 0.088, anisoAmt);
+  float ayBrush = mix(0.30, 0.44, anisoAmt);
+  float specAnisoLin = anisoGGX(N, V, Lside, linDir, axBrush, ayBrush);
+  float specAnisoRim = anisoGGX(N, V, Lrim, linDir, axBrush * 1.08, ayBrush * 1.12);
+  float specAnisoRad = radialPolish > 0.01 ? anisoGGX(N, V, Lside, tanDir, 0.095, 0.48) : 0.0;
+  float specAniso = mix(specAnisoLin * (0.20 + 0.76 * anisoAmt), specAnisoRad * 1.12, radialPolish) * satinMask;
+  float specAnisoSec = specAnisoRim * (0.14 + 0.56 * anisoAmt) * (1.0 - radialPolish * 0.60) * satinMask;
+
+  // Continuous optical surface regime factors (uniform roughness across the plate):
+  float polishFactor = smoothstep(0.19, 0.085, deckRough) * bareMetalMask;
+  float fineMatteFactor = smoothstep(0.26, 0.37, deckRough) * bareMetalMask;
+  float coarseSatinFactor = clamp((1.0 - polishFactor) * (1.0 - fineMatteFactor) * bareMetalMask * smoothstep(0.025, 0.075, grainAmp), 0.0, 1.0);
+
+  // Metallic reflection ribbon driven strictly by the fixed oblique light direction & device tilt
+  float sheenAxis = (u - 0.38) * (-sideDir2.x * 0.86) + (v - 0.32) * (-sideDir2.y * 0.62) - effTilt.x * (0.38 + 0.18 * polishFactor) - effTilt.y * (0.24 + 0.12 * polishFactor);
+  float sheenWidth = mix(mix(0.16, 0.064, anisoAmt), 0.038, polishFactor);
+  float metalSheenBand = exp(-(sheenAxis * sheenAxis) / sheenWidth) * bareMetalMask * satinMask * (1.0 - fineMatteFactor * 0.88);
+  float polishSweep = exp(-((sheenAxis + 0.40) * (sheenAxis + 0.40)) / 0.028) * polishFactor * satinMask;
+
+  // Razor-crisp micro-facet sparkle driven strongly by the two fixed oblique directional lights
+  float specMicroSharp = ggxSpec(N, V, Lrake, max(0.072, surfRough * 0.44)) * 0.66
+      + ggxSpec(N, V, Lrim, max(0.080, surfRough * 0.50)) * 0.34;
+  float glintRegime = (0.40 + 1.05 * coarseSatinFactor) * (1.0 - fineMatteFactor * 0.88) * (1.0 - polishFactor * 0.68);
+  float microGlint = (pow(microCrystal, 1.85) * (0.38 + 0.62 * metalSheenBand) + specMicroSharp * 0.72) * bareMetalMask * satinMask * (0.32 + 0.68 * ndotlSide) * glintRegime;
 
   vec3 msComp = kullaContyComp(ndotv, surfRough, F0);
 
   // CNC parting groove cavity AO & lit edge wall
-  float grooveAo = 1.0 - stepGroove * (0.34 + 0.14 * sideOpp);
-  float grooveLitWall = stepGroove * clamp(-stepDelta * 2.8, 0.0, 1.0) * sideLit;
-  float bevelContrast = 1.0 + inBevel * (mix(0.18, 0.28, chamferSharp) * sideLit - mix(0.30, 0.45, chamferSharp) * sideOpp - 0.04 * tBevel);
+  float grooveAo = 1.0 - stepGroove * (0.44 + 0.20 * sideOpp);
+  float grooveLitWall = stepGroove * clamp(-stepDelta * 3.0, 0.0, 1.0) * sideLit;
+  float bevelContrast = 1.0 + inBevel * (mix(0.28, 0.56, chamferSharp) * sideLit - mix(0.36, 0.62, chamferSharp) * sideOpp - 0.04 * tBevel);
 
-  vec3 keyLight = mix(vec3(1.02, 1.01, 1.00), uLightColor, 0.46);
-  vec3 studioFill = vec3(0.93, 0.96, 1.00);
+  vec3 keyLight = mix(vec3(1.06, 1.03, 0.99), uLightColor, 0.44);
   vec3 paperBounce = toLinear(clamp(uPaperTint, vec3(0.2), vec3(0.98)));
   vec3 headerBounce = toLinear(clamp(uHeaderTint, vec3(0.08), vec3(0.98)));
 
-  float diffuseTerm = mix(ndotlSide, onOxide, oxidationAmt * (1.0 - oxBurnish * 0.65));
+  // Pronounced oblique directional gradient across the plate, sweeping naturally as phone tilts
+  float obliqueProj = clamp(0.5 + ((u - 0.5) * sideDir2.x + (v - 0.5) * sideDir2.y) * 1.15, 0.0, 1.0);
+  float faceKeyFalloff = mix(mix(0.76, 1.24, obliqueProj), mix(0.86, 1.14, obliqueProj), fineMatteFactor);
+
+  float matteDiff = fineMatteFactor > 0.02 ? orenNayarDiffuse(N, V, Lside, 0.42) : ndotlSide;
+  float diffuseTerm = mix(mix(ndotlSide, matteDiff, fineMatteFactor * 0.85), onOxide, oxidationAmt * (1.0 - oxBurnish * 0.65));
+  float baseEnvFace = mix(mix(0.46, 0.78, polishFactor), 0.22, fineMatteFactor);
+  float envWeight = mix(mix(baseEnvFace, mix(0.76, 0.96, polishFactor), inBevel), mix(0.34, 0.62, inBevel), patinaAmt * (1.0 - oxBurnish));
+  float diffuseScale = mix(mix(mix(0.78, 0.44, polishFactor), 1.24, fineMatteFactor), 1.08, patinaAmt + oxidationAmt * 0.6);
+
+  // Strong oblique raking micro-facet contrast: sharpens micro-peaks & V-troughs cleanly
+  float rakeReliefFactor = 1.0 + rakeMicroDelta * mix(1.38, 0.54, polishFactor);
+
+  // Low-power display-normal diffuse fill + dominant dual world-fixed oblique directional lights
   vec3 velvetBase = F0 * msComp * (
-    keyLight * (0.12 + 0.19 * diffuseTerm)
-    + studioFill * (0.21 + 0.14 * ndotlKey)
-    + envChrome * mix(0.49, 0.78, inBevel) * mix(1.0, 0.84, patinaAmt * (1.0 - oxBurnish))
-    + paperBounce * (0.048 * inBevel * ndotlBounce * smoothstep(0.2, 0.9, n2.y))
-    + headerBounce * (0.048 * inBevel * smoothstep(0.2, 0.9, -n2.y))
-  ) * bevelContrast * grooveAo;
+    warmLobbyCol * (0.04 + 0.06 * ndotlOv) * diffuseScale
+    + keyLight * (0.06 + 0.62 * diffuseTerm) * diffuseScale
+    + coolRimCol * ((0.04 + 0.34 * ndotlRim) * diffuseScale + rimMicroCatch * 0.54 * (1.0 - polishFactor * 0.60))
+    + envChrome * envWeight
+    + paperBounce * (0.045 * inBevel * ndotlBounce * smoothstep(0.2, 0.9, n2.y))
+    + headerBounce * (0.045 * inBevel * smoothstep(0.2, 0.9, -n2.y))
+  ) * rakeReliefFactor * faceKeyFalloff * bevelContrast * grooveAo;
 
   // Continuous anodized gold inlay inside the lower groove (e.g. Canon EOS 50e USM gold band)
   float inlayGold = uCoating.w * stepGroove * smoothstep(0.4, 0.92, n2.y) * 0.28;
   velvetBase += vec3(0.66, 0.48, 0.15) * inlayGold;
 
+  float specMatteAtten = 1.0 - fineMatteFactor * 0.66;
   vec3 chromeSpec = F_view * msComp * (
-    keyLight * specSideIso * (0.042 + mix(0.36, 0.58, chamferSharp) * inBevel * sideLit) * mix(1.0, 0.62 + 0.38 * oxBurnish, patinaAmt)
-    + keyLight * specAniso * 0.112
-    + studioFill * specKeyIso * (0.046 + 0.20 * inBevel)
-    + keyLight * (grooveLitWall * 0.34)
+    keyLight * specSideIso * (mix(0.16, 0.30, polishFactor) * specMatteAtten + mix(0.60, 1.05, chamferSharp) * inBevel * sideLit) * mix(1.0, 0.62 + 0.38 * oxBurnish, patinaAmt)
+    + coolRimCol * specRimIso * (mix(0.10, 0.18, polishFactor) * (0.50 + 0.50 * coarseSatinFactor) * specMatteAtten + 0.54 * inBevel * sideOpp) * bareMetalMask
+    + keyLight * specAniso * (0.34 + 0.24 * brushAmp) * (1.0 - fineMatteFactor * 0.85)
+    + coolRimCol * specAnisoSec * (0.20 + 0.16 * brushAmp) * (1.0 - fineMatteFactor * 0.85)
+    + mix(keyLight, coolRimCol, 0.24) * (metalSheenBand * (0.20 + 0.16 * anisoAmt + 0.22 * polishFactor) * (1.0 + brushTrace * 2.8) + polishSweep * 0.24)
+    + mix(keyLight, coolRimCol, 0.32) * (microGlint * 0.36)
+    + keyLight * (grooveLitWall * 0.58)
   );
 
-  // Outer arris highlight softens organically when chamferSharpness decreases
-  float outerRim = smoothstep(mix(1.15, 0.72, chamferSharp), 0.04, eDp);
-  vec3 rimHighlight = F_view * keyLight * outerRim * pow(max(0.0001, sideLit), 1.25) * mix(0.30, 0.52, chamferSharp);
-  float outerUndercut = 1.0 - outerRim * sideOpp * mix(0.28, 0.42, chamferSharp);
+  // Razor-crisp diamond-cut outer arris highlights from both fixed oblique directional lights
+  float outerRim = smoothstep(mix(1.12, 0.68, chamferSharp), 0.04, eDp);
+  vec3 rimHighlight = F_view * (
+    keyLight * pow(max(0.0001, sideLit), 1.16) * mix(0.48, 0.82, chamferSharp)
+    + coolRimCol * pow(max(0.0001, sideOpp), 1.28) * mix(0.24, 0.44, chamferSharp)
+  ) * outerRim;
+  float outerUndercut = 1.0 - outerRim * sideOpp * mix(0.24, 0.40, chamferSharp);
 
   vec3 totalLin = max(vec3(0.0), (velvetBase + chromeSpec + rimHighlight) * outerUndercut);
   vec3 finalSrgb = clamp(toSrgb(metalToneMap(totalLin)), 0.0, 1.0);
@@ -498,7 +638,7 @@ export const MachinedDeckCard: React.FC<MachinedDeckCardProps> = ({
   const targetComp =
     materialComposition ?? resolveMaterialComposition(theme ?? DEFAULT_THEME);
   const targetCompRef = useRef<CameraMaterialComposition>(targetComp);
-  const tiltEnabledRef = useRef(tiltReflections);
+  void tiltReflections;
   const scrollParallaxRef = useRef(scrollParallax);
   const scrollPxRef = useRef(scrollPx);
   const cardOffsetPxRef = useRef(cardOffsetPx);
@@ -506,7 +646,6 @@ export const MachinedDeckCard: React.FC<MachinedDeckCardProps> = ({
   const fidelityRef = useRef(resolveEvaluationFidelity(lightweight));
 
   targetCompRef.current = targetComp;
-  tiltEnabledRef.current = tiltReflections;
   scrollParallaxRef.current = scrollParallax;
   scrollPxRef.current = scrollPx;
   cardOffsetPxRef.current = cardOffsetPx;
@@ -515,14 +654,16 @@ export const MachinedDeckCard: React.FC<MachinedDeckCardProps> = ({
 
   const morphRef = useRef<{
     comp: CameraMaterialComposition | null;
+    lastCompId: string | null;
+    texDissolve: number;
     scrollP: number;
     scrollPx: number;
-    continuousAmt: number;
   }>({
     comp: null,
+    lastCompId: null,
+    texDissolve: 1.0,
     scrollP: 0,
     scrollPx: 0,
-    continuousAmt: continuousParallax ? 1.0 : 0.0,
   });
 
   useEffect(() => {
@@ -604,6 +745,7 @@ export const MachinedDeckCard: React.FC<MachinedDeckCardProps> = ({
       optK: gl.getUniformLocation(prog, 'uOptK'),
       finish: gl.getUniformLocation(prog, 'uFinish'),
       microA: gl.getUniformLocation(prog, 'uMicroA'),
+      microB: gl.getUniformLocation(prog, 'uMicroB'),
       coating: gl.getUniformLocation(prog, 'uCoating'),
       geom: gl.getUniformLocation(prog, 'uGeom'),
       pigmentTint: gl.getUniformLocation(prog, 'uPigmentTint'),
@@ -627,9 +769,17 @@ export const MachinedDeckCard: React.FC<MachinedDeckCardProps> = ({
         canvas.height = targetH;
       }
 
-      // Continuously interpolate all 7 physical material layers (~760ms physical transformation)
+      // Smoothly morph optical/color/geometry layers while dissolving surface texture in place (zero fly-in)
       const m = morphRef.current;
-      m.comp = stepCompositionMorph(m.comp, targetCompRef.current, dt, 4.0);
+      const targetNow = targetCompRef.current;
+      if (m.lastCompId !== null && m.lastCompId !== targetNow.id) {
+        m.texDissolve = 0.0;
+      }
+      m.lastCompId = targetNow.id;
+      m.texDissolve = Math.min(1.0, m.texDissolve + dt / 0.38);
+      const texFade = m.texDissolve * m.texDissolve * (3.0 - 2.0 * m.texDissolve);
+
+      m.comp = stepCompositionMorph(m.comp, targetNow, dt, 4.0);
       const comp = m.comp;
       const packed = packMaterialForGpu(comp.deck, fidelityRef.current);
 
@@ -640,13 +790,12 @@ export const MachinedDeckCard: React.FC<MachinedDeckCardProps> = ({
         canvas.style.borderRadius = radiusCss;
       }
 
-      const kPar = 1 - Math.exp(-dt * 4.5);
-      m.continuousAmt += ((continuousParallaxRef.current ? 1 : 0) - m.continuousAmt) * kPar;
       const kScroll = 1 - Math.exp(-dt * 18);
       m.scrollP += (scrollParallaxRef.current - m.scrollP) * kScroll;
       m.scrollPx += (scrollPxRef.current - m.scrollPx) * kScroll;
 
-      const tilt = tiltSensorHub.read(ts, tiltEnabledRef.current);
+      // Machined metal decks always respond to tilt & lighting even if bottom dock tilt reflections are toggled off
+      const tilt = tiltSensorHub.read(ts, true);
 
       gl.viewport(0, 0, targetW, targetH);
       gl.clearColor(0, 0, 0, 0);
@@ -656,23 +805,24 @@ export const MachinedDeckCard: React.FC<MachinedDeckCardProps> = ({
       gl.uniform3f(uLoc.paperTint, comp.paperRgb[0], comp.paperRgb[1], comp.paperRgb[2]);
       gl.uniform3f(uLoc.headerTint, comp.headerRgb[0], comp.headerRgb[1], comp.headerRgb[2]);
       gl.uniform2f(uLoc.tilt, tilt.x, tilt.y);
-      gl.uniform1f(uLoc.reflMoveAmt, tiltEnabledRef.current ? 1.0 : 0.0);
+      gl.uniform1f(uLoc.reflMoveAmt, 1.0);
       gl.uniform1f(uLoc.scrollParallax, m.scrollP);
       gl.uniform1f(uLoc.scrollPx, m.scrollPx);
       gl.uniform1f(uLoc.cardOffsetPx, cardOffsetPxRef.current);
-      gl.uniform1f(uLoc.continuousParallax, m.continuousAmt);
+      gl.uniform1f(uLoc.continuousParallax, continuousParallaxRef.current ? 1.0 : 0.0);
       gl.uniform3f(uLoc.lightColor, comp.lighting.color[0], comp.lighting.color[1], comp.lighting.color[2]);
       gl.uniform3f(uLoc.lightDir, FIXED_UI_LIGHT_DIR[0], FIXED_UI_LIGHT_DIR[1], FIXED_UI_LIGHT_DIR[2]);
       gl.uniform1f(uLoc.envContrast, comp.lighting.envContrast);
 
       gl.uniform3f(uLoc.optN, packed.optN[0], packed.optN[1], packed.optN[2]);
       gl.uniform3f(uLoc.optK, packed.optK[0], packed.optK[1], packed.optK[2]);
-      gl.uniform4f(uLoc.finish, packed.finish[0], packed.finish[1], packed.finish[2], packed.finish[3]);
-      gl.uniform4f(uLoc.microA, packed.microA[0], packed.microA[1], packed.microA[2], packed.microA[3]);
+      gl.uniform4f(uLoc.finish, packed.finish[0], packed.finish[1], packed.finish[2], packed.finish[3] * texFade);
+      gl.uniform4f(uLoc.microA, packed.microA[0] * texFade, packed.microA[1], packed.microA[2] * texFade, packed.microA[3] * texFade);
+      gl.uniform4f(uLoc.microB, packed.microB[0] * texFade, packed.microB[1] * texFade, packed.microB[2] * texFade, packed.microB[3] * texFade);
       gl.uniform4f(uLoc.coating, packed.coating[0], packed.coating[1], packed.coating[2], packed.coating[3]);
       gl.uniform4f(uLoc.geom, packed.geom[0], packed.geom[1], packed.geom[2], packed.geom[3]);
       gl.uniform3f(uLoc.pigmentTint, packed.pigmentTint[0], packed.pigmentTint[1], packed.pigmentTint[2]);
-      gl.uniform4f(uLoc.ageing, packed.ageing[0], packed.ageing[1], packed.ageing[2], packed.ageing[3]);
+      gl.uniform4f(uLoc.ageing, packed.ageing[0] * texFade, packed.ageing[1] * texFade, packed.ageing[2], packed.ageing[3]);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
     };
 

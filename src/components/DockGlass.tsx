@@ -289,15 +289,15 @@ vec3 sampleUnderlyingPigmentLinear(vec2 coord) {
   return toLinear(tintPigment(texture2D(uPigmentTex, pigUv).rgb));
 }
 
-// Samples the floating brushed-silver selector reticle at the upper optical plane
-vec3 sampleReticleSilverLinear(vec2 coord, float pillCx, float radius, float pillHalfW, float pillHalfH) {
+// Samples the STATIONARY underlying brushed-alloy material plate revealed through the sliding window aperture
+vec3 sampleStationaryWindowPlateLinear(vec2 coord) {
   vec2 silUv = clamp(
     vec2(
-      (coord.x - (pillCx - pillHalfW)) / max(1.0, 2.0 * pillHalfW),
-      (coord.y - (radius - pillHalfH)) / max(1.0, 2.0 * pillHalfH)
+      coord.x / max(1.0, uBounds.x),
+      coord.y / max(1.0, uBounds.y)
     ),
-    vec2(0.0),
-    vec2(1.0)
+    vec2(0.004),
+    vec2(0.996)
   );
   return toLinear(texture2D(uSilverTex, silUv).rgb);
 }
@@ -470,8 +470,9 @@ vec3 sampleSurroundingsRadiance(vec3 R, float isoX, float isoY, float tiltX, flo
   float crossBar = 1.0 - crossGap * (0.94 * (1.0 - rough * 0.50));
   float skyContour = smoothstep(-0.08, 0.16, flatPerp + 0.035 * sin(flatDiag * 26.0));
   vec3 skyColor = mix(vec3(1.16, 1.11, 1.00), vec3(0.98, 0.94, 0.87), skyContour);
-  float flatMask = smoothstep(0.42, 0.24, length(R.xy));
-  vec3 flatTableSheen = skyColor * (pane1 * 2.15 + pane2 * 1.48) * crossBar * flatMask * topReflAmt;
+  float flatMask = smoothstep(0.38, 0.22, length(R.xy));
+  // Restrained, haze-free optical anti-reflection glass sheen over the flat center
+  vec3 flatTableSheen = skyColor * (pane1 * 0.68 + pane2 * 0.44) * crossBar * flatMask * topReflAmt;
 
   float groundBand = smoothstep(0.74 - blur * 0.4, 0.94 + blur * 0.4, ey);
   vec3 groundBounce = vec3(0.925, 0.900, 0.836) * groundBand * 0.44;
@@ -734,30 +735,32 @@ vec3 evalParametricDockSubstrate(
     albedo = mix(albedo, max(albedo * 1.12, vec3(0.017, 0.019, 0.021)), ribAmt);
   }
 
-  // 4. 45-deg truncated diamond-knurled blued steel barrel (with directional pyramid self-shadowing)
+  // 4. Fine precision 45-deg truncated diamond-knurled metal (physical horological ~2.3dp pitch, alias-free AA)
   float knurlCrown = 0.0;
   float knurlHeight = 0.5;
   if (knurlAmt > 0.005) {
-    float knurlFreq = 0.40 * clamp(grainFreq / 0.78, 0.52, 2.05);
+    float knurlFreq = clamp(0.36 + grainFreq * 0.06, 0.38, 0.46);
     float fu = fract((dpCoord.x + dpCoord.y) * knurlFreq) - 0.5;
     float fv = fract((dpCoord.x - dpCoord.y) * knurlFreq) - 0.5;
     float au = abs(fu) * 2.0;
     float av = abs(fv) * 2.0;
     knurlHeight = min(1.0 - au, 1.0 - av);
-    float kAa = 0.08;
-    knurlCrown = smoothstep(0.74 - kAa, 0.88 + kAa, knurlHeight);
+    float kAa = max(0.085, knurlFreq * 1.15);
+    knurlCrown = smoothstep(0.68 - kAa, 0.84 + kAa, knurlHeight);
     float useU = smoothstep(-kAa, kAa, au - av);
     vec2 slopeDir = mix(vec2(sign(fv), -sign(fv)), vec2(sign(fu), sign(fu)), useU)
-        * (0.80 * smoothstep(0.02, 0.20, knurlHeight) * (1.0 - knurlCrown * 0.85));
+        * (0.94 * smoothstep(0.02, 0.22, knurlHeight) * (1.0 - knurlCrown * 0.88));
     microSlope += slopeDir * knurlAmt;
 
-    float kLightH = evalKnurlHeight(dpCoord + L_dir.xy * (0.38 / knurlFreq), knurlFreq);
-    float kOcc = clamp((kLightH - knurlHeight) * 2.0, 0.0, 1.0);
-    microSelfShadow *= mix(1.0, 1.0 - 0.58 * kOcc, knurlAmt);
+    float kLightH = evalKnurlHeight(dpCoord + L_dir.xy * (0.36 / knurlFreq), knurlFreq);
+    float kOcc = clamp((kLightH - knurlHeight) * 2.25, 0.0, 1.0);
+    microSelfShadow *= mix(1.0, 1.0 - 0.64 * kOcc, knurlAmt);
 
-    cavityAo *= mix(1.0, mix(0.20, 1.42, smoothstep(0.05, 0.85, knurlHeight)), knurlAmt);
-    effRough = mix(effRough, 0.14, knurlAmt * knurlCrown);
-    albedo = mix(albedo, max(albedo * 1.18, vec3(0.019, 0.022, 0.028)), knurlAmt);
+    cavityAo *= mix(1.0, mix(0.22, 1.54, smoothstep(0.04, 0.82, knurlHeight)), knurlAmt);
+    effRough = mix(effRough, 0.14, knurlAmt * (0.38 + 0.62 * knurlCrown));
+    metalW = max(metalW, knurlAmt * 0.86);
+    crownHighlight += knurlCrown * knurlAmt * 0.85;
+    albedo = mix(albedo, max(albedo * 1.24, vec3(0.024, 0.027, 0.033)), knurlAmt);
   }
 
   // 5. Compression-moulded vintage Bakelite resin flow & phenolic wood flour
@@ -792,45 +795,53 @@ vec3 evalParametricDockSubstrate(
   float goldLine = goldBandMask * inlayGold;
   albedo = mix(albedo, vec3(0.34, 0.24, 0.09), goldLine * 0.76);
 
-  // Unified surface normal & physical BRDF evaluation
+  // Dark-field raking chamber key light (low elevation) reveals pebble/rib/knurl relief with deep crevices and zero haze
+  vec3 L_rakeSub = normalize(vec3(L_dir.x * 1.20, L_dir.y * 1.20, max(0.24, L_dir.z * 0.58)));
   vec3 nS = normalize(vec3(microSlope.x, microSlope.y, 1.0));
-  float ndl = clamp(dot(nS, L_dir), 0.0, 1.0);
+  float ndl = clamp(dot(nS, L_rakeSub), 0.0, 1.0);
   float orenWeight = clamp(max(oxidationAmt, max(ribAmt * 0.86, leatherAmt * 0.62)), 0.0, 1.0);
-  float onDiff = orenWeight > 0.05 ? orenNayarDiffuse(nS, V_dir, L_dir, mix(0.68, 0.82, ribAmt)) : ndl;
+  float onDiff = orenWeight > 0.05 ? orenNayarDiffuse(nS, V_dir, L_rakeSub, mix(0.68, 0.82, ribAmt)) : ndl;
   float diffTerm = mix(ndl, onDiff, orenWeight);
 
-  float ggxBroad = cookTorranceGGX(nS, V_dir, L_dir, effRough, mix(1.51, 1.84, metalW));
+  float ggxBroad = cookTorranceGGX(nS, V_dir, L_rakeSub, effRough, mix(1.51, 1.84, metalW));
   float ggxCrown = crownHighlight > 0.01
-      ? cookTorranceGGX(nS, V_dir, L_dir, mix(0.22, 0.34, suppleLeatherFactor), 1.54) * crownHighlight
+      ? cookTorranceGGX(nS, V_dir, L_rakeSub, mix(0.20, 0.32, suppleLeatherFactor), 1.54) * crownHighlight
       : 0.0;
   float sheenTerm = velvetSheenAmt > 0.01
-      ? charlieVelvetSheen(nS, V_dir, L_dir, mix(0.58, 0.46, suppleLeatherFactor)) * velvetSheenAmt
+      ? charlieVelvetSheen(nS, V_dir, L_rakeSub, mix(0.58, 0.46, suppleLeatherFactor)) * velvetSheenAmt
       : 0.0;
 
   vec3 F_cond = metalW > 0.01
       ? evalConductorFresnel(clamp(dot(nS, V_dir), 0.001, 1.0), uOptN, uOptK, evalQuality)
       : vec3(0.10);
 
-  // Separate direct key-light irradiance (modulated by micro-self-shadowing & relief normal)
-  // from chamber ambient sky fill (modulated by cavity AO) for crisp physical depth!
+  // Constant diffuse low-power illumination linked strictly to the display plane normal
+  vec3 L_overheadSub = vec3(0.0, 0.0, 1.0);
+  vec3 warmLobbyCol = vec3(1.06, 0.94, 0.78);
+  float ndlOvSub = clamp(dot(nS, L_overheadSub), 0.0, 1.0);
+  float ggxOvSub = cookTorranceGGX(nS, V_dir, L_overheadSub, max(0.18, effRough), mix(1.52, 1.78, metalW));
+
+  // Separate strong raking oblique key-light irradiance from low-power display-normal diffuse fill
   float reliefBoost = clamp(leatherAmt + ribAmt + knurlAmt + patinaAmt * 0.6, 0.0, 1.0);
-  vec3 directIrrad = E_direct * mix(1.0, 0.14 + 1.24 * diffTerm, reliefBoost) * microSelfShadow;
+  vec3 directIrrad = E_direct * mix(1.0, 0.06 + 1.62 * diffTerm, reliefBoost) * microSelfShadow
+      + warmLobbyCol * (0.045 * ndlOvSub * microSelfShadow) * specMask;
   vec3 totalIrrad = directIrrad + E_ambient;
 
   vec3 specColor = mix(
-    mix(vec3(0.088, 0.090, 0.094), vec3(0.074, 0.060, 0.046), bakeliteAmt),
+    mix(vec3(0.084, 0.086, 0.090), vec3(0.072, 0.058, 0.044), bakeliteAmt),
     F_cond * mix(vec3(0.46, 0.50, 0.56), vec3(0.70, 0.73, 0.78), knurlCrown),
     metalW
   );
-  float specWeight = mix(0.26, 0.44, max(metalW, bakeliteAmt * 0.7)) * (1.0 - 0.35 * patinaAmt * (1.0 - wornEdge));
+  float specWeight = mix(0.24, 0.42, max(metalW, bakeliteAmt * 0.7)) * (1.0 - 0.35 * patinaAmt * (1.0 - wornEdge));
   vec3 specRad = specColor * uLightColor * microSelfShadow
-      * (ggxBroad * specWeight + ggxCrown * mix(0.28, 0.20, suppleLeatherFactor)
-         + pow(ndl, 2.4) * 0.09 * (leatherAmt + knurlAmt * smoothstep(0.3, 0.85, knurlHeight)))
-      * specMask;
+      * (ggxBroad * specWeight + ggxCrown * mix(0.32, 0.24, suppleLeatherFactor)
+         + pow(ndl, 2.6) * 0.11 * (leatherAmt + knurlAmt * smoothstep(0.3, 0.85, knurlHeight)))
+      * specMask
+      + specColor * warmLobbyCol * ggxOvSub * (0.06 + 0.12 * crownHighlight) * microSelfShadow * specMask;
 
   // Grazing microfiber velvet sheen for supple leather & matte EPDM rubber
-  vec3 sheenColor = mix(vec3(0.11, 0.115, 0.125), vec3(0.145, 0.122, 0.102), suppleLeatherFactor);
-  vec3 velvetRad = sheenColor * uLightColor * sheenTerm * (0.35 + 0.65 * microSelfShadow) * specMask;
+  vec3 sheenColor = mix(vec3(0.095, 0.100, 0.110), vec3(0.128, 0.108, 0.090), suppleLeatherFactor);
+  vec3 velvetRad = sheenColor * mix(uLightColor, warmLobbyCol, 0.35) * sheenTerm * (0.30 + 0.70 * microSelfShadow) * specMask;
   specRad += vec3(0.62, 0.46, 0.16) * uLightColor * goldLine * 0.30 * specMask;
 
   return albedo * cavityAo * totalIrrad + specRad + velvetRad;
@@ -896,17 +907,23 @@ vec3 evalApertureHousingSrgb(vec2 canvasXy, vec2 xy, float len, float radius, fl
   float anisoSpec = anisoBrushedGGX(nFrame, V_frame, Lside, ax, ay);
   float bevelSpec = cookTorranceGGX(nFrame, V_frame, Lside, max(0.14, frameRough * 0.65), 1.62);
 
+  vec3 L_ovFrame = vec3(0.0, 0.0, 1.0);
+  vec3 warmLobbyFrame = vec3(1.06, 0.94, 0.78);
+  float ovFrameNdl = clamp(dot(nFrame, L_ovFrame), 0.0, 1.0);
+  float ovFrameSpec = cookTorranceGGX(nFrame, V_frame, L_ovFrame, max(0.16, frameRough * 0.82), 1.60);
+
   vec3 specTint = mix(vec3(0.14, 0.14, 0.15), mix(vec3(0.58), frameLin * 1.18 + vec3(0.24), 0.65), frameMetal);
-  vec3 frameSurf = frameLin * (1.0 + brush + microBead) * E_frame;
-  vec3 frameSpec = specTint * uLightColor * (anisoSpec * 0.24 + bevelSpec * recessLip * (0.25 + 1.15 * farBevelLit)) * gasketAo;
+  vec3 frameSurf = frameLin * (1.0 + brush + microBead) * (E_frame + warmLobbyFrame * (0.24 * ovFrameNdl) * gasketAo);
+  vec3 frameSpec = specTint * uLightColor * (anisoSpec * 0.24 + bevelSpec * recessLip * (0.25 + 1.15 * farBevelLit)) * gasketAo
+      + specTint * warmLobbyFrame * ovFrameSpec * (0.18 + 0.24 * recessLip) * gasketAo;
 
   // Crisp milled inner arris highlight right along the outer rim of the recessed bevel
   float outerBevelArris = exp(-((outDp - bevelW * 0.85) * (outDp - bevelW * 0.85)) / 0.42);
-  vec3 arrisRim = mix(vec3(0.16), vec3(0.54), frameMetal) * uLightColor * outerBevelArris * (0.18 + 0.82 * nearBevelSh);
+  vec3 arrisRim = mix(vec3(0.16), vec3(0.54), frameMetal) * mix(uLightColor, warmLobbyFrame, 0.45) * outerBevelArris * (0.18 + 0.82 * nearBevelSh);
 
   // Top edge machined hairline separating bottom pane from page canvas
   float topHairline = smoothstep(1.25, 0.0, topDp);
-  vec3 topRim = (vec3(1.06, 0.99, 0.90) * uLightColor) * topHairline * mix(0.14, 0.28, frameMetal);
+  vec3 topRim = (vec3(1.06, 0.99, 0.90) * mix(uLightColor, warmLobbyFrame, 0.5)) * topHairline * mix(0.14, 0.28, frameMetal);
 
   vec3 totalLin = max(vec3(0.0), frameSurf + frameSpec + arrisRim + topRim);
   return clamp(toSrgb(opticalToneMap(totalLin)), 0.0, 1.0);
@@ -1077,21 +1094,36 @@ void main() {
     subAlbedo = mix(subAlbedo, frosted, frostWeight * 0.70) + dispDelta * (1.0 - frostWeight * 0.35) * 0.15;
   }
 
+  // Sliding window aperture cut cleanly into the dark chamber deck, revealing a deeper
+  // stationary brushed-alloy plate beneath the continuous thick glass slab.
   float pillDist = pillSdf(reticleAt, pillCx, radius, pillHalfW, pillHalfH, pillR);
   float pillFeather = (0.80 + 2.0 * frostWeight) * pxPerDp;
   float silver = 1.0 - smoothstep(-pillFeather, pillFeather, pillDist);
   float pigment = 1.0 - silver;
 
+  // Deeper parallax offset inside the recessed window cavity (plate sits below the aperture mask)
+  vec2 deepWindowAt = floorAt + (-V.xy * 2.2 + vec2(-uTilt.x * 2.4, -uTilt.y * 1.6) * uReflMoveAmt) * pxPerDp;
   vec3 silverAlbedo = silver > 0.005
-      ? sampleReticleSilverLinear(reticleAt, pillCx, radius, pillHalfW, pillHalfH)
+      ? sampleStationaryWindowPlateLinear(deepWindowAt)
       : vec3(0.0);
 
-  // --- 4. STUDIO LIGHTING & VIEWING-WINDOW CHAMBER SHADOWS ---
-  vec3 Lside = normalize(vec3(
-    uLightDir.x + uTilt.x * 0.26 * uSparkleAmt * uReflMoveAmt,
-    uLightDir.y + uTilt.y * 0.22 * uSparkleAmt * uReflMoveAmt,
-    uLightDir.z
-  ));
+  // --- 4. WORLD-FIXED ROOM LIGHTING (LOW-POWER DIFFUSE OVERHEAD + TWO OBLIQUE DIRECTIONAL LIGHTS) ---
+  vec2 effDockTilt = uTilt * uSparkleAmt * uReflMoveAmt;
+  float axD = effDockTilt.x * 0.54;
+  float ayD = effDockTilt.y * 0.48;
+  float cxD = cos(axD), sxD = sin(axD);
+  float cyD = cos(ayD), syD = sin(ayD);
+  vec3 lwD1 = normalize(vec3(uLightDir.x, uLightDir.y, 0.34));
+  vec3 rD1 = vec3(lwD1.x * cxD + lwD1.z * sxD, lwD1.y, -lwD1.x * sxD + lwD1.z * cxD);
+  vec3 Lside = normalize(vec3(rD1.x, rD1.y * cyD + rD1.z * syD, max(0.16, -rD1.y * syD + rD1.z * cyD)));
+
+  vec3 lwD2 = normalize(vec3(-uLightDir.x * 0.86, -uLightDir.y * 0.78, 0.44));
+  vec3 rD2 = vec3(lwD2.x * cxD + lwD2.z * sxD, lwD2.y, -lwD2.x * sxD + lwD2.z * cxD);
+  vec3 Lrim = normalize(vec3(rD2.x, rD2.y * cyD + rD2.z * syD, max(0.18, -rD2.y * syD + rD2.z * cyD)));
+
+  // Constant diffuse low-power illumination linked strictly to the display plane normal
+  vec3 L_overhead = vec3(0.0, 0.0, 1.0);
+  vec3 warmLobbyCol = vec3(1.04, 0.96, 0.84);
   vec3 Lbounce = normalize(vec3(0.12, 0.92, 0.37));
   vec3 creamPaperLin = vec3(0.925, 0.900, 0.836);
   vec2 sideDir2 = normalize(Lside.xy);
@@ -1106,12 +1138,16 @@ void main() {
   float shEdgeDp = (radius - length(shRad)) / pxPerDp;
   float bezelCastShadow = smoothstep(3.6, -1.0, shEdgeDp);
 
-  // Floating adaptive pill casts an elevated drop shadow onto the stationary underlying material
-  vec2 reticleShadowPt = floorAt + sideDir2 * (3.4 * pxPerDp);
-  float pillShadowDist = pillSdf(reticleShadowPt, pillCx, radius, pillHalfW, pillHalfH, pillR);
-  float pocketShadow = smoothstep(5.0 * pxPerDp, -0.5 * pxPerDp, pillShadowDist) * pigment;
+  // RECESSED WINDOW CAVITY SHADOW: cast *inside* the sliding window aperture along the upper-left
+  // interior wall (NO outward drop shadow onto pigment — the pill is an opening, not a stuck-on badge!)
+  vec2 innerWallTrace = reticleAt + sideDir2 * (3.2 * pxPerDp);
+  float innerWallDist = pillSdf(innerWallTrace, pillCx, radius, pillHalfW, pillHalfH, pillR);
+  float windowInnerShadow = smoothstep(-2.4 * pxPerDp, 1.8 * pxPerDp, innerWallDist) * silver;
+  float windowPerimeterAo = smoothstep(-5.8 * pxPerDp, -0.2 * pxPerDp, pillDist) * silver;
 
   float ndotlSide = clamp(dot(N, Lside), 0.0, 1.0);
+  float ndotlRim = clamp(dot(N, Lrim), 0.0, 1.0);
+  float ndotlOv = clamp(dot(N, L_overhead), 0.0, 1.0);
   float F_sideIn = fresnelDielectric(ndotlSide, 1.0, nG);
 
   float bevelDepthShade = 1.0 - inBevel * (0.48 * sideOpp + 0.24 * tBevel);
@@ -1119,14 +1155,20 @@ void main() {
   float chamberAo = 0.62 + 0.38 * smoothstep(0.0, 6.2, eDp);
   float wallHemisphere = (1.0 - 0.32 * smoothstep(0.12, 0.0, d) * (0.35 + 0.65 * sideOpp)) * bevelDepthShade * shadowCreaseDrop;
 
-  float directVis = (1.0 - 0.52 * bezelCastShadow) * (1.0 - 0.52 * pocketShadow) * wallHemisphere;
-  vec3 E_directFloor = (vec3(1.30, 1.20, 1.06) * uLightColor) * (1.0 - F_sideIn) * (0.22 + 0.78 * ndotlSide) * directVis;
-  vec3 E_ambientFloor = (vec3(0.56, 0.56, 0.55) * mix(vec3(1.0), uLightColor, 0.25)
-      + creamPaperLin * (0.07 * inBevel * tBevel * smoothstep(0.25, 0.92, n2.y))) * chamberAo * wallHemisphere * (1.0 - 0.18 * pocketShadow);
+  float directVis = (1.0 - 0.54 * bezelCastShadow) * wallHemisphere;
+  vec3 E_directFloor = ((vec3(1.92, 1.76, 1.54) * uLightColor) * (1.0 - F_sideIn) * (0.12 + 0.88 * ndotlSide)
+      + vec3(0.76, 0.84, 0.96) * (0.10 + 0.90 * ndotlRim)) * directVis;
+  // Low-power display-normal diffuse fill so oblique raking relief pops with rich dark-field contrast & zero milky haze
+  vec3 E_ambientFloor = (vec3(0.22, 0.22, 0.21) * mix(vec3(1.0), uLightColor, 0.20)
+      + warmLobbyCol * (0.045 * ndotlOv)
+      + creamPaperLin * (0.06 * inBevel * tBevel * smoothstep(0.25, 0.92, n2.y))) * chamberAo * wallHemisphere;
 
-  vec3 E_reticle = ((vec3(1.24, 1.14, 1.00) * uLightColor) * (1.0 - F_sideIn) * (0.22 + 0.78 * ndotlSide)
-      + creamPaperLin * (0.07 * inBevel * tBevel * smoothstep(0.25, 0.92, n2.y))
-      + vec3(0.60, 0.60, 0.59) * mix(vec3(1.0), uLightColor, 0.25)) * wallHemisphere;
+  float windowDepthShade = (1.0 - 0.42 * windowInnerShadow) * (1.0 - 0.16 * windowPerimeterAo);
+  vec3 E_reticle = ((vec3(1.62, 1.50, 1.34) * uLightColor) * (1.0 - F_sideIn) * (0.18 + 0.82 * ndotlSide)
+      + vec3(0.62, 0.70, 0.82) * (0.14 + 0.86 * ndotlRim)
+      + warmLobbyCol * (0.06 * ndotlOv)
+      + creamPaperLin * (0.05 * inBevel * tBevel * smoothstep(0.25, 0.92, n2.y))
+      + vec3(0.34, 0.34, 0.33) * mix(vec3(1.0), uLightColor, 0.22)) * wallHemisphere * windowDepthShade;
 
   // --- 5. FULL BEER-LAMBERT OPTICAL VOLUME ---
   vec3 T_viewIn = snellRefractDir(N, V, nG);
@@ -1246,9 +1288,9 @@ void main() {
     floorReflectance = mix(cleanFloorRad, rawTactileFloor, tactileAmt);
   }
 
-  // Adaptive active-tab selector pill: subtly inherits camera chassis metal character
-  // (warm satin champagne/brass-silver vs cool rhodium chromium vs satin titanium) while
-  // staying bright & luminous so dark active icon/label text keeps >= 5.5:1 contrast.
+  // Recessed window aperture revealing the stationary underlying brushed alloy plate:
+  // inverted bevel lighting catches light on the LOWER-RIGHT interior aperture wall (-sideDir2)
+  // while the upper-left interior wall drops into recessed shadow (windowInnerShadow).
   vec3 frameLin = toLinear(uFrameRgb);
   float fMax = max(0.08, max(frameLin.r, max(frameLin.g, frameLin.b)));
   vec3 frameHue = mix(vec3(1.0), clamp(frameLin / fMax, vec3(0.78), vec3(1.08)), 0.34);
@@ -1257,12 +1299,15 @@ void main() {
   float pillAnisoX = mix(0.24, 0.14, chamferSharp);
   float pillAnisoY = mix(0.42, 0.58, chamferSharp);
   float brushSpec = anisoBrushedGGX(vec3(0.0, 0.0, 1.0), V_in, L_inSide, pillAnisoX, pillAnisoY);
+  float ovPlateSpec = anisoBrushedGGX(vec3(0.0, 0.0, 1.0), V_in, L_overhead, pillAnisoX * 1.15, pillAnisoY * 1.15);
   vec3 agMultiScatter = F_ag * F_ag * 0.085 * clamp(dot(vec3(0.0, 0.0, 1.0), L_inSide), 0.0, 1.0);
-  float pillRimMask = smoothstep(-2.6 * pxPerDp, -0.9 * pxPerDp, pillDist) * (1.0 - smoothstep(-0.9 * pxPerDp, 0.2 * pxPerDp, pillDist));
+  float innerWallMask = smoothstep(-2.4 * pxPerDp, -0.7 * pxPerDp, pillDist) * (1.0 - smoothstep(-0.7 * pxPerDp, 0.35 * pxPerDp, pillDist));
   vec2 pillEdgeVec = reticleAt - vec2(clamp(reticleAt.x, pillCx - (pillHalfW - pillR), pillCx + (pillHalfW - pillR)), radius);
-  float pillRimLit = clamp(dot(normalize(pillEdgeVec + vec2(0.0001, 0.0001)), sideDir2), 0.0, 1.0);
+  // Inverted inner wall normal points inward (-pillEdgeVec), so the lower-right interior wall catches key light
+  float innerWallLit = clamp(dot(-normalize(pillEdgeVec + vec2(0.0001, 0.0001)), sideDir2), 0.0, 1.0);
   vec3 silverSurface = adaptivePillAlbedo * E_reticle
-      + (F_ag * brushSpec * 0.12 + agMultiScatter + F_ag * pillRimMask * (0.05 + mix(0.14, 0.22, chamferSharp) * pillRimLit));
+      + (F_ag * brushSpec * 0.10 + F_ag * warmLobbyCol * ovPlateSpec * 0.07 + agMultiScatter) * windowDepthShade
+      + F_ag * mix(uLightColor, warmLobbyCol, 0.45) * innerWallMask * (0.04 + mix(0.15, 0.24, chamferSharp) * innerWallLit);
 
   vec3 baseReflectance = mix(floorReflectance, silverSurface, silver);
 
@@ -1362,32 +1407,43 @@ void main() {
   float et2 = (travelCoord - 2.15) / 1.55;
   float edgeTravel = clamp(0.55 + 0.65 * exp(-(et1 * et1)) + 0.45 * exp(-(et2 * et2)), 0.30, 1.35);
 
-  float subReflScale = mix(1.0, 0.74, clamp(texturedMatte + knurlAmt * 0.7, 0.0, 1.0) * (1.0 - inBevel));
-  vec3 envRefl = envRad * F_enter * subReflScale * mix(1.0, mix(0.84, 0.68, inBevel), silver);
+  // Anti-glare optical center aperture: suppress veiling front-surface glare across the flat icon zone
+  // while concentrating crisp specular optics, AR dichroic tint, and 3m overhead reception light onto the chamfer bevel!
+  float centerClarityMask = mix(0.42, 1.0, inBevel);
+  float subReflScale = mix(1.0, 0.72, clamp(texturedMatte + knurlAmt * 0.7, 0.0, 1.0) * (1.0 - inBevel)) * centerClarityMask;
+  vec3 envRefl = envRad * F_enter * subReflScale * mix(1.0, mix(0.72, 0.68, inBevel), silver);
   float comaWing = ggxComa * inBevel * tBevel * abs(n2.x) * (1.0 - 0.55 * uMatteAmt);
-  vec3 sideInPlaneSpec = (vec3(1.66, 1.56, 1.40) * uLightColor) * (ggxSide * (0.08 + 0.92 * inBevel * edgeTravel) + comaWing * 0.24)
+  vec3 sideInPlaneSpec = (vec3(1.66, 1.56, 1.40) * uLightColor) * (ggxSide * (0.025 + 0.975 * inBevel * edgeTravel) + comaWing * 0.24)
       * mix(1.0, 0.62, silver);
   float arrisDist = abs(d - shoulderD);
   float arrisWidth = mix(0.00058, 0.00024, chamferSharp);
   float arrisSpecBand = exp(-(arrisDist * arrisDist) / max(0.00008, arrisWidth * (1.0 + 3.2 * uMatteAmt)));
   vec3 arrisCreaseGlint = (vec3(2.12, 2.02, 1.84) * uLightColor) * arrisSpecBand * pow(max(0.0001, sideLit), 1.35)
       * F_enter * (1.0 - 0.68 * uMatteAmt) * mix(1.0, 0.65, silver) * mix(0.58, 1.0, chamferSharp);
-  vec3 paperBounceRefl = creamPaperLin * (ggxBounce * 0.08 + 0.10 * bottomFacing * inBevel * tBevel * tBevel * F_enter.g)
+  vec3 paperBounceRefl = creamPaperLin * (ggxBounce * 0.04 + 0.10 * bottomFacing * inBevel * tBevel * tBevel * F_enter.g)
       * smoothstep(0.20, 0.90, n2.y) * mix(1.0, 0.52, silver);
   vec3 satinSheen = frostWeight * (vec3(0.25, 0.23, 0.20) * uLightColor) * (0.10 + 0.90 * sideLit * edgeTravel) * mix(0.82, 0.42, silver);
 
-  // Distinctive camera optical lens AR coating dichroic reflection across the thick glass window & bevel
+  // Distinctive camera optical lens AR coating dichroic reflection concentrated on the beveled rim & grazing edge (zero center haze)
   float coatIncidence = clamp(pow(1.0 - ndotv, 1.55) + inBevel * (0.42 + 0.58 * tBevel) * 0.55, 0.0, 1.0);
   vec3 lensCoatLin = toLinear(mix(uLensCoatPrimary, uLensCoatGrazing, coatIncidence));
-  float coatEnvMask = clamp((0.24 + 0.76 * inBevel) * (0.30 + 0.70 * pow(max(0.0001, 1.0 - ndotv), 0.75)) + arrisSpecBand * 0.85, 0.0, 1.4);
+  float coatEnvMask = clamp((0.06 + 0.94 * inBevel) * (0.28 + 0.72 * pow(max(0.0001, 1.0 - ndotv), 0.75)) + arrisSpecBand * 0.92, 0.0, 1.4);
   float coatSweep = exp(-pow(isoX * 0.85 + isoY * 0.55 - tiltReflX * 1.25, 2.0) / 0.65);
   vec3 lensCoatingRefl = lensCoatLin * uLensCoatAmt * mix(0.32, 1.0, tactileAmt)
-      * ((envRad * 0.34 + vec3(0.22) * coatSweep) * F_enter * coatEnvMask
-         + arrisSpecBand * pow(max(0.0001, sideLit), 1.15) * 0.68
-         + ggxSide * (0.18 + 0.82 * inBevel) * 0.42)
+      * ((envRad * 0.30 + vec3(0.18) * coatSweep) * F_enter * coatEnvMask
+         + arrisSpecBand * pow(max(0.0001, sideLit), 1.15) * 0.72
+         + ggxSide * (0.04 + 0.96 * inBevel) * 0.44)
       * mix(1.0, 0.42, silver);
 
-  vec3 surfaceReflection = envRefl + sideInPlaneSpec + arrisCreaseGlint + paperBounceRefl + satinSheen + lensCoatingRefl;
+  // Secondary opposite oblique directional light highlights the far chamfer bevel without hazing the flat center
+  float ggxRimGlass = cookTorranceGGX(N, V, Lrim, max(0.06, surfRough), nG);
+  vec3 rimBevelSpec = vec3(0.92, 0.98, 1.10) * ggxRimGlass * (0.02 + 0.78 * inBevel * (0.35 + 0.65 * sideOpp)) * mix(1.0, 0.62, silver);
+
+  // Display-normal source is diffuse-only: zero flat-center specular veil over nav icons
+  float ggxOverheadGlass = cookTorranceGGX(N, V, L_overhead, max(0.26, surfRough + 0.16), nG);
+  vec3 overheadGlassRefl = warmLobbyCol * ggxOverheadGlass * (0.004 + 0.04 * inBevel) * mix(1.0, 0.64, silver);
+
+  vec3 surfaceReflection = envRefl + sideInPlaneSpec * 1.18 + rimBevelSpec + arrisCreaseGlint + paperBounceRefl + satinSheen + lensCoatingRefl + overheadGlassRefl;
 
   // --- 10. EDGE DIFFRACTION & OUTER POLISHED ARRIS ---
   float coherence = exp(-surfRough * surfRough * 7.5);
@@ -1735,9 +1791,9 @@ export const DockGlass: React.FC<DockGlassProps> = ({
       const glowB = Math.max(0.03, Math.min(0.30, db * 0.42 + 0.05));
 
       // Machined outer housing bezel around the recessed optical window:
-      // Uses the camera's deck metal when header is a dark selenium cell (e.g. Retina Reflex III),
-      // otherwise uses the camera's own header chassis tone (satin chrome, champagne, titanium, black anodized).
-      const useDeckFrame = comp.header.microstructure.seleniumGrid > 0.3;
+      // Always uses the camera's deck metal on camera editions (since header is camera rubber/leatherette),
+      // and uses header tone on manual presets.
+      const useDeckFrame = comp.header.microstructure.seleniumGrid > 0.3 || theme.id.startsWith('auto_');
       const [rawFr, rawFg, rawFb] = useDeckFrame ? comp.deck.pigmentation.diffuseRgb : comp.headerRgb;
       const frameScale = useDeckFrame ? 0.94 : 0.92;
       const frameR = Math.max(0.08, Math.min(0.86, rawFr * frameScale));

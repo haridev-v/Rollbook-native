@@ -220,7 +220,8 @@ export function interpolateMaterial(
     },
     microstructure: {
       grainAmp: lerp(a.microstructure.grainAmp, b.microstructure.grainAmp, t),
-      grainFreq: lerp(a.microstructure.grainFreq, b.microstructure.grainFreq, t),
+      // Never lerp spatial frequency: changing freq scales coordinates and makes texture fly/zoom in
+      grainFreq: b.microstructure.grainFreq,
       brushAmp: lerp(a.microstructure.brushAmp, b.microstructure.brushAmp, t),
       leatherRelief: lerp(a.microstructure.leatherRelief, b.microstructure.leatherRelief, t),
       polymerRibRelief: lerp(a.microstructure.polymerRibRelief, b.microstructure.polymerRibRelief, t),
@@ -307,11 +308,11 @@ export const MATERIALS = {
     id: 'satin_chromium',
     label: 'Electroplated Satin Chromium (Cr)',
     optical: { iorRgb: [3.18, 3.18, 2.52], extinctionRgb: [4.42, 4.46, 4.24], transmission: 0.0 },
-    finish: { roughness: 0.27, anisotropy: 0.24, polishDirectionRad: 0.0, radialPolish: 0.0 },
+    finish: { roughness: 0.19, anisotropy: 0.64, polishDirectionRad: 0.0, radialPolish: 0.0 },
     microstructure: {
-      grainAmp: 0.095,
-      grainFreq: 0.70,
-      brushAmp: 0.22,
+      grainAmp: 0.028,
+      grainFreq: 2.20,
+      brushAmp: 0.72,
       leatherRelief: 0.0,
       polymerRibRelief: 0.0,
       knurlAmp: 0.0,
@@ -328,28 +329,28 @@ export const MATERIALS = {
     },
     geometry: {
       bevelWidthDp: 2.55,
-      chamferSharpness: 0.94,
+      chamferSharpness: 0.96,
       filletRadiusDp: 16.0,
-      engravingDepth: 0.95,
+      engravingDepth: 0.98,
     },
     pigmentation: {
-      diffuseRgb: [0.80, 0.82, 0.83],
+      diffuseRgb: [0.81, 0.83, 0.85],
       metallicTintRgb: [1.00, 1.01, 1.03],
       spectralAbsorptionRgb: [0.82, 0.84, 0.86],
       flopStrength: 0.0,
     },
-    ageing: { patina: 0.0, oxidation: 0.0, wearPolishing: 0.08, metallicWeight: 1.0 },
+    ageing: { patina: 0.0, oxidation: 0.0, wearPolishing: 0.12, metallicWeight: 1.0 },
   } as ParametricMaterial,
 
   satin_champagne_aluminium: {
     id: 'satin_champagne_aluminium',
-    label: 'Satin Champagne-Silver Anodised Aluminium',
+    label: 'Very Fine Matte Champagne-Silver Anodised Aluminium',
     optical: { iorRgb: [1.50, 1.24, 0.96], extinctionRgb: [6.85, 6.20, 5.45], transmission: 0.0 },
-    finish: { roughness: 0.31, anisotropy: 0.08, polishDirectionRad: 0.0, radialPolish: 0.0 },
+    finish: { roughness: 0.36, anisotropy: 0.05, polishDirectionRad: 0.0, radialPolish: 0.0 },
     microstructure: {
-      grainAmp: 0.085,
-      grainFreq: 0.84,
-      brushAmp: 0.0, // authentic frosted satin Al — zero directional brushing
+      grainAmp: 0.115,
+      grainFreq: 1.32,
+      brushAmp: 0.0, // authentic very fine isotropic matte anodised Al — zero directional brushing
       leatherRelief: 0.0,
       polymerRibRelief: 0.0,
       knurlAmp: 0.0,
