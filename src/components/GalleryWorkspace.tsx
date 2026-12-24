@@ -93,8 +93,8 @@ export const GalleryWorkspace: React.FC<GalleryWorkspaceProps> = ({
     return (
       <div className="space-y-6 pb-8">
         <div>
-          <h2 className="font-serif-rollbook text-2xl tracking-tight">Practice Progress</h2>
-          <p className="text-xs mt-0.5" style={{ color: 'var(--rb-ink-muted)' }}>
+          <h2 className="rb-section-heading text-xl tracking-tight">Practice Progress</h2>
+          <p className="rb-meta text-[11px] mt-0.5">
             Summary of your rolls, frames exposed, processes, and selects.
           </p>
         </div>
@@ -109,11 +109,11 @@ export const GalleryWorkspace: React.FC<GalleryWorkspaceProps> = ({
             const Icon = kpi.icon;
             return (
               <div key={kpi.label} className="rb-card rounded-2xl p-4 space-y-1">
-                <div className="flex items-center justify-between text-xs" style={{ color: 'var(--rb-ink-muted)' }}>
+                <div className="rb-meta flex items-center justify-between text-[11px]">
                   <span>{kpi.label}</span>
                   <Icon className="w-3.5 h-3.5 opacity-60" />
                 </div>
-                <div className="font-serif-rollbook text-3xl tabular-nums">{kpi.value}</div>
+                <div className="rb-stat-num text-3xl">{kpi.value}</div>
               </div>
             );
           })}
@@ -121,9 +121,9 @@ export const GalleryWorkspace: React.FC<GalleryWorkspaceProps> = ({
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="rb-card rounded-2xl p-4 sm:p-5 space-y-3">
-            <h3 className="font-serif-rollbook text-lg">By Film Process</h3>
+            <h3 className="rb-section-heading text-base">By Film Process</h3>
             {Object.keys(stats.processCounts).length === 0 ? (
-              <p className="text-xs" style={{ color: 'var(--rb-ink-muted)' }}>
+              <p className="rb-meta text-[11px]">
                 No rolls logged yet.
               </p>
             ) : (
@@ -133,8 +133,8 @@ export const GalleryWorkspace: React.FC<GalleryWorkspaceProps> = ({
                   return (
                     <div key={proc} className="space-y-1">
                       <div className="flex justify-between text-xs">
-                        <span className="font-bold">{proc}</span>
-                        <span className="tabular-nums" style={{ color: 'var(--rb-ink-muted)' }}>
+                        <span className="font-medium">{proc}</span>
+                        <span className="rb-meta text-[11px] tabular-nums">
                           {count} roll{count === 1 ? '' : 's'} ({pct}%)
                         </span>
                       </div>
@@ -152,9 +152,9 @@ export const GalleryWorkspace: React.FC<GalleryWorkspaceProps> = ({
           </div>
 
           <div className="rb-card rounded-2xl p-4 sm:p-5 space-y-3">
-            <h3 className="font-serif-rollbook text-lg">Most Shot Stocks</h3>
+            <h3 className="rb-section-heading text-base">Most Shot Stocks</h3>
             {stats.topStocks.length === 0 ? (
-              <p className="text-xs" style={{ color: 'var(--rb-ink-muted)' }}>
+              <p className="rb-meta text-[11px]">
                 Add film rolls to see stock frequency.
               </p>
             ) : (
@@ -165,9 +165,9 @@ export const GalleryWorkspace: React.FC<GalleryWorkspaceProps> = ({
                     className="flex items-center justify-between text-xs py-1.5 border-b last:border-b-0"
                     style={{ borderColor: 'var(--rb-border)' }}
                   >
-                    <span className="font-medium">{stock}</span>
+                    <span className="rb-item-name text-xs">{stock}</span>
                     <span
-                      className="font-bold tabular-nums px-2 py-0.5 rounded-md"
+                      className="rb-stat-num text-xs px-2 py-0.5 rounded-md"
                       style={{ backgroundColor: 'var(--rb-paper)' }}
                     >
                       {count} roll{count === 1 ? '' : 's'}
@@ -186,10 +186,10 @@ export const GalleryWorkspace: React.FC<GalleryWorkspaceProps> = ({
     <div className="space-y-5 pb-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="font-serif-rollbook text-2xl tracking-tight">
+          <h2 className="rb-section-heading text-xl tracking-tight">
             {subTab === 'selects' ? 'Selects & Keepers' : 'Roll Contact Sheets'}
           </h2>
-          <p className="text-xs mt-0.5" style={{ color: 'var(--rb-ink-muted)' }}>
+          <p className="rb-meta text-[11px] mt-0.5">
             {subTab === 'selects'
               ? 'Frames starred across all rolls and digital cameras.'
               : 'Import scanned negatives or digital frames, label Keep / Edit / Cull, and star your selects.'}
@@ -251,10 +251,10 @@ export const GalleryWorkspace: React.FC<GalleryWorkspaceProps> = ({
       {visiblePhotos.length === 0 ? (
         <div className="rb-card rounded-2xl p-8 text-center space-y-3">
           <ImageIcon className="w-12 h-12 mx-auto opacity-30" />
-          <h3 className="font-serif-rollbook text-lg">
+          <h3 className="rb-section-heading text-base">
             {subTab === 'selects' ? 'No selects starred yet' : 'No frames imported yet'}
           </h3>
-          <p className="text-xs max-w-sm mx-auto" style={{ color: 'var(--rb-ink-muted)' }}>
+          <p className="rb-meta text-[11px] max-w-sm mx-auto">
             {subTab === 'selects'
               ? 'Star frames from your Rolls gallery to build a curated print or portfolio edit.'
               : 'Import lab scans or digital shots to review them alongside your roll metadata.'}

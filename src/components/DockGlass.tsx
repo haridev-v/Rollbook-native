@@ -72,6 +72,7 @@ interface DockGlassProps {
   glassMaterial: GlassMaterial;
   topFaceReflection: boolean;
   tiltReflections: boolean;
+  arCoatingEnabled: boolean;
   fullBleedBase: boolean;
   onSelect: (tab: DockTab) => void;
 }
@@ -112,6 +113,8 @@ uniform vec2 uTilt;
 uniform vec3 uGlassIor;
 uniform vec3 uGlassSigma;
 uniform float uTopReflAmt;
+uniform float uArCoatAmt;
+uniform float uVulcaniteAmt;
 uniform float uFullBleed;
 
 const float PI = 3.14159265;
@@ -239,6 +242,49 @@ float fresnelDielectric(float cosTi, float n1, float n2) {
   float rs = (n1 * ci - n2 * ct) / max(0.0001, n1 * ci + n2 * ct);
   float rp = (n2 * ci - n1 * ct) / max(0.0001, n2 * ci + n1 * ct);
   return clamp(0.5 * (rs * rs + rp * rp), 0.0, 1.0);
+}
+
+// Quarter-wave MgF2 thin-film anti-reflective Airy interference reflectance (nf = 1.38, nd = 138nm @ 552nm)
+float fresnelMgF2(float cosTi, float nGlass, float lambdaNm) {
+  float nf = 1.38;
+  float ci = clamp(cosTi, 0.001, 1.0);
+  float sin2Tf = (1.0 - ci * ci) / (nf * nf);
+  float cf = sqrt(max(0.001, 1.0 - sin2Tf));
+  float r1 = sqrt(max(0.0, fresnelDielectric(ci, 1.0, nf)));
+  float r2 = sqrt(max(0.0, fresnelDielectric(cf, nf, nGlass)));
+  float delta = (4.0 * PI * 138.0 * cf) / lambdaNm;
+  float cDel = cos(delta);
+  float num = r1 * r1 + r2 * r2 + 2.0 * r1 * r2 * cDel;
+  float den = 1.0 + r1 * r1 * r2 * r2 + 2.0 * r1 * r2 * cDel;
+  return clamp(num / max(0.0001, den), 0.0, 1.0);
+}
+
+// Exact complex-IOR conductor Fresnel (n + ik) for precious Silver (Ag) selector plate
+vec3 fresnelConductorNK(float cosTi, vec3 n, vec3 k) {
+  float c = clamp(cosTi, 0.001, 1.0);
+  float c2 = c * c;
+  vec3 n2k2 = n * n + k * k;
+  vec3 twoNC = 2.0 * n * c;
+  vec3 rs = (n2k2 - twoNC + vec3(c2)) / max(vec3(0.0001), n2k2 + twoNC + vec3(c2));
+  vec3 rp = (n2k2 * c2 - twoNC + vec3(1.0)) / max(vec3(0.0001), n2k2 * c2 + twoNC + vec3(1.0));
+  return clamp(0.5 * (rs + rp), 0.0, 1.0);
+}
+
+// Oren-Nayar rough diffuse BRDF for honest matte vulcanite camera ebonite
+float orenNayarDiffuse(vec3 N, vec3 V, vec3 L, float sigma) {
+  float ndl = clamp(dot(N, L), 0.0, 1.0);
+  float ndv = clamp(dot(N, V), 0.0, 1.0);
+  float s2 = sigma * sigma;
+  float A = 1.0 - 0.5 * (s2 / (s2 + 0.33));
+  float B = 0.45 * (s2 / (s2 + 0.09));
+  float sinThetaI = sqrt(max(0.0, 1.0 - ndl * ndl));
+  float sinThetaR = sqrt(max(0.0, 1.0 - ndv * ndv));
+  vec3 vPerp = V - N * ndv;
+  vec3 lPerp = L - N * ndl;
+  float cosPhi = dot(vPerp, lPerp) / max(0.0001, length(vPerp) * length(lPerp));
+  float alpha = max(acos(ndl), acos(ndv));
+  float beta = min(acos(ndl), acos(ndv));
+  return ndl * (A + B * max(0.0, cosPhi) * sin(alpha) * tan(beta));
 }
 
 // Exact 3D vector Snell refraction ray T (unit vector inside glass, pointing toward -z)
@@ -550,14 +596,21 @@ void main() {
   float invAbbe = max(0.002, nB - nR) / max(0.20, nG - 1.0);
   float dispScale = clamp(invAbbe / 0.040, 0.25, 1.0);
 
-  vec3 F_enter = vec3(
+  vec3 F_bare = vec3(
     fresnelDielectric(ndotv, 1.0, nR),
     fresnelDielectric(ndotv, 1.0, nG),
     fresnelDielectric(ndotv, 1.0, nB)
   );
+  vec3 F_ar = vec3(
+    fresnelMgF2(ndotv, nR, 656.3),
+    fresnelMgF2(ndotv, nG, 552.0),
+    fresnelMgF2(ndotv, nB, 486.1)
+  );
+  // Subtle quarter-wave MgF2 coating reduces front glare & introduces authentic faint grazing violet-amber interference
+  vec3 F_enter = mix(F_bare, F_ar, uArCoatAmt * 0.72);
   vec3 T_enter = vec3(1.0) - F_enter;
 
-  // --- 3. PRIMARY REFRACTION: SNELL + CHROMATIC (TRANSVERSE & AXIAL) + MONOCHROMATIC SEIDEL ABERRATIONS ---
+  // --- 3. PRIMARY REFRACTION: 5-BAND SPECTRAL SNELL + CHROMATIC + MONOCHROMATIC SEIDEL ABERRATIONS ---
   vec2 tang = vec2(-n2.y, n2.x);
   vec2 offAxis = vec2(p.x / max(1.0, uBounds.x * 0.5), p.y / max(1.0, radius));
   float r2 = clamp(dot(offAxis, offAxis), 0.0, 2.0);
@@ -593,6 +646,18 @@ void main() {
   vec3 subR = evalSubstrateLinear(sampleR, pillCx, radius, pillHalfW, pillHalfH, pillR);
   vec3 subB = evalSubstrateLinear(sampleB, pillCx, radius, pillHalfW, pillHalfH, pillR);
   vec3 subDisp = vec3(subR.r, subG.g, subB.b);
+  // 5-band continuous spectral integration along curved bevel (656 / 612 / 555 / 508 / 465 nm)
+  if (inBevel > 0.01) {
+    vec2 sampleAmber = mix(sampleR, sampleAt, 0.48);
+    vec2 sampleCyan = mix(sampleAt, sampleB, 0.48);
+    vec3 subAmber = evalSubstrateLinear(sampleAmber, pillCx, radius, pillHalfW, pillHalfH, pillR);
+    vec3 subCyan = evalSubstrateLinear(sampleCyan, pillCx, radius, pillHalfW, pillHalfH, pillR);
+    subDisp = vec3(
+      0.62 * subR.r + 0.38 * subAmber.r,
+      0.18 * subAmber.g + 0.64 * subG.g + 0.18 * subCyan.g,
+      0.34 * subCyan.b + 0.66 * subB.b
+    );
+  }
   vec3 dispDelta = subDisp - subG;
 
   // Shared Bevel Aberration Kernel: Astigmatism (sagittal vs tangential split) + Petzval Field Curvature
@@ -683,10 +748,11 @@ void main() {
   vec3 sigmaGlass = uGlassSigma;
   vec3 beerGlass = exp(-sigmaGlass * totalPath);
 
-  // --- 6. AUTOMOTIVE METALLIC PAINT BRDF (VELVET FLOP + CANDY METALLIC SHEEN) & BRUSHED SILVER ---
+  // --- 6. HONEST SUBSTRATE BRDF: AUTOMOTIVE LACQUER vs MATTE PEBBLED VULCANITE vs COMPLEX-IOR SILVER ---
   vec3 V_in = -T_viewIn;
   vec3 L_inSide = -T_sideIn;
   vec3 H_in = normalize(L_inSide + V_in);
+  float isLacquer = 1.0 - uVulcaniteAmt;
 
   // Subtle micro-crowned substrate normal beneath the flat glass for classic, understated metallic flop
   vec3 nPaint = normalize(vec3(isoX * 0.020 + (uShift - 2.0) * 0.012, isoY * 0.040, 1.0));
@@ -697,27 +763,46 @@ void main() {
   float maxPig = max(0.06, max(subG.r, max(subG.g, subG.b)));
   vec3 candyDye = pow(max(vec3(0.02), subG / maxPig), vec3(0.78));
 
-  // Rich classic metallic flop: deep saturated velvet at travel angles, refined silky sheen toward light
+  // Rich classic metallic flop (lacquered themes only)
   vec3 deepVelvet = pow(max(vec3(0.0001), subAlbedo), vec3(1.24)) * 0.86;
-  vec3 paintBase = mix(subAlbedo, deepVelvet, smoothstep(0.05, 0.28, flopTravel) * 0.65);
-  // Smooth continuous metallic microflake sheen lobe (restrained so the flat pane stays deep and classic)
+  vec3 paintBase = mix(subAlbedo, deepVelvet, smoothstep(0.05, 0.28, flopTravel) * 0.65 * isLacquer);
   float aFlop = 0.34;
   float aFlop2 = aFlop * aFlop;
   float flopDen = ndhPaint * ndhPaint * (aFlop2 - 1.0) + 1.0;
   float metallicContinuum = clamp(aFlop2 / max(0.001, PI * flopDen * flopDen), 0.0, 1.8);
-  vec3 candyFlopSheen = pigment * candyDye * vec3(1.14, 0.86, 0.56) * metallicContinuum * 0.068 * (1.0 - pocketShadow * 0.55) * bevelDepthShade;
+  vec3 candyFlopSheen = pigment * isLacquer * candyDye * vec3(1.14, 0.86, 0.56) * metallicContinuum * 0.068 * (1.0 - pocketShadow * 0.55) * bevelDepthShade;
 
-  vec3 baseReflectance = mix(subAlbedo * E_sub, paintBase * E_sub + candyFlopSheen, pigment);
+  // Honest matte pebbled vulcanite ebonite (Oren-Nayar rough diffuse + isotropic leatherette pebble micro-relief, zero glitter)
+  vec3 vulcaniteRad = vec3(0.0);
+  if (uVulcaniteAmt > 0.01 && pigment > 0.01) {
+    vec2 vulcDp = (sampleAt - vec2(uPlateShiftPx, 0.0)) / pxPerDp;
+    float pC = vnoise(vulcDp * 1.45 + vec2(4.2, 9.1)) * 0.65 + vnoise(vulcDp * 3.10 + vec2(13.7, 2.5)) * 0.35;
+    float pX = vnoise((vulcDp + vec2(0.38, 0.0)) * 1.45 + vec2(4.2, 9.1)) * 0.65 + vnoise((vulcDp + vec2(0.38, 0.0)) * 3.10 + vec2(13.7, 2.5)) * 0.35;
+    float pY = vnoise((vulcDp + vec2(0.0, 0.38)) * 1.45 + vec2(4.2, 9.1)) * 0.65 + vnoise((vulcDp + vec2(0.0, 0.38)) * 3.10 + vec2(13.7, 2.5)) * 0.35;
+    vec3 nVulc = normalize(vec3((pX - pC) * 1.55, (pY - pC) * 1.55, 1.0));
+    float onDiff = orenNayarDiffuse(nVulc, V_in, L_inSide, 0.72);
+    float eboniteF = fresnelDielectric(clamp(dot(nVulc, V_in), 0.001, 1.0), 1.0, 1.54);
+    float pebbleRoughSpec = cookTorranceGGX(nVulc, V_in, L_inSide, 0.62, 1.54);
+    float pebbleAo = 0.84 + 0.32 * pC;
+    vec3 vulcE = (vec3(1.18, 1.08, 0.96) * (1.0 - F_sideIn) * (0.28 + 0.92 * onDiff) + vec3(0.54, 0.53, 0.51)) * wallHemisphere * (1.0 - pocketShadow * 0.45);
+    vulcaniteRad = subAlbedo * pebbleAo * vulcE + vec3(0.18, 0.17, 0.16) * (pebbleRoughSpec * 0.14 + eboniteF * 0.08 * pC) * wallHemisphere;
+  }
 
-  // Anisotropic brushed silver selector plate BRDF (measured Ag F0 = 0.972, 0.960, 0.915)
+  vec3 pigmentReflectance = mix(paintBase * E_sub + candyFlopSheen, vulcaniteRad, uVulcaniteAmt);
+  vec3 baseReflectance = mix(subAlbedo * E_sub, pigmentReflectance, pigment);
+
+  // Anisotropic brushed Silver (Ag) selector plate: exact complex-IOR conductor Fresnel (n + ik) + multi-scatter GGX
+  vec3 F_ag = fresnelConductorNK(clamp(dot(vec3(0.0, 0.0, 1.0), V_in), 0.001, 1.0), vec3(0.140, 0.122, 0.130), vec3(4.15, 3.63, 2.82));
   float brushSpec = anisoBrushedGGX(vec3(0.0, 0.0, 1.0), V_in, L_inSide, 0.16, 0.56);
+  // Multi-scattering energy compensation for brushed silver roughness (~0.34 effective roughness)
+  vec3 agMultiScatter = F_ag * F_ag * 0.085 * clamp(dot(vec3(0.0, 0.0, 1.0), L_inSide), 0.0, 1.0);
   float pillRimMask = smoothstep(-2.6 * pxPerDp, -0.9 * pxPerDp, pillDist) * (1.0 - smoothstep(-0.9 * pxPerDp, 0.2 * pxPerDp, pillDist));
   vec2 pillEdgeVec = sampleAt - vec2(clamp(sampleAt.x, pillCx - (pillHalfW - pillR), pillCx + (pillHalfW - pillR)), radius);
   float pillRimLit = clamp(dot(normalize(pillEdgeVec + vec2(0.0001, 0.0001)), sideDir2), 0.0, 1.0);
-  vec3 silverSpec = silver * (vec3(0.972, 0.960, 0.915) * brushSpec * 0.12
-      + vec3(0.972, 0.960, 0.915) * pillRimMask * (0.05 + 0.18 * pillRimLit));
+  vec3 silverSpec = silver * (F_ag * brushSpec * 0.12 + agMultiScatter
+      + F_ag * pillRimMask * (0.05 + 0.18 * pillRimLit));
 
-  // --- 7. ULTRA-DENSE TWO-DEPTH METALLIC MICRO-SHEEN WITH WARM AMBER INTERNAL GLINTS ---
+  // --- 7. ULTRA-DENSE TWO-DEPTH METALLIC MICRO-SHEEN (LACQUERED THEMES ONLY; ZERO GLITTER ON VULCANITE) ---
   vec3 texAvg = (
     evalSubstrateLinear(sampleAt + vec2(1.2, 0.0) * pxPerDp, pillCx, radius, pillHalfW, pillHalfH, pillR) +
     evalSubstrateLinear(sampleAt - vec2(1.2, 0.0) * pxPerDp, pillCx, radius, pillHalfW, pillHalfH, pillR) +
@@ -727,17 +812,13 @@ void main() {
   float grainBoost = smoothstep(0.003, 0.032, dot(subG - texAvg, vec3(0.2126, 0.7152, 0.0722)));
   float flakeDensity = 0.62 + 0.38 * grainBoost;
 
-  // Local flake half-vector transformed into the subtle crowned paint frame so sheen sweeps with incident light
   vec3 H_flake = normalize(H_in - vec3(nPaint.xy * 0.65, 0.0));
-  // Physical incident light irradiance reaching the metallic flakes through the glass & bevel
   float flakeLitCos = clamp(dot(nPaint, L_inSide), 0.0, 1.0);
   float flakeShadow = 1.0 - pocketShadow * 0.62;
   vec3 E_flakeIn = (vec3(1.30, 1.06, 0.78) * (1.0 - F_sideIn) * (0.18 + 0.82 * ndotlSide) * (0.42 + 0.58 * flakeLitCos)
       + vec3(0.16, 0.14, 0.11)) * wallHemisphere * flakeShadow;
 
-  // Dense sub-dp primary metallic dust layer (0.50dp cells) with off-axis Astigmatism, Field Curvature & Coma
   vec2 flakeCellA = floor((sampleAt - vec2(uPlateShiftPx, 0.0)) / (0.50 * pxPerDp));
-  // Petzval field curvature & astigmatism widen and stretch off-axis metallic glints near the curved bevel
   float edgeAberr = inBevel * (0.30 + 0.70 * tBevel) * (0.55 + 0.45 * cornerWeight);
   float flakeConeA = 0.088 + 0.055 * edgeAberr;
   float gA0 = evalFlakeGlint(flakeCellA, H_flake, 0.92, flakeConeA, 0.14);
@@ -749,20 +830,17 @@ void main() {
   float microSpark = pow(max(0.0001, gA0), 4.2) * (1.0 - 0.72 * frostWeight);
   vec3 sheenTint = mix(candyDye * 1.10, vec3(1.20, 0.82, 0.40), 0.42);
 
-  // Off-axis Coma: bright point flakes viewed through the curved bevel flare asymmetrically outward along +n2
   vec3 comaFlakeRad = vec3(0.0);
-  if (inBevel > 0.02) {
+  if (inBevel > 0.02 && isLacquer > 0.01) {
     vec2 comaCell = floor((sampleAt - n2 * (1.35 * tBevel * pxPerDp) - vec2(uPlateShiftPx, 0.0)) / (0.50 * pxPerDp));
     float comaHead = evalFlakeGlint(comaCell, H_flake, 0.92, 0.145, 0.16);
     vec2 comaCell2 = floor((sampleAt - n2 * (2.55 * tBevel * pxPerDp) - vec2(uPlateShiftPx, 0.0)) / (0.50 * pxPerDp));
     float comaTail = evalFlakeGlint(comaCell2, H_flake, 0.92, 0.21, 0.18);
-    // Subtle chromatic coma tail (warmer red-amber outer wing, cooler blue-white inner head driven by Abbe dispersion)
     vec3 comaTintHead = mix(sheenTint, vec3(0.92, 0.96, 1.18), 0.30 * dispScale);
     vec3 comaTintTail = mix(sheenTint, vec3(1.34, 0.76, 0.32), 0.55 * dispScale);
     comaFlakeRad = (comaTintHead * comaHead * 0.16 + comaTintTail * comaTail * 0.11) * edgeAberr * (1.0 - 0.65 * frostWeight);
   }
 
-  // Deeper dense suspended metallic layer (0.78dp cells + subtle parallax + warm amber candy glow)
   vec2 deepParallax = T_viewIn.xy * (1.35 * pxPerDp);
   vec2 flakeCellB = floor((sampleAt + deepParallax - vec2(uPlateShiftPx, 0.0)) / (0.78 * pxPerDp) + vec2(37.2, 19.7));
   float gB0 = evalFlakeGlint(flakeCellB, H_flake, 1.18, 0.105 + 0.04 * edgeAberr, 0.18);
@@ -771,7 +849,7 @@ void main() {
   float deepSheen = gB0 * 0.50 + (gBN + gBS) * 0.25;
   vec3 deepTint = candyDye * candyDye * vec3(1.32, 0.94, 0.54);
 
-  vec3 flakeRadiance = pigment * uSparkleAmt * flakeDensity * E_flakeIn
+  vec3 flakeRadiance = pigment * isLacquer * uSparkleAmt * flakeDensity * E_flakeIn
       * (sheenTint * (silkySheen * 0.26 + microSpark * 0.28)
          + comaFlakeRad
          + deepTint * (deepSheen * 0.28 * (1.0 - 0.45 * frostWeight)));
@@ -810,8 +888,8 @@ void main() {
   float cBandB = exp(-((eDp - (1.45 + caustShift)) * (eDp - (1.45 + caustShift))) / 1.35);
   vec3 outerCausticRgb = vec3(cBandR, cBandG, cBandB);
   float pipedTirBase = inBevel * pow(max(0.0001, sideOpp), 1.65) * (0.30 + 0.70 * F_internal) * (1.0 - 0.40 * uMatteAmt);
-  vec3 pipedCaustic = mix(dockGlowLin * 1.55, warmAmberCaustic, 0.58) * outerCausticRgb * pipedTirBase * mix(0.86, 0.36, silver);
-  vec3 tirSpark = inBevel * F_internal * (0.15 + 0.85 * sideLit) * silkySheen * flakeDensity * uSparkleAmt * pigment * (1.0 - 0.50 * uMatteAmt)
+  vec3 pipedCaustic = mix(dockGlowLin * 1.55, warmAmberCaustic, 0.58 * isLacquer) * outerCausticRgb * pipedTirBase * mix(0.86, 0.36, silver);
+  vec3 tirSpark = inBevel * F_internal * (0.15 + 0.85 * sideLit) * silkySheen * flakeDensity * uSparkleAmt * pigment * isLacquer * (1.0 - 0.50 * uMatteAmt)
       * mix(dockGlowLin, warmAmberCaustic, 0.48) * 0.68;
 
   vec3 internalRadiance = secondSurfaceGhost + pipedCaustic + tirSpark;
@@ -922,6 +1000,7 @@ export const DockGlass: React.FC<DockGlassProps> = ({
   glassMaterial,
   topFaceReflection,
   tiltReflections,
+  arCoatingEnabled,
   fullBleedBase,
   onSelect,
 }) => {
@@ -952,12 +1031,14 @@ export const DockGlass: React.FC<DockGlassProps> = ({
   const materialRef = useRef(glassMaterial);
   const topReflRef = useRef(topFaceReflection);
   const tiltReflRef = useRef(tiltReflections);
+  const arCoatRef = useRef(arCoatingEnabled);
   const fullBleedRef = useRef(fullBleedBase);
   themeRef.current = theme;
   finishRef.current = chamferFinish;
   materialRef.current = glassMaterial;
   topReflRef.current = topFaceReflection;
   tiltReflRef.current = tiltReflections;
+  arCoatRef.current = arCoatingEnabled;
   fullBleedRef.current = fullBleedBase;
 
   useEffect(() => {
@@ -966,7 +1047,13 @@ export const DockGlass: React.FC<DockGlassProps> = ({
     }
   }, [activeIndex]);
 
+  const isLightweight = theme.id === 'field_draft';
+
   useEffect(() => {
+    if (isLightweight) {
+      setWebglReady(false);
+      return;
+    }
     const canvas = canvasRef.current;
     const container = containerRef.current;
     const tray = trayRef.current;
@@ -981,6 +1068,7 @@ export const DockGlass: React.FC<DockGlassProps> = ({
       setWebglReady(false);
       return;
     }
+    setWebglReady(true);
 
     const compile = (type: number, src: string) => {
       const s = gl.createShader(type);
@@ -1035,6 +1123,8 @@ export const DockGlass: React.FC<DockGlassProps> = ({
       glassIor: gl.getUniformLocation(prog, 'uGlassIor'),
       glassSigma: gl.getUniformLocation(prog, 'uGlassSigma'),
       topReflAmt: gl.getUniformLocation(prog, 'uTopReflAmt'),
+      arCoatAmt: gl.getUniformLocation(prog, 'uArCoatAmt'),
+      vulcaniteAmt: gl.getUniformLocation(prog, 'uVulcaniteAmt'),
       fullBleed: gl.getUniformLocation(prog, 'uFullBleed'),
     };
 
@@ -1168,10 +1258,12 @@ export const DockGlass: React.FC<DockGlassProps> = ({
       gl.uniform1f(uLoc.sparkleAmt, 1.0);
       gl.uniform1f(uLoc.plateShiftPx, plateShiftPx);
       gl.uniform2f(uLoc.tilt, tilt.x, tilt.y);
-      const mat = GLASS_MATERIALS[materialRef.current] ?? GLASS_MATERIALS.flint;
+      const mat = GLASS_MATERIALS[materialRef.current] ?? GLASS_MATERIALS.float;
       gl.uniform3f(uLoc.glassIor, mat.ior[0], mat.ior[1], mat.ior[2]);
       gl.uniform3f(uLoc.glassSigma, mat.sigma[0], mat.sigma[1], mat.sigma[2]);
       gl.uniform1f(uLoc.topReflAmt, topReflRef.current ? 1.0 : 0.0);
+      gl.uniform1f(uLoc.arCoatAmt, arCoatRef.current ? 1.0 : 0.0);
+      gl.uniform1f(uLoc.vulcaniteAmt, t.id === 'material_honesty' ? 1.0 : 0.0);
       gl.uniform1f(uLoc.fullBleed, fullBleedRef.current ? 1.0 : 0.0);
 
       gl.drawArrays(gl.TRIANGLES, 0, 6);
@@ -1180,10 +1272,32 @@ export const DockGlass: React.FC<DockGlassProps> = ({
 
     raf = requestAnimationFrame(frame);
 
+    let refAlpha: number | null = null;
+    let refBeta: number | null = null;
+    let refGamma: number | null = null;
+    const onOrientation = (e: DeviceOrientationEvent) => {
+      if (!tiltReflRef.current) return;
+      if (typeof e.gamma === 'number' && typeof e.beta === 'number') {
+        const a = typeof e.alpha === 'number' ? e.alpha : 0;
+        if (refBeta === null || refGamma === null) {
+          refAlpha = a;
+          refBeta = e.beta;
+          refGamma = e.gamma;
+        }
+        let dAlpha = a - (refAlpha ?? a);
+        if (dAlpha > 180) dAlpha -= 360;
+        if (dAlpha < -180) dAlpha += 360;
+        tiltRef.current.tx = Math.max(-1, Math.min(1, (e.gamma - refGamma + dAlpha * 0.45) / 28));
+        tiltRef.current.ty = Math.max(-1, Math.min(1, (e.beta - refBeta) / 28));
+      }
+    };
+    window.addEventListener('deviceorientation', onOrientation, { passive: true });
+
     return () => {
       disposed = true;
       cancelAnimationFrame(raf);
       ro.disconnect();
+      window.removeEventListener('deviceorientation', onOrientation);
       gl.deleteTexture(pigmentTex);
       gl.deleteTexture(silverTex);
       gl.deleteBuffer(buf);
@@ -1191,7 +1305,7 @@ export const DockGlass: React.FC<DockGlassProps> = ({
       gl.deleteShader(vs);
       gl.deleteShader(fs);
     };
-  }, [items.length]);
+  }, [items.length, isLightweight]);
 
   const tokens = deriveThemeTokens(theme);
   const darkDock = tokens.dockInactive === '#FFF6EA';
@@ -1261,18 +1375,26 @@ export const DockGlass: React.FC<DockGlassProps> = ({
           : 'fixed bottom-4 left-1/2 -translate-x-1/2 z-30 w-[calc(100%-1.5rem)] max-w-[430px] rounded-full select-none touch-none overflow-hidden'
       }
       style={{
-        boxShadow: fullBleedBase
-          ? '0 -1px 0 rgba(22, 6, 9, 0.28), 0 -10px 26px rgba(20, 6, 10, 0.16)'
-          : '0 14px 30px rgba(0, 0, 0, 0.30), 0 4px 10px rgba(0, 0, 0, 0.16)',
-        backgroundColor: webglReady ? 'transparent' : theme.dockHex,
+        boxShadow: isLightweight
+          ? '0 4px 14px rgba(18, 22, 26, 0.22)'
+          : fullBleedBase
+            ? '0 -1px 0 rgba(22, 6, 9, 0.28), 0 -10px 26px rgba(20, 6, 10, 0.16)'
+            : glassMaterial === 'float'
+              ? '0 1px 2px rgba(20,14,12,0.28), 5px 10px 22px -6px rgba(20,16,14,0.34), 3px 6px 12px -3px rgba(34,128,98,0.22)'
+              : glassMaterial === 'flint'
+                ? '0 1px 2px rgba(20,14,12,0.28), 5px 10px 22px -6px rgba(20,16,14,0.34), 3px 6px 12px -3px rgba(212,170,104,0.20)'
+                : '0 1px 2px rgba(20,14,12,0.28), 5px 10px 22px -6px rgba(20,16,14,0.32), 3px 6px 10px -4px rgba(244,248,252,0.20)',
+        backgroundColor: webglReady && !isLightweight ? 'transparent' : theme.dockHex,
       }}
     >
-      {/* Unified Optical Glass & Continuous Metallic Lacquer Canvas */}
-      <canvas
-        ref={canvasRef}
-        className="absolute inset-0 w-full h-full block pointer-events-none"
-        aria-hidden="true"
-      />
+      {/* Unified Optical Glass & Continuous Metallic Lacquer Canvas (skipped in Field Draft lightweight mode) */}
+      {!isLightweight && (
+        <canvas
+          ref={canvasRef}
+          className="absolute inset-0 w-full h-full block pointer-events-none"
+          aria-hidden="true"
+        />
+      )}
 
       <div
         ref={containerRef}
@@ -1287,6 +1409,18 @@ export const DockGlass: React.FC<DockGlassProps> = ({
             : 'relative z-10 w-full h-16 rounded-full cursor-pointer'
         }
       >
+        {/* Lightweight selector pill when WebGL glass is bypassed */}
+        {(isLightweight || !webglReady) && (
+          <div
+            aria-hidden="true"
+            className="absolute top-[6px] bottom-[6px] rounded-[24px] transition-all duration-200 pointer-events-none"
+            style={{
+              left: `calc(6px + (${activeIndex} * (100% - 12px) / ${items.length}) + 1px)`,
+              width: `calc((100% - 12px) / ${items.length} - 2px)`,
+              backgroundColor: '#D9DCE0',
+            }}
+          />
+        )}
         {/* Crisp Labels Sibling Layer (painted above glass so glyphs stay razor sharp) */}
         <div className="relative z-10 h-full grid grid-cols-5 px-[6px]">
           {items.map((item, idx) => {

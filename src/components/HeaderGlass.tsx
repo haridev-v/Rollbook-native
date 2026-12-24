@@ -12,6 +12,7 @@ interface HeaderGlassProps {
   glassMaterial: GlassMaterial;
   topFaceReflection: boolean;
   tiltReflections: boolean;
+  arCoatingEnabled: boolean;
   children: React.ReactNode;
 }
 
@@ -49,6 +50,7 @@ uniform vec2 uTilt;
 uniform vec3 uGlassIor;
 uniform vec3 uGlassSigma;
 uniform float uTopReflAmt;
+uniform float uArCoatAmt;
 
 const float PI = 3.14159265;
 
@@ -99,6 +101,32 @@ float fresnelDielectric(float cosI, float n1, float n2) {
   float rs = (n1 * c - n2 * cosT) / max(0.0001, n1 * c + n2 * cosT);
   float rp = (n2 * c - n1 * cosT) / max(0.0001, n2 * c + n1 * cosT);
   return clamp(0.5 * (rs * rs + rp * rp), 0.0, 1.0);
+}
+
+// Quarter-wave MgF2 thin-film anti-reflective Airy interference reflectance (nf = 1.38, nd = 138nm @ 552nm)
+float fresnelMgF2(float cosI, float nGlass, float lambdaNm) {
+  float nf = 1.38;
+  float ci = clamp(cosI, 0.001, 1.0);
+  float sin2Tf = (1.0 - ci * ci) / (nf * nf);
+  float cf = sqrt(max(0.001, 1.0 - sin2Tf));
+  float r1 = sqrt(max(0.0, fresnelDielectric(ci, 1.0, nf)));
+  float r2 = sqrt(max(0.0, fresnelDielectric(cf, nf, nGlass)));
+  float delta = (4.0 * PI * 138.0 * cf) / lambdaNm;
+  float cDel = cos(delta);
+  float num = r1 * r1 + r2 * r2 + 2.0 * r1 * r2 * cDel;
+  float den = 1.0 + r1 * r1 * r2 * r2 + 2.0 * r1 * r2 * cDel;
+  return clamp(num / max(0.0001, den), 0.0, 1.0);
+}
+
+// Exact complex-IOR conductor Fresnel (n + ik) for bare satin Chromium top-plate beneath the thin glass
+vec3 fresnelConductorNK(float cosTi, vec3 n, vec3 k) {
+  float c = clamp(cosTi, 0.001, 1.0);
+  float c2 = c * c;
+  vec3 n2k2 = n * n + k * k;
+  vec3 twoNC = 2.0 * n * c;
+  vec3 rs = (n2k2 - twoNC + vec3(c2)) / max(vec3(0.0001), n2k2 + twoNC + vec3(c2));
+  vec3 rp = (n2k2 * c2 - twoNC + vec3(1.0)) / max(vec3(0.0001), n2k2 * c2 + twoNC + vec3(1.0));
+  return clamp(0.5 * (rs + rp), 0.0, 1.0);
 }
 
 // Exact 3D vector Snell refraction
@@ -324,14 +352,20 @@ void main() {
   float invAbbe = max(0.002, nB - nR) / max(0.20, nG - 1.0);
   float dispScale = clamp(invAbbe / 0.040, 0.25, 1.0);
 
-  vec3 F_enter = vec3(
+  vec3 F_bare = vec3(
     fresnelDielectric(ndotv, 1.0, nR),
     fresnelDielectric(ndotv, 1.0, nG),
     fresnelDielectric(ndotv, 1.0, nB)
   );
+  vec3 F_ar = vec3(
+    fresnelMgF2(ndotv, nR, 656.3),
+    fresnelMgF2(ndotv, nG, 552.0),
+    fresnelMgF2(ndotv, nB, 486.1)
+  );
+  vec3 F_enter = mix(F_bare, F_ar, uArCoatAmt * 0.72);
   vec3 T_enter = vec3(1.0) - F_enter;
 
-  // --- 3. PRIMARY REFRACTION: THIN-SLAB SNELL + CHROMATIC + MONOCHROMATIC SEIDEL ABERRATIONS ---
+  // --- 3. PRIMARY REFRACTION: 5-BAND SPECTRAL SNELL + CHROMATIC + MONOCHROMATIC SEIDEL ABERRATIONS ---
   vec2 tang = vec2(-n2.y, n2.x);
   vec2 offAxis = vec2(p.x / max(1.0, halfSize.x), p.y / max(1.0, halfSize.y));
   float r2 = clamp(dot(offAxis, offAxis), 0.0, 2.0);
@@ -359,6 +393,16 @@ void main() {
   vec3 subR = evalHeaderSubstrateLinear(sampleR);
   vec3 subB = evalHeaderSubstrateLinear(sampleB);
   vec3 subDisp = vec3(subR.r, subG.g, subB.b);
+  // 5-band continuous spectral integration along curved bevel (656 / 612 / 555 / 508 / 465 nm)
+  if (inBevel > 0.01) {
+    vec3 subAmber = evalHeaderSubstrateLinear(mix(sampleR, sampleAt, 0.48));
+    vec3 subCyan = evalHeaderSubstrateLinear(mix(sampleAt, sampleB, 0.48));
+    subDisp = vec3(
+      0.62 * subR.r + 0.38 * subAmber.r,
+      0.18 * subAmber.g + 0.64 * subG.g + 0.18 * subCyan.g,
+      0.34 * subCyan.b + 0.66 * subB.b
+    );
+  }
   vec3 dispDelta = subDisp - subG;
 
   // Shared Bevel Aberration Kernel (Astigmatism + Petzval Field Curvature + Spherical Halo + subtle Axial LoCA)
@@ -440,10 +484,11 @@ void main() {
   vec3 sigmaGlass = uGlassSigma;
   vec3 beerGlass = exp(-sigmaGlass * totalPath);
 
-  // --- 6. AUTOMOTIVE METALLIC PAINT BRDF (VELVET FLOP + CANDY METALLIC SHEEN) ---
+  // --- 6. HONEST SUBSTRATE BRDF: ENAMEL METALLIC PAINT vs BARE COMPLEX-IOR SATIN CHROME TOP PLATE ---
   vec3 V_in = -T_viewIn;
   vec3 L_inSide = -T_sideIn;
   vec3 H_in = normalize(L_inSide + V_in);
+  float isEnamel = 1.0 - uIsSilverPlate;
 
   vec3 nPaint = normalize(vec3(isoX * 0.016, isoY * 0.028, 1.0));
   float ndhPaint = clamp(dot(nPaint, H_in), 0.0, 1.0);
@@ -452,15 +497,19 @@ void main() {
   float maxPig = max(0.06, max(subG.r, max(subG.g, subG.b)));
   vec3 candyDye = pow(max(vec3(0.02), subG / maxPig), vec3(0.78));
   vec3 deepVelvet = pow(max(vec3(0.0001), subAlbedo), vec3(mix(1.24, 1.08, lightSub))) * mix(0.86, 0.96, lightSub);
-  vec3 paintBase = mix(subAlbedo, deepVelvet, smoothstep(0.05, 0.28, flopTravel) * mix(0.65, 0.28, lightSub));
+  vec3 paintBase = mix(subAlbedo, deepVelvet, smoothstep(0.05, 0.28, flopTravel) * mix(0.65, 0.28, lightSub) * isEnamel);
 
   float aFlop = 0.34;
   float aFlop2 = aFlop * aFlop;
   float flopDen = ndhPaint * ndhPaint * (aFlop2 - 1.0) + 1.0;
   float metallicContinuum = clamp(aFlop2 / max(0.001, PI * flopDen * flopDen), 0.0, 1.8);
-  vec3 candyFlopSheen = candyDye * vec3(1.14, 0.86, 0.56) * metallicContinuum * mix(0.064, 0.032, lightSub) * bevelDepthShade;
+  vec3 candyFlopSheen = isEnamel * candyDye * vec3(1.14, 0.86, 0.56) * metallicContinuum * mix(0.064, 0.032, lightSub) * bevelDepthShade;
 
-  vec3 baseReflectance = paintBase * E_sub + candyFlopSheen;
+  // Bare satin Chromium (Cr) top plate: exact complex-IOR conductor Fresnel (n + ik) + multi-scatter brushed sheen, zero paint glitter
+  vec3 F_crSub = fresnelConductorNK(clamp(dot(nPaint, V_in), 0.001, 1.0), vec3(3.11, 3.21, 2.55), vec3(4.35, 4.46, 4.18));
+  vec3 bareMetalSheen = uIsSilverPlate * F_crSub * (metallicContinuum * 0.055 + F_crSub * 0.045 * clamp(dot(nPaint, L_inSide), 0.0, 1.0)) * bevelDepthShade;
+
+  vec3 baseReflectance = paintBase * E_sub + candyFlopSheen + bareMetalSheen;
 
   // --- 7. ULTRA-DENSE TWO-DEPTH METALLIC MICRO-SHEEN WITH WARM AMBER INTERNAL GLINTS + COMA ---
   vec3 texAvg = (
@@ -510,7 +559,7 @@ void main() {
   float deepSheen = gB0 * 0.50 + (gBN + gBS) * 0.25;
   vec3 deepTint = candyDye * candyDye * vec3(1.32, 0.94, 0.54);
 
-  float flakeScale = mix(0.88, 0.28, lightSub) * mix(1.0, 0.65, uIsSilverPlate);
+  float flakeScale = mix(0.88, 0.28, lightSub) * isEnamel;
   vec3 flakeRadiance = uSparkleAmt * flakeScale * flakeDensity * E_flakeIn
       * (sheenTint * (silkySheen * 0.24 + microSpark * 0.26)
          + comaFlakeRad
@@ -649,6 +698,7 @@ export const HeaderGlass: React.FC<HeaderGlassProps> = ({
   glassMaterial,
   topFaceReflection,
   tiltReflections,
+  arCoatingEnabled,
   children,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -667,13 +717,21 @@ export const HeaderGlass: React.FC<HeaderGlassProps> = ({
   const materialRef = useRef(glassMaterial);
   const topReflRef = useRef(topFaceReflection);
   const tiltReflRef = useRef(tiltReflections);
+  const arCoatRef = useRef(arCoatingEnabled);
   themeRef.current = theme;
   finishRef.current = chamferFinish;
   materialRef.current = glassMaterial;
   topReflRef.current = topFaceReflection;
   tiltReflRef.current = tiltReflections;
+  arCoatRef.current = arCoatingEnabled;
+
+  const isLightweight = theme.id === 'field_draft';
 
   useEffect(() => {
+    if (isLightweight) {
+      setWebglReady(false);
+      return;
+    }
     const canvas = canvasRef.current;
     const container = containerRef.current;
     if (!canvas || !container) return;
@@ -687,6 +745,7 @@ export const HeaderGlass: React.FC<HeaderGlassProps> = ({
       setWebglReady(false);
       return;
     }
+    setWebglReady(true);
 
     const compile = (type: number, src: string) => {
       const s = gl.createShader(type);
@@ -744,6 +803,7 @@ export const HeaderGlass: React.FC<HeaderGlassProps> = ({
       glassIor: gl.getUniformLocation(prog, 'uGlassIor'),
       glassSigma: gl.getUniformLocation(prog, 'uGlassSigma'),
       topReflAmt: gl.getUniformLocation(prog, 'uTopReflAmt'),
+      arCoatAmt: gl.getUniformLocation(prog, 'uArCoatAmt'),
     };
 
     const silverTex = createSolidTexture(gl, 212, 216, 216);
@@ -774,10 +834,24 @@ export const HeaderGlass: React.FC<HeaderGlassProps> = ({
       tiltRef.current.tx = ((e.clientX / w) - 0.5) * 1.4;
       tiltRef.current.ty = ((e.clientY / h) - 0.5) * 1.1;
     };
+    let refAlpha: number | null = null;
+    let refBeta: number | null = null;
+    let refGamma: number | null = null;
     const onOrientation = (e: DeviceOrientationEvent) => {
       if (typeof e.gamma === 'number' && typeof e.beta === 'number') {
-        tiltRef.current.tx = Math.max(-1, Math.min(1, e.gamma / 32));
-        tiltRef.current.ty = Math.max(-1, Math.min(1, (e.beta - 35) / 35));
+        const a = typeof e.alpha === 'number' ? e.alpha : 0;
+        if (refBeta === null || refGamma === null) {
+          refAlpha = a;
+          refBeta = e.beta;
+          refGamma = e.gamma;
+        }
+        let dAlpha = a - (refAlpha ?? a);
+        if (dAlpha > 180) dAlpha -= 360;
+        if (dAlpha < -180) dAlpha += 360;
+        const dGamma = e.gamma - refGamma;
+        const dBeta = e.beta - refBeta;
+        tiltRef.current.tx = Math.max(-1, Math.min(1, (dGamma + dAlpha * 0.45) / 28));
+        tiltRef.current.ty = Math.max(-1, Math.min(1, dBeta / 28));
       }
     };
     window.addEventListener('pointermove', onPointerMove, { passive: true });
@@ -808,7 +882,7 @@ export const HeaderGlass: React.FC<HeaderGlassProps> = ({
       const glowB = Math.min(1, hb * 0.45 + 0.08);
       const matteAmt =
         finishRef.current === 'matte' ? 1.0 : finishRef.current === 'satin' ? 0.35 : 0.0;
-      const glassSpec = GLASS_MATERIALS[materialRef.current] ?? GLASS_MATERIALS.flint;
+      const glassSpec = GLASS_MATERIALS[materialRef.current] ?? GLASS_MATERIALS.float;
 
       gl.viewport(0, 0, targetW, targetH);
       gl.clearColor(0, 0, 0, 0);
@@ -831,6 +905,7 @@ export const HeaderGlass: React.FC<HeaderGlassProps> = ({
       gl.uniform3f(uLoc.glassIor, glassSpec.ior[0], glassSpec.ior[1], glassSpec.ior[2]);
       gl.uniform3f(uLoc.glassSigma, glassSpec.sigma[0], glassSpec.sigma[1], glassSpec.sigma[2]);
       gl.uniform1f(uLoc.topReflAmt, topReflRef.current ? 1.0 : 0.0);
+      gl.uniform1f(uLoc.arCoatAmt, arCoatRef.current ? 1.0 : 0.0);
 
       gl.drawArrays(gl.TRIANGLES, 0, 6);
       rafId = requestAnimationFrame(render);
@@ -849,7 +924,7 @@ export const HeaderGlass: React.FC<HeaderGlassProps> = ({
       gl.deleteShader(vs);
       gl.deleteShader(fs);
     };
-  }, []);
+  }, [isLightweight]);
 
   return (
     <header className="sticky top-0 z-30 px-3 sm:px-5 pt-2.5 pb-1 pointer-events-none">
@@ -858,16 +933,24 @@ export const HeaderGlass: React.FC<HeaderGlassProps> = ({
         className="relative max-w-5xl mx-auto rounded-[22px] overflow-hidden pointer-events-auto"
         style={{
           color: 'var(--rb-header-ink)',
-          boxShadow:
-            '0 8px 22px -12px rgba(24,18,16,0.34), 0 2px 6px -2px rgba(24,18,16,0.18)',
-          backgroundColor: webglReady ? 'transparent' : 'var(--rb-header)',
+          border: isLightweight ? '1px solid var(--rb-border)' : undefined,
+          boxShadow: isLightweight
+            ? '0 2px 8px rgba(18, 22, 26, 0.10)'
+            : glassMaterial === 'float'
+              ? '0 1px 2px rgba(24,18,16,0.22), 4px 8px 18px -8px rgba(24,18,16,0.34), 2px 5px 10px -4px rgba(34,128,98,0.20)'
+              : glassMaterial === 'flint'
+                ? '0 1px 2px rgba(24,18,16,0.22), 4px 8px 18px -8px rgba(24,18,16,0.34), 2px 5px 10px -4px rgba(212,170,104,0.18)'
+                : '0 1px 2px rgba(24,18,16,0.22), 4px 8px 18px -8px rgba(24,18,16,0.32), 2px 4px 8px -4px rgba(244,248,252,0.18)',
+          backgroundColor: webglReady && !isLightweight ? 'transparent' : 'var(--rb-header)',
         }}
       >
-        <canvas
-          ref={canvasRef}
-          aria-hidden="true"
-          className="absolute inset-0 w-full h-full pointer-events-none rounded-[22px]"
-        />
+        {!isLightweight && (
+          <canvas
+            ref={canvasRef}
+            aria-hidden="true"
+            className="absolute inset-0 w-full h-full pointer-events-none rounded-[22px]"
+          />
+        )}
         <div className="relative z-10">{children}</div>
       </div>
     </header>

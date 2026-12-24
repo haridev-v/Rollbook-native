@@ -125,8 +125,8 @@ export const MeterWorkspace: React.FC<MeterWorkspaceProps> = ({ seed, catalog })
       {/* Seeded Camera Banner */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="font-serif-rollbook text-2xl tracking-tight">Light Meter</h2>
-          <p className="text-xs mt-0.5" style={{ color: 'var(--rb-ink-muted)' }}>
+          <h2 className="rb-section-heading text-xl tracking-tight">Light Meter</h2>
+          <p className="rb-meta text-[11px] mt-0.5">
             {seed
               ? `${seed.cameraName}${seed.lens ? ` · ${seed.lens}` : ''}${seed.stock ? ` · ${seed.stock}` : ''}`
               : 'Standalone EV100 reflected exposure calculator'}
@@ -189,30 +189,30 @@ export const MeterWorkspace: React.FC<MeterWorkspaceProps> = ({ seed, catalog })
         <div className="grid grid-cols-3 gap-4 items-end">
           <div>
             <div className="text-[11px] uppercase tracking-widest text-white/60">Aperture</div>
-            <div className="font-serif-rollbook text-3xl sm:text-4xl tabular-nums mt-1">
+            <div className="rb-stat-num text-3xl sm:text-4xl mt-1">
               {formatAperture(priority === 'aperture' ? selectedAperture : nearestAp)}
             </div>
-            <div className="text-[11px] text-white/55 mt-0.5 tabular-nums">
+            <div className="text-[11px] font-normal text-white/60 mt-0.5 tabular-nums">
               {priority === 'aperture' ? 'Locked (Av)' : `Exact ${formatAperture(displayAperture)}`}
             </div>
           </div>
 
           <div>
             <div className="text-[11px] uppercase tracking-widest text-white/60">Shutter</div>
-            <div className="font-serif-rollbook text-3xl sm:text-4xl tabular-nums mt-1">
+            <div className="rb-stat-num text-3xl sm:text-4xl mt-1">
               {formatShutter(priority === 'shutter' ? selectedShutter : nearestShutter)}
             </div>
-            <div className="text-[11px] text-white/55 mt-0.5 tabular-nums">
+            <div className="text-[11px] font-normal text-white/60 mt-0.5 tabular-nums">
               {priority === 'shutter' ? 'Locked (Tv)' : `Exact ${formatShutter(displayShutter)}`}
             </div>
           </div>
 
           <div className="text-right">
             <div className="text-[11px] uppercase tracking-widest text-white/60">Target EV</div>
-            <div className="font-serif-rollbook text-2xl sm:text-3xl tabular-nums mt-1 text-amber-200">
+            <div className="rb-stat-num text-2xl sm:text-3xl mt-1 text-amber-200">
               {target.toFixed(1)}
             </div>
-            <div className="text-[11px] text-white/55 mt-0.5 tabular-nums">
+            <div className="text-[11px] font-normal text-white/60 mt-0.5 tabular-nums">
               EV₁₀₀ {ev100.toFixed(1)} · EI {ei}
             </div>
           </div>

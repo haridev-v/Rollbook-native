@@ -2,20 +2,21 @@ import React, { useEffect, useRef, useState } from 'react';
 
 interface MachinedDeckCardProps {
   paperHex: string;
+  headerHex?: string;
   tiltReflections: boolean;
+  lightweight?: boolean;
   className?: string;
   children: React.ReactNode;
 }
 
 /**
  * Directional pantograph-engraved ink style for primary camera/film titles and
- * mechanical exposure counter numerals (lit from upper-left -> crisp bright catchlight
- * along the bottom-right rim of the carved groove). Small secondary metadata stays flat
- * and crisp so readability never suffers.
+ * mechanical exposure counter numerals: subtle upper-left micro-cavity shadow +
+ * crisp bright cool-silver catchlight along the bottom-right rim of the carved groove.
  */
 export const ENGRAVED_TITLE_STYLE: React.CSSProperties = {
-  color: '#181C1B',
-  textShadow: '0.5px 0.85px 0px rgba(242, 246, 250, 0.80)',
+  color: '#161A19',
+  textShadow: '-0.35px -0.5px 0px rgba(10, 14, 16, 0.34), 0.55px 0.9px 0px rgba(244, 248, 252, 0.84)',
 };
 
 const VERTEX_SHADER_SRC = `
@@ -39,6 +40,7 @@ uniform vec2 uBounds;
 uniform float uPxPerDp;
 uniform float uCornerRadiusDp;
 uniform vec3 uPaperTint;
+uniform vec3 uHeaderTint;
 uniform vec2 uTilt;
 uniform float uReflMoveAmt;
 
@@ -74,13 +76,18 @@ float sdRoundRect(vec2 p, vec2 halfSize, float r) {
   return length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - r;
 }
 
-vec3 fresnelSchlickConductor(float cosTheta, vec3 F0) {
-  float x = clamp(1.0 - cosTheta, 0.0, 1.0);
-  float x2 = x * x;
-  return F0 + (vec3(1.0) - F0) * (x2 * x2 * x);
+// Exact complex-IOR conductor Fresnel (n + ik) for electroplated Chromium (Cr)
+vec3 fresnelConductorNK(float cosTheta, vec3 n, vec3 k) {
+  float c = clamp(cosTheta, 0.001, 1.0);
+  float c2 = c * c;
+  vec3 n2k2 = n * n + k * k;
+  vec3 twoNC = 2.0 * n * c;
+  vec3 rs = (n2k2 - twoNC + vec3(c2)) / max(vec3(0.0001), n2k2 + twoNC + vec3(c2));
+  vec3 rp = (n2k2 * c2 - twoNC + vec3(1.0)) / max(vec3(0.0001), n2k2 * c2 + twoNC + vec3(1.0));
+  return clamp(0.5 * (rs + rp), 0.0, 1.0);
 }
 
-// Isotropic GGX specular BRDF for bead-blasted satin-chrome pearl & bright-turned chrome bevel
+// Isotropic GGX specular BRDF + analytical Turquin/Kulla-Conty multi-scattering compensation
 float ggxSpec(vec3 N, vec3 V, vec3 L, float rough) {
   vec3 H = normalize(V + L);
   float ndh = clamp(dot(N, H), 0.0, 1.0);
@@ -93,6 +100,13 @@ float ggxSpec(vec3 N, vec3 V, vec3 L, float rough) {
   float k = (rough + 1.0) * (rough + 1.0) * 0.125;
   float G = (ndv / (ndv * (1.0 - k) + k)) * (ndl / (ndl * (1.0 - k) + k));
   return clamp((D * G) / max(0.001, 4.0 * ndv * ndl), 0.0, 3.2);
+}
+
+// Lightweight analytical directional albedo E(ndotv, rough) for GGX multi-scatter energy conservation
+float ggxMultiScatterGain(float ndotv, float rough) {
+  float a = clamp(rough, 0.05, 0.95);
+  float ess = clamp(1.0 - a * (0.28 + 0.42 * (1.0 - ndotv)), 0.45, 0.99);
+  return (1.0 - ess) / max(0.35, ess);
 }
 
 // Studio environment bounce for Kodak Retina Reflex III gleaming chrome bevel & cool satin pearl wrap
@@ -177,14 +191,15 @@ void main() {
   float sideLit = clamp(dot(n2, sideDir2), 0.0, 1.0);
   float sideOpp = clamp(-dot(n2, sideDir2), 0.0, 1.0);
 
-  // --- 3. KODAK RETINA REFLEX III HEAVY ELECTROPLATED SATIN CHROMIUM (Cr) ---
-  // Actual measured normal-incidence linear reflectance F0 of pure Chromium (Johnson & Christy / Rakic):
-  // Cr at Fraunhofer C/d/F: (0.635, 0.642, 0.656) -> naturally cool, steely German satin-silver chrome.
-  vec3 F0_cr = vec3(0.635, 0.642, 0.656);
+  // --- 3. KODAK RETINA REFLEX III ELECTROPLATED SATIN CHROMIUM (EXACT COMPLEX-IOR n + ik) ---
+  // Measured Chromium optical constants (Palik / Johnson & Christy at C=656nm, d=588nm, F=486nm):
+  // n_Cr = (3.11, 3.21, 2.55), k_Cr = (4.35, 4.46, 4.18) -> authentic cool German satin-silver chrome.
+  vec3 nCr = vec3(3.11, 3.21, 2.55);
+  vec3 kCr = vec3(4.35, 4.46, 4.18);
   float pearlVar = (beadFine - 0.5) * 0.024 + (beadMed - 0.5) * 0.015;
-  vec3 F0_plate = F0_cr * (1.0 + pearlVar * satinMask);
-  vec3 F0 = mix(F0_plate, F0_cr * 1.04, inBevel * 0.45);
-  vec3 F_view = fresnelSchlickConductor(ndotv, F0);
+  vec3 F0_cr = fresnelConductorNK(1.0, nCr, kCr) * (1.0 + pearlVar * satinMask);
+  vec3 F_view = fresnelConductorNK(ndotv, nCr, kCr) * (1.0 + pearlVar * satinMask);
+  vec3 F0 = mix(F0_cr, F0_cr * 1.04, inBevel * 0.45);
 
   // Signature Retina Reflex III contrast: gleaming bright-chrome bevel (rough 0.15) vs velvety satin-pearl deck (rough 0.42)
   float surfRough = mix(0.42, 0.15, inBevel);
@@ -200,34 +215,39 @@ void main() {
   float beadAlign = clamp(dot(nBead, H_key), 0.0, 1.0);
   float pearlGlint = pow(max(0.0001, beadAlign), 18.0) * smoothstep(0.55, 0.96, bh.z) * satinMask * 0.048;
 
-  // Crisp studio metallic reflection wrap
+  // Crisp studio metallic reflection wrap + subtle theme inter-reflection along top/bottom bevel rims
   vec3 R = reflect(-V, N);
   vec3 envChrome = sampleChromeEnv(R, surfRough);
 
-  // Broad velvety satin-chrome specular + tight bright-chrome bevel highlight
+  // Broad velvety satin-chrome specular + Kulla-Conty multi-scatter energy recovery for rough satin metal
   float specSide = ggxSpec(N, V, Lside, surfRough);
   float specKey = ggxSpec(N, V, Lkey, mix(0.46, 0.19, inBevel));
+  float msGain = ggxMultiScatterGain(ndotv, surfRough);
+  vec3 msComp = vec3(1.0) + F0 * msGain * mix(0.32, 0.12, inBevel);
 
-  // Crisp machined step-groove occlusion (dark micro-shadow inside the recessed channel, bright catchlight on its lit wall)
-  float stepShadow = 1.0 - stepGroove * 0.14;
+  // True engraved cavity occlusion inside the milled parting groove + directional catchlight on its light-facing wall
+  float grooveAo = 1.0 - stepGroove * (0.20 + 0.08 * sideOpp);
+  float grooveLitWall = stepGroove * clamp(-stepDelta * 2.4, 0.0, 1.0) * sideLit;
   float bevelContrast = 1.0 + inBevel * (0.18 * sideLit - 0.34 * sideOpp - 0.05 * tBevel);
 
   vec3 keyDaylight = vec3(1.03, 1.02, 1.00);
   vec3 studioFill = vec3(0.94, 0.96, 1.00);
   vec3 paperBounce = toLinear(clamp(uPaperTint, vec3(0.2), vec3(0.98)));
+  vec3 headerBounce = toLinear(clamp(uHeaderTint, vec3(0.08), vec3(0.98)));
 
   // Authentic Retina Reflex III satin-chrome body luminance (~#C6CACE-#CFD3D7): unmistakably cool German metal, >10:1 ink legibility
-  vec3 velvetBase = F0 * (
-    keyDaylight * (0.14 + 0.20 * ndotlSide)
-    + studioFill * (0.28 + 0.16 * ndotlKey)
-    + envChrome * mix(0.42, 0.64, inBevel)
-    + paperBounce * (0.03 * inBevel * ndotlBounce * smoothstep(0.2, 0.9, n2.y))
-  ) * bevelContrast * stepShadow;
+  vec3 velvetBase = F0 * msComp * (
+    keyDaylight * (0.13 + 0.19 * ndotlSide)
+    + studioFill * (0.25 + 0.15 * ndotlKey)
+    + envChrome * mix(0.40, 0.62, inBevel)
+    + paperBounce * (0.045 * inBevel * ndotlBounce * smoothstep(0.2, 0.9, n2.y))
+    + headerBounce * (0.045 * inBevel * smoothstep(0.2, 0.9, -n2.y))
+  ) * bevelContrast * grooveAo;
 
-  vec3 chromeSpec = F_view * (
-    keyDaylight * specSide * (0.034 + 0.46 * inBevel * sideLit)
-    + studioFill * specKey * (0.042 + 0.16 * inBevel)
-    + keyDaylight * pearlGlint
+  vec3 chromeSpec = F_view * msComp * (
+    keyDaylight * specSide * (0.032 + 0.44 * inBevel * sideLit)
+    + studioFill * specKey * (0.040 + 0.15 * inBevel)
+    + keyDaylight * (pearlGlint + grooveLitWall * 0.22)
   );
 
   // Razor-crisp bright-chrome outer arris highlight (upper-left) & deep machined undercut (lower-right)
@@ -254,22 +274,30 @@ function hexToRgb01(hex: string): [number, number, number] {
 
 export const MachinedDeckCard: React.FC<MachinedDeckCardProps> = ({
   paperHex,
+  headerHex = '#C8CCD0',
   tiltReflections,
+  lightweight = false,
   className = '',
   children,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [webglReady, setWebglReady] = useState(true);
+  const [webglReady, setWebglReady] = useState(!lightweight);
 
   const paperRef = useRef(paperHex);
+  const headerRef = useRef(headerHex);
   const tiltEnabledRef = useRef(tiltReflections);
   paperRef.current = paperHex;
+  headerRef.current = headerHex;
   tiltEnabledRef.current = tiltReflections;
 
   const tiltRef = useRef({ x: 0, y: 0, tx: 0, ty: 0 });
 
   useEffect(() => {
+    if (lightweight) {
+      setWebglReady(false);
+      return;
+    }
     const canvas = canvasRef.current;
     const container = containerRef.current;
     if (!canvas || !container) return;
@@ -283,6 +311,7 @@ export const MachinedDeckCard: React.FC<MachinedDeckCardProps> = ({
       setWebglReady(false);
       return;
     }
+    setWebglReady(true);
 
     const compile = (type: number, src: string) => {
       const s = gl.createShader(type);
@@ -330,6 +359,7 @@ export const MachinedDeckCard: React.FC<MachinedDeckCardProps> = ({
       pxPerDp: gl.getUniformLocation(prog, 'uPxPerDp'),
       cornerRadiusDp: gl.getUniformLocation(prog, 'uCornerRadiusDp'),
       paperTint: gl.getUniformLocation(prog, 'uPaperTint'),
+      headerTint: gl.getUniformLocation(prog, 'uHeaderTint'),
       tilt: gl.getUniformLocation(prog, 'uTilt'),
       reflMoveAmt: gl.getUniformLocation(prog, 'uReflMoveAmt'),
     };
@@ -348,6 +378,7 @@ export const MachinedDeckCard: React.FC<MachinedDeckCardProps> = ({
       }
 
       const [pr, pg, pb] = hexToRgb01(paperRef.current);
+      const [hr, hg, hb] = hexToRgb01(headerRef.current);
       gl.viewport(0, 0, targetW, targetH);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
@@ -355,12 +386,12 @@ export const MachinedDeckCard: React.FC<MachinedDeckCardProps> = ({
       gl.uniform1f(uLoc.pxPerDp, dpr);
       gl.uniform1f(uLoc.cornerRadiusDp, 22.0);
       gl.uniform3f(uLoc.paperTint, pr, pg, pb);
+      gl.uniform3f(uLoc.headerTint, hr, hg, hb);
       gl.uniform2f(uLoc.tilt, tiltRef.current.x, tiltRef.current.y);
       gl.uniform1f(uLoc.reflMoveAmt, tiltEnabledRef.current ? 1.0 : 0.0);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
     };
 
-    // Draw on resize and whenever tilt coupling is active
     const ro = new ResizeObserver(() => drawFrame());
     ro.observe(container);
 
@@ -372,7 +403,27 @@ export const MachinedDeckCard: React.FC<MachinedDeckCardProps> = ({
       tiltRef.current.tx = ((e.clientX / w) - 0.5) * 1.4;
       tiltRef.current.ty = ((e.clientY / h) - 0.5) * 1.1;
     };
+    let refAlpha: number | null = null;
+    let refBeta: number | null = null;
+    let refGamma: number | null = null;
+    const onOrientation = (e: DeviceOrientationEvent) => {
+      if (!tiltEnabledRef.current) return;
+      if (typeof e.gamma === 'number' && typeof e.beta === 'number') {
+        const a = typeof e.alpha === 'number' ? e.alpha : 0;
+        if (refBeta === null || refGamma === null) {
+          refAlpha = a;
+          refBeta = e.beta;
+          refGamma = e.gamma;
+        }
+        let dAlpha = a - (refAlpha ?? a);
+        if (dAlpha > 180) dAlpha -= 360;
+        if (dAlpha < -180) dAlpha += 360;
+        tiltRef.current.tx = Math.max(-1, Math.min(1, (e.gamma - refGamma + dAlpha * 0.45) / 28));
+        tiltRef.current.ty = Math.max(-1, Math.min(1, (e.beta - refBeta) / 28));
+      }
+    };
     window.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('deviceorientation', onOrientation, { passive: true });
 
     const loop = () => {
       if (disposed) return;
@@ -392,30 +443,35 @@ export const MachinedDeckCard: React.FC<MachinedDeckCardProps> = ({
       cancelAnimationFrame(rafId);
       ro.disconnect();
       window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('deviceorientation', onOrientation);
       gl.deleteBuffer(buf);
       gl.deleteProgram(prog);
       gl.deleteShader(vs);
       gl.deleteShader(fs);
     };
-  }, [paperHex, tiltReflections]);
+  }, [paperHex, headerHex, tiltReflections, lightweight]);
 
   return (
     <div
       ref={containerRef}
       className={`relative rounded-[22px] overflow-hidden ${className}`}
       style={{
-        boxShadow:
-          '0 6px 18px -10px rgba(24, 18, 16, 0.24), 0 1px 4px -1px rgba(24, 18, 16, 0.12)',
-        background: webglReady
+        border: lightweight ? '1px solid rgba(90, 96, 102, 0.28)' : undefined,
+        boxShadow: lightweight
+          ? '0 2px 6px rgba(18, 22, 26, 0.10)'
+          : '0 1px 2px rgba(18, 16, 14, 0.22), 3px 6px 14px -6px rgba(20, 18, 16, 0.28)',
+        background: webglReady && !lightweight
           ? 'transparent'
           : 'linear-gradient(135deg, #D5D9DD 0%, #C7CBCF 52%, #B8BDC3 100%)',
       }}
     >
-      <canvas
-        ref={canvasRef}
-        aria-hidden="true"
-        className="absolute inset-0 w-full h-full pointer-events-none rounded-[22px]"
-      />
+      {!lightweight && (
+        <canvas
+          ref={canvasRef}
+          aria-hidden="true"
+          className="absolute inset-0 w-full h-full pointer-events-none rounded-[22px]"
+        />
+      )}
       <div className="relative z-10 h-full">{children}</div>
     </div>
   );

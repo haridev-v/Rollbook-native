@@ -17,12 +17,16 @@ interface SettingsModalProps {
   glassMaterial: GlassMaterial;
   topFaceReflection: boolean;
   tiltReflections: boolean;
+  arCoatingEnabled: boolean;
+  archivalPaperEnabled: boolean;
   fullBleedBase: boolean;
   onSelectTheme: (id: string) => void;
   onSelectChamferFinish: (finish: ChamferFinish) => void;
   onSelectGlassMaterial: (material: GlassMaterial) => void;
   onToggleTopFaceReflection: (enabled: boolean) => void;
   onToggleTiltReflections: (enabled: boolean) => void;
+  onToggleArCoating: (enabled: boolean) => void;
+  onToggleArchivalPaper: (enabled: boolean) => void;
   onToggleFullBleedBase: (enabled: boolean) => void;
   onUpdateCustomTheme: (patch: Partial<ThemeSpec>) => void;
   onExportBackup: () => void;
@@ -39,12 +43,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   glassMaterial,
   topFaceReflection,
   tiltReflections,
+  arCoatingEnabled,
+  archivalPaperEnabled,
   fullBleedBase,
   onSelectTheme,
   onSelectChamferFinish,
   onSelectGlassMaterial,
   onToggleTopFaceReflection,
   onToggleTiltReflections,
+  onToggleArCoating,
+  onToggleArchivalPaper,
   onToggleFullBleedBase,
   onUpdateCustomTheme,
   onExportBackup,
@@ -247,6 +255,64 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   className="inline-block h-4 w-4 rounded-full bg-white shadow transition-transform"
                   style={{
                     transform: tiltReflections ? 'translateX(22px)' : 'translateX(4px)',
+                  }}
+                />
+              </button>
+            </div>
+
+            <div
+              className="pt-3 border-t flex items-center justify-between gap-3"
+              style={{ borderColor: 'var(--rb-border)' }}
+            >
+              <div>
+                <h3 className="font-serif-rollbook text-base font-medium">MgF₂ anti-reflective coating</h3>
+                <p className="text-xs leading-snug" style={{ color: 'var(--rb-ink-muted)' }}>
+                  Quarter-wave thin-film lens coating that lowers glare and adds subtle grazing interference color.
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={arCoatingEnabled}
+                onClick={() => onToggleArCoating(!arCoatingEnabled)}
+                className="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer"
+                style={{
+                  backgroundColor: arCoatingEnabled ? 'var(--rb-accent)' : 'var(--rb-border)',
+                }}
+              >
+                <span
+                  className="inline-block h-4 w-4 rounded-full bg-white shadow transition-transform"
+                  style={{
+                    transform: arCoatingEnabled ? 'translateX(22px)' : 'translateX(4px)',
+                  }}
+                />
+              </button>
+            </div>
+
+            <div
+              className="pt-3 border-t flex items-center justify-between gap-3"
+              style={{ borderColor: 'var(--rb-border)' }}
+            >
+              <div>
+                <h3 className="font-serif-rollbook text-base font-medium">Archival cotton-rag paper</h3>
+                <p className="text-xs leading-snug" style={{ color: 'var(--rb-ink-muted)' }}>
+                  Subtle cold-press fiber grain and soft directional daylight on the page and cards. Turn off for flat paper.
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={archivalPaperEnabled}
+                onClick={() => onToggleArchivalPaper(!archivalPaperEnabled)}
+                className="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer"
+                style={{
+                  backgroundColor: archivalPaperEnabled ? 'var(--rb-accent)' : 'var(--rb-border)',
+                }}
+              >
+                <span
+                  className="inline-block h-4 w-4 rounded-full bg-white shadow transition-transform"
+                  style={{
+                    transform: archivalPaperEnabled ? 'translateX(22px)' : 'translateX(4px)',
                   }}
                 />
               </button>

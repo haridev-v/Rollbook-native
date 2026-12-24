@@ -71,10 +71,10 @@ export const RollsWorkspace: React.FC<RollsWorkspaceProps> = ({
     <div className="space-y-5 pb-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="font-serif-rollbook text-2xl tracking-tight">
+          <h2 className="rb-section-heading text-xl tracking-tight">
             {subTab === 'unused' ? 'Film shelf (Unused & Standby)' : 'All rolls archive'}
           </h2>
-          <p className="text-xs mt-0.5" style={{ color: 'var(--rb-ink-muted)' }}>
+          <p className="rb-meta text-[11px] mt-0.5 tabular-nums">
             {filteredRolls.length} roll{filteredRolls.length === 1 ? '' : 's'} shown
           </p>
         </div>
@@ -130,8 +130,8 @@ export const RollsWorkspace: React.FC<RollsWorkspaceProps> = ({
             alt="No rolls"
             className="w-24 h-24 mx-auto object-contain opacity-75"
           />
-          <h3 className="font-serif-rollbook text-lg">No matching rolls</h3>
-          <p className="text-xs max-w-sm mx-auto" style={{ color: 'var(--rb-ink-muted)' }}>
+          <h3 className="rb-section-heading text-base">No matching rolls</h3>
+          <p className="rb-meta text-[11px] max-w-sm mx-auto">
             Add film stock from the 65-stock Rollbook catalog to start tracking rolls across cameras and lab stages.
           </p>
           <button
@@ -178,17 +178,14 @@ export const RollsWorkspace: React.FC<RollsWorkspaceProps> = ({
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <div className="flex items-center gap-1.5">
-                            <span className="text-xs font-bold opacity-55 tabular-nums">
+                            <span className="rb-meta text-[11px] tabular-nums">
                               #{String(roll.serial).padStart(3, '0')}
                             </span>
-                            <h3 className="font-serif-rollbook text-base font-medium leading-tight">
+                            <h3 className="rb-item-name text-[15px] leading-tight">
                               {roll.stock}
                             </h3>
                           </div>
-                          <div
-                            className="text-xs mt-0.5 flex flex-wrap items-center gap-x-2"
-                            style={{ color: 'var(--rb-ink-muted)' }}
-                          >
+                          <div className="rb-meta text-[11px] mt-0.5 flex flex-wrap items-center gap-x-2">
                             <span>{roll.format}</span>
                             <span>·</span>
                             <span>{roll.process}</span>
@@ -200,7 +197,7 @@ export const RollsWorkspace: React.FC<RollsWorkspaceProps> = ({
                         </div>
 
                         <span
-                          className="text-[11px] font-bold px-2 py-0.5 rounded-md border shrink-0"
+                          className="text-[11px] font-medium px-2 py-0.5 rounded-md border shrink-0"
                           style={{
                             backgroundColor:
                               roll.stage === Stage.LOADED
@@ -221,10 +218,7 @@ export const RollsWorkspace: React.FC<RollsWorkspaceProps> = ({
                         </span>
                       </div>
 
-                      <div
-                        className="text-xs mt-1.5 flex items-center justify-between"
-                        style={{ color: 'var(--rb-ink-muted)' }}
-                      >
+                      <div className="rb-meta text-[11px] mt-1.5 flex items-center justify-between">
                         <span className="tabular-nums">
                           {roll.count} / {roll.total} frames
                         </span>

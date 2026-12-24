@@ -71,7 +71,56 @@ export const THEME_PRESETS: ThemeSpec[] = [
     accentHex: '#3F4347',
     highlightHex: '#7D3F2A',
   },
+  {
+    id: 'field_draft',
+    name: 'Field Draft',
+    subtitle: 'Lightweight flat-shader finish for slower or battery-saving phones — fast, zero heavy GPU passes',
+    dockHex: '#22262A',
+    headerHex: '#D9DCDF',
+    paperHex: '#F6F5F0',
+    accentHex: '#26585B',
+    highlightHex: '#783228',
+  },
 ];
+
+export const LIGHTWEIGHT_THEME_ID = 'field_draft';
+
+export function isLightweightTheme(themeId: string): boolean {
+  return themeId === LIGHTWEIGHT_THEME_ID;
+}
+
+/** Detects slower or constrained hardware so first-launch can auto-select Field Draft. */
+export function detectSlowDevice(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
+  try {
+    const nav = navigator as Navigator & { deviceMemory?: number };
+    if (typeof nav.deviceMemory === 'number' && nav.deviceMemory <= 4) return true;
+    if (typeof navigator.hardwareConcurrency === 'number' && navigator.hardwareConcurrency <= 4) {
+      return true;
+    }
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return true;
+    }
+    const c = document.createElement('canvas');
+    const gl = c.getContext('webgl');
+    if (!gl) return true;
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    if (dbg) {
+      const renderer = String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '').toLowerCase();
+      if (
+        renderer.includes('swiftshader') ||
+        renderer.includes('llvmpipe') ||
+        renderer.includes('software') ||
+        renderer.includes('basic render')
+      ) {
+        return true;
+      }
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
 
 export const DEFAULT_THEME: ThemeSpec =
   THEME_PRESETS.find((t) => t.id === 'vintage_silver') ?? THEME_PRESETS[0];
@@ -122,8 +171,8 @@ export function deriveThemeTokens(spec: ThemeSpec) {
     ? mixHex('#141718', spec.accentHex, 0.18)
     : '#F6F5F0';
   const inkMuted = isLightPaper
-    ? mixHex('#586062', spec.accentHex, 0.12)
-    : '#B8C0C2';
+    ? mixHex('#434B4D', spec.accentHex, 0.1)
+    : '#C4CCCE';
   const surface = isLightPaper
     ? mixHex('#FFFFFF', spec.paperHex, 0.22)
     : mixHex('#1C2122', spec.paperHex, 0.18);

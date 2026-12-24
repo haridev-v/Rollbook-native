@@ -10,8 +10,32 @@
 
 @font-face {
   font-family: 'Manrope';
+  src: url('/fonts/manrope_300.ttf') format('truetype');
+  font-weight: 300;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Manrope';
   src: url('/fonts/manrope_400.ttf') format('truetype');
   font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Manrope';
+  src: url('/fonts/manrope_500.ttf') format('truetype');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Manrope';
+  src: url('/fonts/manrope_600.ttf') format('truetype');
+  font-weight: 600;
   font-style: normal;
   font-display: swap;
 }
@@ -32,7 +56,7 @@
   --rb-accent: #28615F;
   --rb-highlight: #502832;
   --rb-ink: #1C2021;
-  --rb-ink-muted: #5A6264;
+  --rb-ink-muted: #454D4F;
   --rb-header-ink: #181E1E;
   --rb-dock-inactive: #FFF6EA;
   --rb-dock-active: #3F1922;
@@ -59,6 +83,32 @@
   font-family: 'Manrope', system-ui, -apple-system, sans-serif;
 }
 
+/* Quiet typographic counterbalance to the tactile glass & machined metal materials */
+.rb-section-heading {
+  font-family: 'Manrope', system-ui, -apple-system, sans-serif;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+}
+
+.rb-item-name {
+  font-family: 'Manrope', system-ui, -apple-system, sans-serif;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.rb-meta {
+  font-family: 'Manrope', system-ui, -apple-system, sans-serif;
+  font-weight: 400;
+  color: var(--rb-ink-muted);
+}
+
+.rb-stat-num {
+  font-family: 'Manrope', system-ui, -apple-system, sans-serif;
+  font-weight: 300;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
 .rb-metallic-header {
   background: linear-gradient(
     180deg,
@@ -76,6 +126,25 @@
   background-color: var(--rb-surface);
   border: 1px solid var(--rb-border);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+/* Reversible Archival Cotton-Rag Paper Mod (controlled by Settings -> Archival cotton-rag paper) */
+html[data-archival-paper="on"] .rb-paper-stage {
+  background-color: var(--rb-paper);
+  background-image:
+    radial-gradient(ellipse 90% 65% at 14% 6%, rgba(255, 252, 244, 0.42) 0%, rgba(255, 252, 244, 0) 64%),
+    radial-gradient(ellipse 80% 70% at 92% 94%, rgba(68, 58, 46, 0.055) 0%, rgba(68, 58, 46, 0) 68%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23f)' opacity='0.042'/%3E%3C/svg%3E");
+}
+
+html[data-archival-paper="on"] .rb-card {
+  background-image:
+    linear-gradient(152deg, rgba(255, 253, 248, 0.55) 0%, rgba(255, 253, 248, 0) 48%, rgba(44, 36, 28, 0.025) 100%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140'%3E%3Cfilter id='c'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.95' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23c)' opacity='0.026'/%3E%3C/svg%3E");
+  box-shadow:
+    inset 0 1px 0 rgba(255, 253, 248, 0.72),
+    0 1px 2px rgba(28, 22, 18, 0.08),
+    2px 5px 14px -6px rgba(28, 22, 18, 0.12);
 }
 
 .tabular-nums {

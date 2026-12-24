@@ -34,7 +34,9 @@ interface TodayWorkspaceProps {
   catalog: CatalogBundle;
   photoNeed: PhotoNeed | null;
   paperHex: string;
+  headerHex: string;
   tiltReflections: boolean;
+  lightweight: boolean;
   onSnoozeNeed: (kind: string) => void;
   onStepFrame: (rollId: string, delta: number) => void;
   onUnloadRoll: (rollId: string, count: number) => void;
@@ -58,7 +60,9 @@ export const TodayWorkspace: React.FC<TodayWorkspaceProps> = ({
   catalog,
   photoNeed,
   paperHex,
+  headerHex,
   tiltReflections,
+  lightweight,
   onSnoozeNeed,
   onStepFrame,
   onUnloadRoll,
@@ -187,10 +191,10 @@ export const TodayWorkspace: React.FC<TodayWorkspaceProps> = ({
       {/* Your Shooting Setup Header */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div>
-          <h2 className="font-serif-rollbook text-2xl tracking-tight">
+          <h2 className="rb-section-heading text-xl tracking-tight">
             {mode === 'analog' ? 'Your shooting setup' : 'Digital cameras'}
           </h2>
-          <p className="text-xs mt-0.5" style={{ color: 'var(--rb-ink-muted)' }}>
+          <p className="rb-meta text-[11px] mt-0.5">
             {mode === 'analog'
               ? 'Swipe your film and camera decks, step frame counts, and jump straight to the light meter.'
               : 'Manage digital bodies, lenses, and imported selects.'}
@@ -243,31 +247,33 @@ export const TodayWorkspace: React.FC<TodayWorkspaceProps> = ({
                   <div key={roll.id} className="w-full shrink-0 snap-center">
                     <MachinedDeckCard
                       paperHex={paperHex}
+                      headerHex={headerHex}
                       tiltReflections={tiltReflections}
+                      lightweight={lightweight}
                       className="min-h-[168px]"
                     >
                       <div className="p-4 sm:p-5 flex flex-col justify-between gap-3 h-full">
                         <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0 flex-1 space-y-0.5">
-                            <div className="text-[11px] font-semibold tracking-wide text-[#424947] truncate">
+                            <div className="text-[11px] font-normal tracking-normal text-[#2B3130] truncate tabular-nums">
                               F{String(roll.serial).padStart(3, '0')} · {roll.format} ·{' '}
                               {isLoaded ? 'Loaded' : roll.stage === Stage.PARTLY_REWOUND ? 'Partly rewound' : 'On shelf'}
                             </div>
                             <h3
-                              className="font-serif-rollbook text-xl font-semibold leading-snug truncate"
+                              className="rb-item-name text-lg leading-snug truncate"
                               style={ENGRAVED_TITLE_STYLE}
                             >
                               {roll.stock}
                             </h3>
-                            <div className="text-xs text-[#3C4341] flex items-center flex-wrap gap-x-1.5">
-                              {loadedCamera && <span className="font-medium">{loadedCamera.name}</span>}
+                            <div className="text-[11px] font-normal text-[#2B3130] flex items-center flex-wrap gap-x-1.5">
+                              {loadedCamera && <span className="font-semibold text-[#1C2120]">{loadedCamera.name}</span>}
                               {loadedCamera && <span>·</span>}
                               <span>{roll.process}</span>
                               <span>·</span>
                               <span className="tabular-nums">EI {roll.ei}</span>
                               {roll.ei !== roll.iso && (
                                 <span
-                                  className="font-bold"
+                                  className="font-medium"
                                   style={{ color: 'var(--rb-highlight)' }}
                                 >
                                   ({roll.ei > roll.iso ? 'Push' : 'Pull'})
@@ -304,13 +310,13 @@ export const TodayWorkspace: React.FC<TodayWorkspaceProps> = ({
                               </button>
                               <div className="flex items-baseline gap-1 tabular-nums">
                                 <span
-                                  className="text-2xl font-semibold tracking-tight"
+                                  className="text-2xl font-medium tracking-tight tabular-nums"
                                   style={ENGRAVED_TITLE_STYLE}
                                 >
                                   {roll.count}
                                 </span>
                                 <span
-                                  className="text-xl font-normal opacity-80"
+                                  className="text-lg font-light opacity-80 tabular-nums"
                                   style={ENGRAVED_TITLE_STYLE}
                                 >
                                   / {roll.total}
@@ -358,7 +364,7 @@ export const TodayWorkspace: React.FC<TodayWorkspaceProps> = ({
 
                           {/* Optional field notes / tip row */}
                           <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px]">
-                            <span className="text-[#404745] truncate">
+                            <span className="font-normal text-[#2D3332] truncate">
                               {roll.fieldNotes || (profile ? `Tip: ${profile.tip}` : 'Swipe to browse rolls')}
                             </span>
                             {isLoaded && (
@@ -435,7 +441,9 @@ export const TodayWorkspace: React.FC<TodayWorkspaceProps> = ({
               <div className="w-full shrink-0 snap-center">
                 <MachinedDeckCard
                   paperHex={paperHex}
+                  headerHex={headerHex}
                   tiltReflections={tiltReflections}
+                  lightweight={lightweight}
                   className="min-h-[168px]"
                 >
                   <button
@@ -541,25 +549,26 @@ export const TodayWorkspace: React.FC<TodayWorkspaceProps> = ({
               <div key={camera.id} className="w-full shrink-0 snap-center">
                 <MachinedDeckCard
                   paperHex={paperHex}
+                  headerHex={headerHex}
                   tiltReflections={tiltReflections}
+                  lightweight={lightweight}
                   className="min-h-[164px]"
                 >
                   <div className="p-4 sm:p-5 flex flex-col justify-between gap-3 h-full">
                     <div className="flex items-center justify-between gap-4">
                       <div className="min-w-0 flex-1 space-y-1">
-                        <div className="text-[11px] font-semibold tracking-wide text-[#424947]">
+                        <div className="text-[11px] font-normal text-[#2B3130] tabular-nums">
                           {camera.format}
                           {camera.lensKit.length > 1 ? ` · ${camera.lensKit.length} lenses` : ''}
                         </div>
                         <h3
-                          className="font-serif-rollbook text-xl font-semibold leading-snug truncate"
+                          className="rb-item-name text-lg leading-snug truncate"
                           style={ENGRAVED_TITLE_STYLE}
                         >
                           {camera.name}
                         </h3>
                         <p
-                          className="text-xs font-semibold truncate"
-                          style={{ color: 'var(--rb-accent)' }}
+                          className="text-[11px] font-normal text-[#2B3130] truncate"
                         >
                           {camera.lens || 'Body only'}
                         </p>
@@ -634,8 +643,8 @@ export const TodayWorkspace: React.FC<TodayWorkspaceProps> = ({
 
                     {/* Loaded film summary bar */}
                     {!camera.digital && (
-                      <div className="pt-1 border-t border-black/10 flex items-center justify-between gap-2 text-xs">
-                        <span className="font-semibold text-[#3B4240] truncate">
+                      <div className="pt-1 border-t border-black/10 flex items-center justify-between gap-2 text-[11px]">
+                        <span className="font-normal text-[#2B3130] truncate tabular-nums">
                           {loadedRoll
                             ? `${loadedRoll.stock} · EI ${loadedRoll.ei} · ${loadedRoll.count}/${loadedRoll.total}`
                             : `No film loaded · ${compatibleAvailableCount} compatible spare${compatibleAvailableCount === 1 ? '' : 's'}`}
@@ -667,7 +676,9 @@ export const TodayWorkspace: React.FC<TodayWorkspaceProps> = ({
           <div className="w-full shrink-0 snap-center">
             <MachinedDeckCard
               paperHex={paperHex}
+              headerHex={headerHex}
               tiltReflections={tiltReflections}
+              lightweight={lightweight}
               className="min-h-[164px]"
             >
               <button
@@ -770,8 +781,8 @@ export const TodayWorkspace: React.FC<TodayWorkspaceProps> = ({
               </button>
             </div>
             <div>
-              <h3 className="font-serif-rollbook text-lg">{currentWalk[0]}</h3>
-              <p className="text-sm mt-1 leading-relaxed" style={{ color: 'var(--rb-ink-muted)' }}>
+              <h3 className="rb-section-heading text-base">{currentWalk[0]}</h3>
+              <p className="rb-meta text-xs mt-1 leading-relaxed">
                 {currentWalk[1]}
               </p>
             </div>
@@ -780,7 +791,7 @@ export const TodayWorkspace: React.FC<TodayWorkspaceProps> = ({
 
         <div className="rb-card rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-3">
           <div
-            className="text-xs font-bold uppercase tracking-wider"
+            className="rb-section-heading text-xs uppercase tracking-wider"
             style={{ color: 'var(--rb-ink-muted)' }}
           >
             Workflow shortcuts
@@ -792,9 +803,9 @@ export const TodayWorkspace: React.FC<TodayWorkspaceProps> = ({
               className="w-full text-left px-3 py-2.5 rounded-xl border flex items-center justify-between hover:bg-black/[0.03] transition-colors cursor-pointer"
               style={{ borderColor: 'var(--rb-border)' }}
             >
-              <span className="text-xs font-bold">Lab & Darkroom Queue</span>
+              <span className="text-xs font-medium">Lab & Darkroom Queue</span>
               <span
-                className="text-xs font-bold tabular-nums px-2 py-0.5 rounded-md text-white"
+                className="text-xs font-medium tabular-nums px-2 py-0.5 rounded-md text-white"
                 style={{ backgroundColor: 'var(--rb-highlight)' }}
               >
                 {labReadyCount}
@@ -806,7 +817,7 @@ export const TodayWorkspace: React.FC<TodayWorkspaceProps> = ({
               className="w-full text-left px-3 py-2.5 rounded-xl border flex items-center justify-between hover:bg-black/[0.03] transition-colors cursor-pointer"
               style={{ borderColor: 'var(--rb-border)' }}
             >
-              <span className="text-xs font-bold">Open Roll Gallery</span>
+              <span className="text-xs font-medium">Open Roll Gallery</span>
               <span className="text-xs" style={{ color: 'var(--rb-accent)' }}>
                 View →
               </span>
@@ -819,7 +830,7 @@ export const TodayWorkspace: React.FC<TodayWorkspaceProps> = ({
       {featuredGuides.length > 0 && (
         <div className="space-y-3">
           <div className="flex items-center justify-between">
-            <h3 className="font-serif-rollbook text-xl flex items-center gap-2">
+            <h3 className="rb-section-heading text-lg flex items-center gap-2">
               <BookOpen className="w-4 h-4" style={{ color: 'var(--rb-accent)' }} />
               Field guide essentials
             </h3>
@@ -832,7 +843,7 @@ export const TodayWorkspace: React.FC<TodayWorkspaceProps> = ({
                 onClick={() => onOpenArticle(article)}
                 className="rb-card rounded-xl p-3.5 text-left hover:shadow-md transition-shadow flex flex-col justify-between gap-2 cursor-pointer"
               >
-                <span className="font-serif-rollbook text-sm font-medium leading-snug">
+                <span className="rb-section-heading text-sm leading-snug">
                   {article.title}
                 </span>
                 <span

@@ -91,10 +91,16 @@ export default function App() {
   }, []);
 
   const activeTheme = useMemo(() => resolveActiveTheme(state), [state]);
+  const lightweightMode = activeTheme.id === 'field_draft';
 
   useEffect(() => {
     applyThemeToDocument(activeTheme);
   }, [activeTheme]);
+
+  useEffect(() => {
+    document.documentElement.dataset.archivalPaper =
+      state.archivalPaperEnabled && !lightweightMode ? 'on' : 'off';
+  }, [state.archivalPaperEnabled, lightweightMode]);
 
   useEffect(() => {
     saveState(state);
@@ -503,7 +509,7 @@ export default function App() {
       : [];
 
   return (
-    <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--rb-paper)' }}>
+    <div className="min-h-screen flex flex-col rb-paper-stage" style={{ backgroundColor: 'var(--rb-paper)' }}>
       {/* Thinner Sculpted Beveled Optical Glass Top Panel (mirrors HeaderGlass.kt) */}
       <HeaderGlass
         theme={activeTheme}
@@ -511,6 +517,7 @@ export default function App() {
         glassMaterial={state.glassMaterial}
         topFaceReflection={state.topFaceReflection}
         tiltReflections={state.tiltReflections}
+        arCoatingEnabled={state.arCoatingEnabled}
       >
         <div className="px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -599,7 +606,9 @@ export default function App() {
             catalog={catalog}
             photoNeed={photoNeed}
             paperHex={activeTheme.paperHex}
+            headerHex={activeTheme.headerHex}
             tiltReflections={state.tiltReflections}
+            lightweight={lightweightMode}
             onSnoozeNeed={(kind) =>
               setState((prev) => ({
                 ...prev,
@@ -713,6 +722,7 @@ export default function App() {
         glassMaterial={state.glassMaterial}
         topFaceReflection={state.topFaceReflection}
         tiltReflections={state.tiltReflections}
+        arCoatingEnabled={state.arCoatingEnabled}
         fullBleedBase={state.fullBleedBase}
         onSelect={setActiveTab}
       />
@@ -754,6 +764,8 @@ export default function App() {
           glassMaterial={state.glassMaterial}
           topFaceReflection={state.topFaceReflection}
           tiltReflections={state.tiltReflections}
+          arCoatingEnabled={state.arCoatingEnabled}
+          archivalPaperEnabled={state.archivalPaperEnabled}
           fullBleedBase={state.fullBleedBase}
           onSelectTheme={(id) => setState((prev) => ({ ...prev, activeThemeId: id }))}
           onSelectChamferFinish={(chamferFinish) =>
@@ -767,6 +779,12 @@ export default function App() {
           }
           onToggleTiltReflections={(tiltReflections) =>
             setState((prev) => ({ ...prev, tiltReflections }))
+          }
+          onToggleArCoating={(arCoatingEnabled) =>
+            setState((prev) => ({ ...prev, arCoatingEnabled }))
+          }
+          onToggleArchivalPaper={(archivalPaperEnabled) =>
+            setState((prev) => ({ ...prev, archivalPaperEnabled }))
           }
           onToggleFullBleedBase={(fullBleedBase) =>
             setState((prev) => ({ ...prev, fullBleedBase }))

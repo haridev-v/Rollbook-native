@@ -178,8 +178,8 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
     <div className="space-y-5 pb-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="font-serif-rollbook text-2xl tracking-tight">Lab & Darkroom</h2>
-          <p className="text-xs mt-0.5" style={{ color: 'var(--rb-ink-muted)' }}>
+          <h2 className="rb-section-heading text-xl tracking-tight">Lab & Darkroom</h2>
+          <p className="rb-meta text-[11px] mt-0.5">
             Track lab stages, run home development timers, and monitor chemistry capacity.
           </p>
         </div>
@@ -221,8 +221,8 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                 alt="Empty lab queue"
                 className="w-24 h-24 mx-auto object-contain opacity-75"
               />
-              <h3 className="font-serif-rollbook text-lg">No rolls in the lab queue</h3>
-              <p className="text-xs max-w-sm mx-auto" style={{ color: 'var(--rb-ink-muted)' }}>
+              <h3 className="rb-section-heading text-base">No rolls in the lab queue</h3>
+              <p className="rb-meta text-[11px] max-w-sm mx-auto">
                 Finish a loaded roll from the Today tab to move it through lab development, scanning, and archiving.
               </p>
             </div>
@@ -249,17 +249,17 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
-                          <h3 className="font-serif-rollbook text-base font-medium truncate">
+                          <h3 className="rb-item-name text-[15px] truncate tabular-nums">
                             #{String(roll.serial).padStart(3, '0')} · {roll.stock}
                           </h3>
                           <span
-                            className="text-[11px] font-bold px-2 py-0.5 rounded-md text-white shrink-0"
+                            className="text-[11px] font-medium px-2 py-0.5 rounded-md text-white shrink-0"
                             style={{ backgroundColor: 'var(--rb-highlight)' }}
                           >
                             {STAGE_LABELS[roll.stage]}
                           </span>
                         </div>
-                        <div className="text-xs mt-0.5" style={{ color: 'var(--rb-ink-muted)' }}>
+                        <div className="rb-meta text-[11px] mt-0.5 tabular-nums">
                           {roll.format} · {roll.process} · EI {roll.ei}
                           {roll.lastCamera ? ` · ${roll.lastCamera}` : ''}
                         </div>
@@ -505,18 +505,18 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                   <div className="text-[11px] uppercase tracking-widest text-white/65">
                     Step {stageIdx + 1} of {selectedRecipe.stages.length}
                   </div>
-                  <h3 className="font-serif-rollbook text-xl sm:text-2xl mt-0.5">
+                  <h3 className="rb-section-heading text-xl sm:text-2xl mt-0.5">
                     {currentStage.name}
                   </h3>
                 </div>
-                <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/10 text-xs font-bold tabular-nums">
+                <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/10 text-xs font-medium tabular-nums">
                   <Thermometer className="w-3.5 h-3.5 text-amber-300" />
                   {currentStage.tempC} °C
                 </div>
               </div>
 
               <div className="flex items-center justify-between gap-4 py-2">
-                <div className="font-serif-rollbook text-5xl sm:text-6xl tabular-nums tracking-tight">
+                <div className="rb-stat-num text-5xl sm:text-6xl tracking-tight">
                   {formatTimer(remainingSec)}
                 </div>
                 {agitateFlash && (
@@ -628,12 +628,12 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <div className="flex items-center gap-2">
-                        <h3 className="font-serif-rollbook text-base font-medium">{batch.name}</h3>
-                        <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-black/5">
+                        <h3 className="rb-item-name text-[15px]">{batch.name}</h3>
+                        <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-black/5">
                           {batch.process}
                         </span>
                       </div>
-                      <div className="text-xs mt-0.5" style={{ color: 'var(--rb-ink-muted)' }}>
+                      <div className="rb-meta text-[11px] mt-0.5 tabular-nums">
                         Mixed {batch.mixedDate} · Expires {batch.expiryDate || 'Not set'}
                       </div>
                     </div>
@@ -703,7 +703,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
             }}
             className="rb-card rounded-2xl p-4 space-y-3 h-fit"
           >
-            <div className="font-serif-rollbook text-base font-medium">Log mixed chemistry</div>
+            <div className="rb-section-heading text-base">Log mixed chemistry</div>
             <div className="space-y-2 text-xs">
               <label className="block space-y-1">
                 <span className="font-bold">Batch Name</span>
@@ -783,22 +783,22 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
                       <Package className="w-4 h-4" style={{ color: 'var(--rb-accent)' }} />
-                      <span className="font-serif-rollbook text-base font-medium">
+                      <span className="rb-item-name text-[15px]">
                         {ship.labName}
                       </span>
-                      <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-black/5 capitalize">
+                      <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-black/5 capitalize">
                         {ship.status.replace('_', ' ')}
                       </span>
                     </div>
-                    <div className="text-xs" style={{ color: 'var(--rb-ink-muted)' }}>
-                      {ship.carrier} · Tracking: <strong className="tabular-nums">{ship.trackingNumber}</strong> · Sent {ship.sentDate}
+                    <div className="rb-meta text-[11px] tabular-nums">
+                      {ship.carrier} · Tracking: <span className="font-medium text-[var(--rb-ink)]">{ship.trackingNumber}</span> · Sent {ship.sentDate}
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => onToggleShipmentStatus(ship.id)}
-                      className="px-2.5 py-1.5 rounded-lg text-xs font-bold border hover:bg-black/5 cursor-pointer"
+                      className="px-2.5 py-1.5 rounded-lg text-xs font-medium border hover:bg-black/5 cursor-pointer"
                       style={{ borderColor: 'var(--rb-border)' }}
                     >
                       Advance status
@@ -834,7 +834,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
             }}
             className="rb-card rounded-2xl p-4 space-y-3 h-fit"
           >
-            <div className="font-serif-rollbook text-base font-medium">Track lab mailer</div>
+            <div className="rb-section-heading text-base">Track lab mailer</div>
             <div className="space-y-2 text-xs">
               <input
                 type="text"

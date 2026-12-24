@@ -7,7 +7,7 @@ import {
   Stage,
   ThemeSpec,
 } from '../types/rollbook';
-import { DEFAULT_THEME, THEME_PRESETS } from './theme';
+import { DEFAULT_THEME, LIGHTWEIGHT_THEME_ID, THEME_PRESETS, detectSlowDevice } from './theme';
 
 export interface RollbookState {
   cameras: Camera[];
@@ -22,6 +22,8 @@ export interface RollbookState {
   glassMaterial: 'crown' | 'float' | 'flint' | 'sapphire';
   topFaceReflection: boolean;
   tiltReflections: boolean;
+  arCoatingEnabled: boolean;
+  archivalPaperEnabled: boolean;
   fullBleedBase: boolean;
   glassDefaultsVersion?: number;
   snoozedNeeds: string[];
@@ -351,7 +353,7 @@ export function createInitialState(): RollbookState {
         status: 'in_transit',
       },
     ],
-    activeThemeId: DEFAULT_THEME.id,
+    activeThemeId: detectSlowDevice() ? LIGHTWEIGHT_THEME_ID : DEFAULT_THEME.id,
     customTheme: {
       ...DEFAULT_THEME,
       id: 'custom',
@@ -359,11 +361,13 @@ export function createInitialState(): RollbookState {
       subtitle: 'Your custom colour palette',
     },
     chamferFinish: 'glossy',
-    glassMaterial: 'flint',
-    topFaceReflection: false,
+    glassMaterial: 'float',
+    topFaceReflection: true,
     tiltReflections: false,
+    arCoatingEnabled: true,
+    archivalPaperEnabled: true,
     fullBleedBase: true,
-    glassDefaultsVersion: 3,
+    glassDefaultsVersion: 4,
     snoozedNeeds: [],
   };
 }
@@ -374,7 +378,7 @@ export function loadState(): RollbookState {
     if (!raw) return createInitialState();
     const parsed = JSON.parse(raw) as Partial<RollbookState>;
     const base = createInitialState();
-    const migratedDefaults = parsed.glassDefaultsVersion === 3;
+    const migratedDefaults = parsed.glassDefaultsVersion === 4;
     return {
       ...base,
       ...parsed,
@@ -400,14 +404,20 @@ export function loadState(): RollbookState {
           parsed.glassMaterial === 'flint' ||
           parsed.glassMaterial === 'sapphire')
           ? parsed.glassMaterial
-          : 'flint',
+          : 'float',
       topFaceReflection:
-        typeof parsed.topFaceReflection === 'boolean' ? parsed.topFaceReflection : false,
+        migratedDefaults && typeof parsed.topFaceReflection === 'boolean'
+          ? parsed.topFaceReflection
+          : true,
       tiltReflections:
         typeof parsed.tiltReflections === 'boolean' ? parsed.tiltReflections : false,
+      arCoatingEnabled:
+        typeof parsed.arCoatingEnabled === 'boolean' ? parsed.arCoatingEnabled : true,
+      archivalPaperEnabled:
+        typeof parsed.archivalPaperEnabled === 'boolean' ? parsed.archivalPaperEnabled : true,
       fullBleedBase:
         typeof parsed.fullBleedBase === 'boolean' ? parsed.fullBleedBase : true,
-      glassDefaultsVersion: 3,
+      glassDefaultsVersion: 4,
       nextSerial: typeof parsed.nextSerial === 'number' ? parsed.nextSerial : base.nextSerial,
     };
   } catch {
