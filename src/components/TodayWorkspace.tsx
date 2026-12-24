@@ -35,6 +35,7 @@ import {
   triggerTactileFeedback,
 } from '../lib/tactileEngine';
 import { filmInCamera, isCompatible, isRollAvailable, PhotoNeed } from '../lib/shelfStore';
+import { CameraMaterialComposition } from '../lib/materialLibrary';
 import { ENGRAVED_TITLE_STYLE, MachinedDeckCard } from './MachinedDeckCard';
 
 interface TodayWorkspaceProps {
@@ -44,6 +45,7 @@ interface TodayWorkspaceProps {
   catalog: CatalogBundle;
   photoNeed: PhotoNeed | null;
   theme: ThemeSpec;
+  materialComposition?: CameraMaterialComposition;
   paperHex: string;
   headerHex: string;
   tiltReflections: boolean;
@@ -78,6 +80,7 @@ interface InfiniteMachinedCarouselProps {
   onActiveIndexChange: (index: number) => void;
   jumpToken?: { index: number; seq: number } | null;
   theme: ThemeSpec;
+  materialComposition?: CameraMaterialComposition;
   paperHex: string;
   headerHex: string;
   tiltReflections: boolean;
@@ -105,6 +108,7 @@ const InfiniteMachinedCarousel: React.FC<InfiniteMachinedCarouselProps> = ({
   onActiveIndexChange,
   jumpToken,
   theme,
+  materialComposition,
   paperHex,
   headerHex,
   tiltReflections,
@@ -493,7 +497,10 @@ const InfiniteMachinedCarousel: React.FC<InfiniteMachinedCarouselProps> = ({
   return (
     <div className="space-y-2">
       {/* Recessed channel bed framing distinct machined cards */}
-      <div className="rb-carousel-bed rounded-[22px] p-1.5">
+      <div
+        className="rb-carousel-bed p-1.5"
+        style={{ borderRadius: 'var(--rb-carousel-radius, 24px)' }}
+      >
         <div
           ref={railRef}
           onScroll={handleScroll}
@@ -534,6 +541,7 @@ const InfiniteMachinedCarousel: React.FC<InfiniteMachinedCarouselProps> = ({
               <div key={slot.key} className="w-full shrink-0 snap-center" style={flipStyle}>
                 <MachinedDeckCard
                   theme={theme}
+                  materialComposition={materialComposition}
                   paperHex={paperHex}
                   headerHex={headerHex}
                   tiltReflections={tiltReflections}
@@ -609,6 +617,7 @@ export const TodayWorkspace: React.FC<TodayWorkspaceProps> = ({
   catalog,
   photoNeed,
   theme,
+  materialComposition,
   paperHex,
   headerHex,
   tiltReflections,
@@ -1284,6 +1293,7 @@ export const TodayWorkspace: React.FC<TodayWorkspaceProps> = ({
               onActiveIndexChange={setRollSlide}
               jumpToken={rollJumpToken}
               theme={theme}
+              materialComposition={materialComposition}
               paperHex={paperHex}
               headerHex={headerHex}
               tiltReflections={tiltReflections}
@@ -1328,6 +1338,7 @@ export const TodayWorkspace: React.FC<TodayWorkspaceProps> = ({
             activeIndex={Math.min(cameraSlide, Math.max(0, cameraSlides.length - 1))}
             onActiveIndexChange={setCameraSlide}
             theme={theme}
+            materialComposition={materialComposition}
             paperHex={paperHex}
             headerHex={headerHex}
             tiltReflections={tiltReflections}

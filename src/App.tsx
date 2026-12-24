@@ -58,6 +58,8 @@ import { SettingsModal } from './components/SettingsModal';
 import { AddCameraModal, AddRollModal, LoadFilmModal } from './components/EquipmentModals';
 import { DockGlass, DockNavItem } from './components/DockGlass';
 import { HeaderGlass } from './components/HeaderGlass';
+import { resolveMaterialComposition } from './lib/materialLibrary';
+import { applyMaterialGeometryToDocument } from './lib/materialEvaluator';
 
 const DOCK_ITEMS: DockNavItem[] = [
   { id: 'today', label: 'Today', icon: CalendarDays },
@@ -144,11 +146,35 @@ export default function App() {
     [effectiveTactileEngine, autoThemeActive, matchedCamera, activeTheme],
   );
 
+  const activeMaterialComposition = useMemo(
+    () =>
+      resolveMaterialComposition(activeTheme, {
+        glassMaterial: effectiveGlassMaterial,
+        chamferFinish: effectiveChamferFinish,
+        arCoatingEnabled: effectiveArCoating,
+        topFaceReflection: effectiveTopFaceReflection,
+        camera: autoThemeActive ? matchedCamera : null,
+      }),
+    [
+      activeTheme,
+      effectiveGlassMaterial,
+      effectiveChamferFinish,
+      effectiveArCoating,
+      effectiveTopFaceReflection,
+      autoThemeActive,
+      matchedCamera,
+    ],
+  );
+
   const lightweightMode = activeTheme.id === LIGHTWEIGHT_THEME_ID;
 
   useEffect(() => {
     applyThemeToDocument(activeTheme);
   }, [activeTheme]);
+
+  useEffect(() => {
+    applyMaterialGeometryToDocument(activeMaterialComposition);
+  }, [activeMaterialComposition]);
 
   useEffect(() => {
     applyTactileTuningToDocument(activeTactileTuning);
@@ -575,6 +601,7 @@ export default function App() {
       {/* Thinner Sculpted Beveled Optical Glass Top Panel (mirrors HeaderGlass.kt) */}
       <HeaderGlass
         theme={activeTheme}
+        materialComposition={activeMaterialComposition}
         chamferFinish={effectiveChamferFinish}
         glassMaterial={effectiveGlassMaterial}
         topFaceReflection={effectiveTopFaceReflection}
@@ -668,6 +695,7 @@ export default function App() {
             catalog={catalog}
             photoNeed={photoNeed}
             theme={activeTheme}
+            materialComposition={activeMaterialComposition}
             paperHex={activeTheme.paperHex}
             headerHex={activeTheme.headerHex}
             tiltReflections={state.tiltReflections}
@@ -718,7 +746,6 @@ export default function App() {
                 autoMaterialOverrides: false,
                 activeThemeCameraId: cam.id,
               }));
-              notify(`Matched theme to ${cam.name}`);
             }}
           />
         )}
@@ -804,6 +831,7 @@ export default function App() {
         items={DOCK_ITEMS}
         activeTab={activeTab}
         theme={activeTheme}
+        materialComposition={activeMaterialComposition}
         chamferFinish={effectiveChamferFinish}
         glassMaterial={effectiveGlassMaterial}
         topFaceReflection={effectiveTopFaceReflection}
