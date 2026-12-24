@@ -7,6 +7,7 @@ import {
   ThemeSpec,
 } from '../types/rollbook';
 import { BackgroundMaterialKind, resolveThemeOptics } from './theme';
+import { resolveCameraCustomization } from './cameraCustomizations';
 
 export type Vec3 = [number, number, number];
 
@@ -108,6 +109,7 @@ export interface ParametricMaterialPatch {
   label?: string;
   optical?: Partial<OpticalLayer>;
   finish?: Partial<SurfaceFinishLayer>;
+  surfaceFinish?: Partial<SurfaceFinishLayer>;
   microstructure?: Partial<MicrostructureLayer>;
   coating?: Partial<CoatingLayer>;
   geometry?: Partial<GeometryLayer>;
@@ -164,7 +166,7 @@ export function composeMaterial(
     id: patch.id ?? base.id,
     label: patch.label ?? base.label,
     optical: { ...base.optical, ...patch.optical },
-    finish: { ...base.finish, ...patch.finish },
+    finish: { ...base.finish, ...patch.surfaceFinish, ...patch.finish },
     microstructure: { ...base.microstructure, ...patch.microstructure },
     coating: { ...base.coating, ...patch.coating },
     geometry: { ...base.geometry, ...patch.geometry },
@@ -418,13 +420,13 @@ export const MATERIALS = {
 
   turned_nickel_brass: {
     id: 'turned_nickel_brass',
-    label: 'Lathe-Turned Nickel Brass',
-    optical: { iorRgb: [1.72, 1.80, 1.78], extinctionRgb: [3.85, 3.30, 2.74], transmission: 0.0 },
-    finish: { roughness: 0.25, anisotropy: 0.82, polishDirectionRad: 0.0, radialPolish: 0.94 },
+    label: 'High-Precision Satin Silver Chrome (Cr/Ni)',
+    optical: { iorRgb: [3.18, 3.22, 2.68], extinctionRgb: [4.46, 4.52, 4.38], transmission: 0.0 },
+    finish: { roughness: 0.20, anisotropy: 0.72, polishDirectionRad: 0.0, radialPolish: 0.88 },
     microstructure: {
-      grainAmp: 0.045,
-      grainFreq: 0.78,
-      brushAmp: 0.18,
+      grainAmp: 0.038,
+      grainFreq: 0.86,
+      brushAmp: 0.16,
       leatherRelief: 0.0,
       polymerRibRelief: 0.0,
       knurlAmp: 0.0,
@@ -435,8 +437,8 @@ export const MATERIALS = {
     coating: {
       thicknessNm: 0.0,
       ior: 1.52,
-      absorptionRgb: [0.02, 0.015, 0.02],
-      clearcoatWeight: 0.05,
+      absorptionRgb: [0.015, 0.015, 0.018],
+      clearcoatWeight: 0.06,
       inlayGold: 0.0,
     },
     geometry: {
@@ -446,12 +448,12 @@ export const MATERIALS = {
       engravingDepth: 1.0,
     },
     pigmentation: {
-      diffuseRgb: [0.77, 0.67, 0.48],
-      metallicTintRgb: [0.96, 0.91, 0.80],
-      spectralAbsorptionRgb: [0.88, 0.74, 0.46],
+      diffuseRgb: [0.84, 0.85, 0.87],
+      metallicTintRgb: [0.98, 0.99, 1.01],
+      spectralAbsorptionRgb: [0.86, 0.87, 0.89],
       flopStrength: 0.0,
     },
-    ageing: { patina: 0.08, oxidation: 0.04, wearPolishing: 0.22, metallicWeight: 1.0 },
+    ageing: { patina: 0.0, oxidation: 0.02, wearPolishing: 0.08, metallicWeight: 1.0 },
   } as ParametricMaterial,
 
   bead_blasted_titanium: {
@@ -959,9 +961,14 @@ function resolveHeaderBaseMaterial(kind: HeaderSubstrateKind): ParametricMateria
     case 'knurled_dial':
       return composeMaterial(MATERIALS.turned_nickel_brass, {
         id: 'knurled_shutter_dial',
-        label: 'Lathe-Turned Dial & Diamond Knurled Collar',
-        microstructure: { knurlAmp: 0.86 },
-        optical: { iorRgb: [0.62, 0.72, 1.18], extinctionRgb: [3.45, 2.75, 2.22] },
+        label: 'Precision Satin Silver Chrome & Knurled Dial',
+        microstructure: { knurlAmp: 0.84 },
+        optical: { iorRgb: [3.18, 3.22, 2.68], extinctionRgb: [4.46, 4.52, 4.38] },
+        pigmentation: {
+          diffuseRgb: [0.84, 0.85, 0.87],
+          metallicTintRgb: [0.98, 0.99, 1.01],
+          spectralAbsorptionRgb: [0.86, 0.87, 0.89],
+        },
       });
     case 'titanium':
       return MATERIALS.bead_blasted_titanium;
@@ -984,8 +991,23 @@ function resolveDeckBaseMaterial(kind: HeaderSubstrateKind, hardwareProfile: Har
   if (kind === 'oxidized_aluminium') {
     return MATERIALS.oxidized_cast_aluminium;
   }
-  if (kind === 'knurled_dial' || kind === 'brassed_lacquer' || kind === 'brass') {
+  if (kind === 'brass') {
+    return MATERIALS.aged_camera_brass;
+  }
+  if (kind === 'knurled_dial') {
     return MATERIALS.turned_nickel_brass;
+  }
+  if (kind === 'brassed_lacquer') {
+    return composeMaterial(MATERIALS.satin_chromium, {
+      id: 'black_enamel_machined_deck',
+      label: 'Satin Gunmetal Chrome Deck',
+      finish: { roughness: 0.26, anisotropy: 0.20, radialPolish: 0.0 },
+      pigmentation: {
+        diffuseRgb: [0.76, 0.77, 0.79],
+        metallicTintRgb: [0.95, 0.96, 0.98],
+      },
+      ageing: { wearPolishing: 0.14 },
+    });
   }
   if (kind === 'titanium' || kind === 'anodized') {
     return composeMaterial(MATERIALS.bead_blasted_titanium, {
@@ -1072,8 +1094,30 @@ export function resolveMaterialComposition(
   const deckBase = resolveDeckBaseMaterial(optics.headerSubstrate, optics.hardwareProfile);
   const dockBase = resolveDockBaseMaterial(optics.dockSubstrate, deckBase.geometry);
 
+  // Apply per-camera physical customizations (roughness, rib spacing, knurl pitch, patina, geometry)
+  const camCustom = resolveCameraCustomization(overrides.camera);
+  const deckCustomized = camCustom?.deck ? composeMaterial(deckBase, camCustom.deck) : deckBase;
+  const headerCustomized = camCustom?.header
+    ? composeMaterial(headerBase, {
+        ...camCustom.header,
+        geometry: {
+          ...deckCustomized.geometry,
+          ...(camCustom.header.geometry ?? {}),
+        },
+      })
+    : composeMaterial(headerBase, { geometry: deckCustomized.geometry });
+  const dockCustomized = camCustom?.dock
+    ? composeMaterial(dockBase, {
+        ...camCustom.dock,
+        geometry: {
+          ...deckCustomized.geometry,
+          ...(camCustom.dock.geometry ?? {}),
+        },
+      })
+    : composeMaterial(dockBase, { geometry: deckCustomized.geometry });
+
   // Harmonize base pigmentation RGB with the theme's color identity while keeping all physical layers intact
-  const header = composeMaterial(headerBase, {
+  const header = composeMaterial(headerCustomized, {
     coating: {
       thicknessNm: arEnabled ? 138.0 : 0.0,
       absorptionRgb: glassOptics.sigmaRgb,
@@ -1083,13 +1127,13 @@ export function resolveMaterialComposition(
     },
   });
 
-  const deck = composeMaterial(deckBase, {
+  const deck = composeMaterial(deckCustomized, {
     coating: {
       thicknessNm: arEnabled ? 138.0 : 0.0,
     },
   });
 
-  const dock = composeMaterial(dockBase, {
+  const dock = composeMaterial(dockCustomized, {
     coating: {
       thicknessNm: arEnabled ? 138.0 : 0.0,
       absorptionRgb: glassOptics.sigmaRgb,
@@ -1100,7 +1144,7 @@ export function resolveMaterialComposition(
   });
 
   return {
-    id: theme.id,
+    id: camCustom ? `${theme.id}__${camCustom.profileId}` : theme.id,
     label: overrides.camera?.name ? `${overrides.camera.name} · ${theme.name}` : theme.name,
     deck,
     header,

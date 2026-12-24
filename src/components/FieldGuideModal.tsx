@@ -70,7 +70,7 @@ export const FieldGuideModal: React.FC<FieldGuideModalProps> = ({
                 className="px-3 py-1 rounded-lg text-xs font-bold cursor-pointer"
                 style={{
                   backgroundColor: tab === 'guide' ? 'var(--rb-surface)' : 'transparent',
-                  color: 'var(--rb-ink)',
+                  color: tab === 'guide' ? 'var(--rb-ink)' : 'var(--rb-header-ink)',
                 }}
               >
                 Field Guide ({catalog.guide.length})
@@ -81,7 +81,7 @@ export const FieldGuideModal: React.FC<FieldGuideModalProps> = ({
                 className="px-3 py-1 rounded-lg text-xs font-bold cursor-pointer"
                 style={{
                   backgroundColor: tab === 'stocks' ? 'var(--rb-surface)' : 'transparent',
-                  color: 'var(--rb-ink)',
+                  color: tab === 'stocks' ? 'var(--rb-ink)' : 'var(--rb-header-ink)',
                 }}
               >
                 Film Profiles ({catalog.profiles.length})

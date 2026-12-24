@@ -1,6 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { DockTab, ThemeSpec } from '../types/rollbook';
-import { deriveThemeTokens } from '../lib/theme';
+import {
+  deriveThemeTokens,
+  DockSignatureFeature,
+  resolveDockSignatureFeature,
+  resolveLensCoatingSpec,
+} from '../lib/theme';
 import {
   CameraMaterialComposition,
   resolveMaterialComposition,
@@ -77,6 +82,8 @@ interface DockGlassProps {
   items: DockNavItem[];
   activeTab: DockTab;
   theme: ThemeSpec;
+  cameraName?: string | null;
+  tactileSurface?: boolean;
   materialComposition?: CameraMaterialComposition;
   chamferFinish: ChamferFinish;
   glassMaterial: GlassMaterial;
@@ -96,10 +103,13 @@ void main() {
 }
 `;
 
-// Unified 7-Layer Parametric Optical Dock & Grip Substrate Evaluator.
-// Zero discrete uDockSubMode step() switches: vulcanite pebbles smoothly flatten while
-// moulded USM elastomer ribs emerge, diamond knurling, Bakelite flow, cast oxide patina,
-// and metallic candy flakes all interpolate continuously across intermediate physical states.
+// Unified 7-Layer Parametric Optical Window & Recessed Material Chamber Evaluator.
+// The bottom pane acts as a precision-milled camera housing with a flush optical glass
+// aperture window looking down across a real air gap onto the recessed underlying material
+// (supple grain leather, Stuttgart vulcanite, moulded elastomer rubber, diamond-knurled
+// steel, Bakelite, cast alloy, or deep lacquer). The substrate stays physically stationary
+// inside the chamber with true depth parallax, directional bezel & reticle shadows, and
+// real multi-scale micro-self-shadowing.
 const FRAGMENT_SHADER_SRC = `
 precision highp float;
 
@@ -113,10 +123,11 @@ uniform vec2 uBounds;
 uniform float uShift;
 uniform vec3 uDockRgb;
 uniform vec3 uDockGlow;
+uniform vec3 uFrameRgb;
+uniform vec2 uFrameMeta;   // x = frameMetalWeight, y = frameRoughness
 uniform float uReflMoveAmt;
 uniform float uMatteAmt;
 uniform float uSparkleAmt;
-uniform float uPlateShiftPx;
 uniform vec2 uTilt;
 uniform vec3 uGlassIor;
 uniform vec3 uGlassSigma;
@@ -137,6 +148,11 @@ uniform vec4 uCoating;     // thicknessNm, ior, clearcoatWeight, inlayGold
 uniform vec4 uGeom;        // bevelWidthDp, chamferSharpness, filletRadiusDp, engravingDepth
 uniform vec4 uPigmentMeta; // flopStrength, bakeliteFlow, transmission, metallicWeight
 uniform vec4 uAgeing;      // patina, oxidation, wearPolishing, evalQuality
+// Camera aesthetic feature & distinctive optical lens AR coating + tactile view morph
+uniform vec4 uFeatureMeta;     // x=tactileAmt (0..1), y=clothFabricAmt, z=machinedSheenAmt, w=seleniumCellAmt
+uniform vec3 uLensCoatPrimary; // iconic lens AR reflection color at normal incidence
+uniform vec3 uLensCoatGrazing; // iconic lens AR shift color at grazing / bevel incidence
+uniform float uLensCoatAmt;    // lens coating optical reflection strength
 
 const float PI = 3.14159265;
 const mat2 OCT_ROT = mat2(0.80, -0.60, 0.60, 0.80);
@@ -211,6 +227,8 @@ float fbmRot(vec2 p) {
   return clamp(s / 0.924, 0.0, 1.0);
 }
 
+// Unchanged thick optical glass slab profile — chamfer angle adapts via chamferSharp
+// while preserving full crystal thickness and depth.
 float glassHeight(float d, float chamferSharp) {
   float dc = clamp(d, 0.0, 1.0);
   float shoulderD = mix(0.225, 0.190, chamferSharp);
@@ -257,29 +275,26 @@ vec3 tintPigment(vec3 raw) {
   return clamp(mono * s + o, 0.0, 1.0);
 }
 
-vec3 evalSubstrateLinear(vec2 coord, float pillCx, float radius, float pillHalfW, float pillHalfH, float pillR) {
+// Samples the stationary underlying material base albedo (no pill overlay — the pill floats above!)
+vec3 sampleUnderlyingPigmentLinear(vec2 coord) {
   vec2 lo = vec2(1.0, 1.0);
   vec2 hi = max(lo, uBounds - vec2(1.0, 1.0));
   vec2 c = clamp(coord, lo, hi);
+  vec2 pigUv = vec2(fract(c.x / max(1.0, uBounds.x)), c.y / max(1.0, uBounds.y));
+  return toLinear(tintPigment(texture2D(uPigmentTex, pigUv).rgb));
+}
 
-  vec2 pigUv = vec2(fract((c.x - uPlateShiftPx) / max(1.0, uBounds.x)), c.y / max(1.0, uBounds.y));
-  vec3 pigCol = toLinear(tintPigment(texture2D(uPigmentTex, pigUv).rgb));
-
-  float d = pillSdf(c, pillCx, radius, pillHalfW, pillHalfH, pillR);
-  float silMask = 1.0 - smoothstep(-1.0, 1.0, d);
-  if (silMask > 0.001) {
-    vec2 silUv = clamp(
-      vec2(
-        (c.x - (pillCx - pillHalfW)) / max(1.0, 2.0 * pillHalfW),
-        (c.y - (radius - pillHalfH)) / max(1.0, 2.0 * pillHalfH)
-      ),
-      vec2(0.0),
-      vec2(1.0)
-    );
-    vec3 silCol = toLinear(texture2D(uSilverTex, silUv).rgb);
-    return mix(pigCol, silCol, silMask);
-  }
-  return pigCol;
+// Samples the floating brushed-silver selector reticle at the upper optical plane
+vec3 sampleReticleSilverLinear(vec2 coord, float pillCx, float radius, float pillHalfW, float pillHalfH) {
+  vec2 silUv = clamp(
+    vec2(
+      (coord.x - (pillCx - pillHalfW)) / max(1.0, 2.0 * pillHalfW),
+      (coord.y - (radius - pillHalfH)) / max(1.0, 2.0 * pillHalfH)
+    ),
+    vec2(0.0),
+    vec2(1.0)
+  );
+  return toLinear(texture2D(uSilverTex, silUv).rgb);
 }
 
 float fresnelDielectric(float cosTi, float n1, float n2) {
@@ -387,6 +402,19 @@ float anisoBrushedGGX(vec3 N, vec3 V, vec3 L, float ax, float ay) {
   return min(6.0, (1.0 / (PI * ax * ay * denom * denom)) * ndotl);
 }
 
+// Charlie / Ashikhmin grazing microfiber sheen for supple leatherette & matte EPDM rubber
+float charlieVelvetSheen(vec3 N, vec3 V, vec3 L, float rough) {
+  float ndotv = clamp(dot(N, V), 0.001, 1.0);
+  float ndotl = clamp(dot(N, L), 0.0, 1.0);
+  vec3 H = normalize(L + V);
+  float ndoth = clamp(dot(N, H), 0.0, 1.0);
+  float invR = 1.0 / max(0.18, rough);
+  float sin2h = max(0.0001, 1.0 - ndoth * ndoth);
+  float D = (2.0 + invR) * pow(sin2h, invR * 0.5) / (2.0 * PI);
+  float graze = pow(1.0 - ndotv, 2.6);
+  return min(2.2, D * (0.28 + 0.72 * graze) * (0.35 + 0.65 * ndotl));
+}
+
 vec3 sampleSurroundingsRadiance(vec3 R, float isoX, float isoY, float tiltX, float tiltY, float rough, float topReflAmt) {
   float ex = R.x + isoX * 0.028 - tiltX * 0.36;
   float ey = R.y + isoY * 0.045 - tiltY * 0.30;
@@ -438,14 +466,14 @@ vec3 sampleSurroundingsRadiance(vec3 R, float isoX, float isoY, float tiltX, flo
   float skyContour = smoothstep(-0.08, 0.16, flatPerp + 0.035 * sin(flatDiag * 26.0));
   vec3 skyColor = mix(vec3(1.16, 1.11, 1.00), vec3(0.98, 0.94, 0.87), skyContour);
   float flatMask = smoothstep(0.42, 0.24, length(R.xy));
-  vec3 flatTableSheen = skyColor * (pane1 * 2.45 + pane2 * 1.68) * crossBar * flatMask * topReflAmt;
+  vec3 flatTableSheen = skyColor * (pane1 * 2.15 + pane2 * 1.48) * crossBar * flatMask * topReflAmt;
 
   float groundBand = smoothstep(0.74 - blur * 0.4, 0.94 + blur * 0.4, ey);
   vec3 groundBounce = vec3(0.925, 0.900, 0.836) * groundBand * 0.44;
 
-  vec3 warmWindow = vec3(4.75, 4.32, 3.68) * winL * mullionL;
-  vec3 fillWindow = vec3(0.62, 0.60, 0.56) * winR * sillR;
-  vec3 topLintel = vec3(1.12, 1.07, 0.98) * skyStrip * 0.62;
+  vec3 warmWindow = vec3(4.55, 4.15, 3.54) * winL * mullionL;
+  vec3 fillWindow = vec3(0.60, 0.58, 0.54) * winR * sillR;
+  vec3 topLintel = vec3(1.08, 1.03, 0.94) * skyStrip * 0.58;
   vec3 roomBase = mix(vec3(0.008, 0.008, 0.009), vec3(0.032, 0.030, 0.027), smoothstep(0.55, -0.75, ey)) * (1.0 - roomOcc);
 
   return roomBase + flatTableSheen + warmWindow + fillWindow + topLintel + groundBounce;
@@ -461,19 +489,125 @@ float evalFlakeGlint(vec2 cell, vec3 H_in, float flakeSpread, float coneWidth, f
 }
 
 // ============================================================================
-// UNIFIED CONTINUOUS 7-LAYER PARAMETRIC GRIP / DOCK SUBSTRATE EVALUATOR
-// Shared seamlessly by both the full-bleed base tray and the glass capsule interior.
-// Vulcanite pebbles (uMicroA.w), USM polymer ribs (uMicroB.x), diamond knurling (uMicroB.y),
-// Bakelite resin flow (uPigmentMeta.y), cast oxide patina (uAgeing.x), anodized grain (uMicroA.x),
-// and metallic lacquer flop (uPigmentMeta.x) all morph smoothly without any step() pops!
+// PHYSICAL MICRO-GEOMETRY EVALUATORS (FOR HEIGHTFIELDS & MICRO-SELF-SHADOWING)
+// ============================================================================
+
+// Organic non-axis-aligned Voronoi leather / vulcanite pebble evaluator.
+// Pre-rotated by OCT_ROT with dual-frequency hide domain warp + high jitter so
+// pebble islands NEVER align on a square grid (verified against real camera macro photos).
+// Returns vec4(pebbleDome, creviceMask, slopeX, slopeY); outputs per-cell tone hash via outTone.
+vec4 evalOrganicLeatherCell(vec2 dpCoord, float pebbleScale, float hideStretch, out float cellTone) {
+  float invScale = 1.0 / max(0.35, pebbleScale);
+  // Dual-octave organic hide domain warp: curls polygon borders into natural leather islands
+  vec2 warpLow = vec2(
+    gradNoiseD(dpCoord * 0.065 + vec2(3.1, 7.4)).x - 0.5,
+    gradNoiseD(dpCoord * 0.065 + vec2(9.2, 1.8)).x - 0.5
+  ) * (0.48 * invScale);
+  vec2 warpMid = vec2(
+    gradNoiseD(OCT_ROT * (dpCoord * pebbleScale * 0.62) + vec2(5.7, 2.3)).x - 0.5,
+    gradNoiseD(OCT_ROT * (dpCoord * pebbleScale * 0.62) + vec2(14.1, 8.9)).x - 0.5
+  ) * (0.20 * invScale);
+  vec2 warped = dpCoord + warpLow + warpMid;
+  // Rotate lattice off-axis (~37 deg) + apply subtle hide-tension stretch (calfskin / baby-elephant)
+  vec2 stretched = vec2(warped.x * (1.0 - 0.24 * hideStretch), warped.y * (1.08 + 0.42 * hideStretch));
+  vec2 gPos = (OCT_ROT * stretched) * pebbleScale;
+  vec2 gId = floor(gPos);
+  vec2 gFr = fract(gPos);
+  float d1 = 8.0;
+  float d2 = 8.0;
+  vec2 bestVec = vec2(0.0);
+  float bestTone = 0.5;
+  for (int gy = -1; gy <= 1; gy++) {
+    for (int gx = -1; gx <= 1; gx++) {
+      vec2 nb = vec2(float(gx), float(gy));
+      vec3 rnd = hash32(gId + nb);
+      // High jitter (0.06..0.94) destroys lattice regularity completely
+      vec2 pt = nb + 0.06 + 0.88 * rnd.xy;
+      vec2 diff = pt - gFr;
+      float dist = length(diff);
+      if (dist < d1) {
+        d2 = d1;
+        d1 = dist;
+        bestVec = diff;
+        bestTone = rnd.z;
+      } else if (dist < d2) {
+        d2 = dist;
+      }
+    }
+  }
+  cellTone = bestTone;
+  // Organic winding hairline valleys between rounded pebble domes (not angular tiles)
+  float borderDist = clamp((d2 - d1) * 2.15, 0.0, 1.0);
+  float creviceMask = smoothstep(0.03, 0.48, borderDist);
+  float radialDome = sqrt(max(0.0, 1.0 - clamp(d1 * d1 * 1.65, 0.0, 0.96)));
+  float pebbleDome = mix(creviceMask * 0.72, radialDome * creviceMask, 0.68);
+  // Rotate normal slope back from Voronoi space into screen dp space
+  vec2 slopeDp = OCT_ROT_T * (-bestVec);
+  return vec4(pebbleDome, creviceMask, slopeDp.x, slopeDp.y);
+}
+
+// Fast height-only tap matching the rotated organic Voronoi lattice for raking self-shadowing
+float evalLeatherHeightShadowTap(vec2 dpCoord, float pebbleScale, float hideStretch) {
+  float invScale = 1.0 / max(0.35, pebbleScale);
+  vec2 warpLow = vec2(
+    gradNoiseD(dpCoord * 0.065 + vec2(3.1, 7.4)).x - 0.5,
+    gradNoiseD(dpCoord * 0.065 + vec2(9.2, 1.8)).x - 0.5
+  ) * (0.48 * invScale);
+  vec2 stretched = vec2((dpCoord.x + warpLow.x) * (1.0 - 0.24 * hideStretch), (dpCoord.y + warpLow.y) * (1.08 + 0.42 * hideStretch));
+  vec2 gPos = (OCT_ROT * stretched) * pebbleScale;
+  vec2 gId = floor(gPos);
+  vec2 gFr = fract(gPos);
+  float d1 = 8.0;
+  float d2 = 8.0;
+  for (int gy = -1; gy <= 1; gy++) {
+    for (int gx = -1; gx <= 1; gx++) {
+      vec2 nb = vec2(float(gx), float(gy));
+      vec3 rnd = hash32(gId + nb);
+      vec2 pt = nb + 0.06 + 0.88 * rnd.xy;
+      float dist = length(pt - gFr);
+      if (dist < d1) {
+        d2 = d1;
+        d1 = dist;
+      } else if (dist < d2) {
+        d2 = dist;
+      }
+    }
+  }
+  float borderDist = clamp((d2 - d1) * 2.15, 0.0, 1.0);
+  float creviceMask = smoothstep(0.03, 0.48, borderDist);
+  float radialDome = sqrt(max(0.0, 1.0 - clamp(d1 * d1 * 1.65, 0.0, 0.96)));
+  return mix(creviceMask * 0.72, radialDome * creviceMask, 0.68);
+}
+
+// Sculpted moulded EPDM elastomer rib profile: returns vec2(height [0..1], wallSlope)
+vec2 evalElastomerRibProfile(float xCoord, float ribFreq) {
+  float phase = fract(xCoord * ribFreq) - 0.5;
+  float dist = abs(phase) * 2.0;
+  float height = smoothstep(0.76, 0.28, dist);
+  float wallSlope = sign(phase) * smoothstep(0.18, 0.46, dist) * smoothstep(0.92, 0.56, dist) * 1.56;
+  return vec2(height, wallSlope);
+}
+
+// 45-degree truncated diamond-knurled height [0..1]
+float evalKnurlHeight(vec2 dpCoord, float knurlFreq) {
+  float fu = fract((dpCoord.x + dpCoord.y) * knurlFreq) - 0.5;
+  float fv = fract((dpCoord.x - dpCoord.y) * knurlFreq) - 0.5;
+  return min(1.0 - abs(fu) * 2.0, 1.0 - abs(fv) * 2.0);
+}
+
+// ============================================================================
+// UNIFIED CONTINUOUS 7-LAYER PARAMETRIC RECESSED CHAMBER SUBSTRATE EVALUATOR
+// Models physical leatherette, hard Wetzlar vulcanite, Stuttgart morocco,
+// baby-elephant creased hide, moulded EPDM rubber, diamond-knurled steel,
+// compression-moulded Bakelite, weathered cast alloy, and candy metallic lacquer.
 // ============================================================================
 vec3 evalParametricDockSubstrate(
   vec2 dpCoord,
   vec3 rawAlbedo,
   vec3 V_dir,
   vec3 L_dir,
-  vec3 E_base,
-  float extraSlopeY,
+  vec3 E_direct,
+  vec3 E_ambient,
   float goldBandMask,
   float specMask,
   float wearEdgeMask
@@ -489,75 +623,119 @@ vec3 evalParametricDockSubstrate(
   float metalW = clamp(uPigmentMeta.w, 0.0, 1.0);
   float grainAmp = uMicroA.x;
   float grainFreq = max(0.35, uMicroA.y);
-  float subRough = clamp(uFinish.x, 0.08, 0.85);
+  float subRough = clamp(uFinish.x, 0.08, 0.86);
+  float hideStretch = clamp(uFinish.y, 0.0, 1.0);
   float inlayGold = clamp(uCoating.w, 0.0, 1.0);
 
-  vec2 microSlope = vec2(0.0, extraSlopeY);
+  vec2 microSlope = vec2(0.0);
   float cavityAo = 1.0;
+  float microSelfShadow = 1.0;
   float crownHighlight = 0.0;
+  float velvetSheenAmt = 0.0;
+  float suppleLeatherFactor = 0.0;
   vec3 albedo = rawAlbedo;
   float effRough = subRough;
 
-  // 1. Fine isotropic grain / elastomer stipple / anodized micro-beading
+  // 1. Fine isotropic grain / elastomer mould stipple / anodized micro-beading
   if (grainAmp > 0.015) {
     vec3 g1 = gradNoiseD(dpCoord * grainFreq + vec2(2.3, 8.1));
-    vec3 g2 = gradNoiseD(OCT_ROT * (dpCoord * grainFreq * 1.85) + vec2(11.4, 3.7));
-    vec2 gGrad = g1.yz * 0.58 + (OCT_ROT_T * g2.yz) * 0.42;
-    float gVal = g1.x * 0.60 + g2.x * 0.40;
+    vec3 g2 = gradNoiseD(OCT_ROT * (dpCoord * grainFreq * 1.92) + vec2(11.4, 3.7));
+    vec2 gGrad = g1.yz * 0.56 + (OCT_ROT_T * g2.yz) * 0.44;
+    float gVal = g1.x * 0.58 + g2.x * 0.42;
     microSlope += gGrad * grainAmp;
-    cavityAo *= (0.95 + 0.10 * gVal);
+    cavityAo *= (0.94 + 0.12 * gVal);
   }
 
-  // 2. Stuttgart pebbled vulcanite Voronoi leatherette (morphs smoothly 1.0 -> 0.0)
+  // 2. Real Camera Leatherette, Stuttgart Morocco, Calfskin & Wetzlar Vulcanite
   if (leatherAmt > 0.005) {
-    vec2 gPos = dpCoord * 0.54;
-    vec2 gId = floor(gPos);
-    vec2 gFr = fract(gPos);
-    float d1 = 8.0;
-    float d2 = 8.0;
-    vec2 bestVec = vec2(0.0);
-    for (int gy = -1; gy <= 1; gy++) {
-      for (int gx = -1; gx <= 1; gx++) {
-        vec2 nb = vec2(float(gx), float(gy));
-        vec3 rnd = hash32(gId + nb);
-        vec2 pt = nb + 0.16 + 0.68 * rnd.xy;
-        vec2 diff = pt - gFr;
-        float dist = length(diff);
-        if (dist < d1) {
-          d2 = d1;
-          d1 = dist;
-          bestVec = diff;
-        } else if (dist < d2) {
-          d2 = dist;
-        }
-      }
+    // Authentic macro scale: ~1.1-1.8dp pebbles for Morocco/Nikon, ~0.75-1.0dp for Leica vulcanite
+    float pebbleScale = 0.64 * clamp(grainFreq / 0.88, 0.58, 1.95);
+    float cellTone = 0.5;
+    vec4 lCell = evalOrganicLeatherCell(dpCoord, pebbleScale, hideStretch, cellTone);
+    float pebbleDome = lCell.x;
+    float creviceMask = lCell.y;
+
+    // Gentle macro hide tension undulation + fine organic dermis micro-pores across crowns
+    vec3 hideMacro = gradNoiseD(dpCoord * 0.036 + vec2(4.1, 2.6));
+    vec3 dermisPore = gradNoiseD(OCT_ROT * (dpCoord * pebbleScale * 3.8) + vec2(13.7, 5.2));
+    // Secondary crisp sub-pebble stipple for hard vulcanized rubber (Leica M2/M3, Nikon F, Zorki)
+    vec3 vulcStipple = gradNoiseD(OCT_ROT * (dpCoord * pebbleScale * 2.15) + vec2(21.4, 9.8));
+
+    // Continuous differentiation: supple morocco/calfskin leatherette vs hard brittle vulcanite
+    suppleLeatherFactor = clamp((subRough - 0.54) * 3.8 + hideStretch * 0.55 + patinaAmt * 0.28, 0.0, 1.0) * leatherAmt;
+    float vulcaniteHardness = (1.0 - suppleLeatherFactor) * leatherAmt;
+
+    // Subtle organic winding macro hide-crease veins on calfskin & baby-elephant leatherette
+    float creaseVein = 0.0;
+    if (hideStretch > 0.20) {
+      float veinWave = abs(gradNoiseD(vec2(dpCoord.x * 0.14, dpCoord.y * 0.46) + hideMacro.yz * 1.4).x - 0.5) * 2.0;
+      creaseVein = (1.0 - smoothstep(0.02, 0.14, veinWave)) * clamp((hideStretch - 0.20) * 1.5, 0.0, 1.0);
     }
-    float edgeGap = clamp((d2 - d1) * 2.6, 0.0, 1.0);
-    float creviceMask = smoothstep(0.04, 0.42, edgeGap);
-    float pebbleDome = sqrt(max(0.0, 1.0 - clamp(d1 * d1 * 2.1, 0.0, 0.98))) * creviceMask;
-    microSlope += -bestVec * (1.72 * creviceMask * leatherAmt);
-    cavityAo *= mix(1.0, mix(0.24, 1.32, pebbleDome), leatherAmt);
-    crownHighlight += smoothstep(0.45, 0.92, pebbleDome) * leatherAmt;
-    albedo = mix(albedo, max(albedo * 1.16, vec3(0.017, 0.018, 0.019)), leatherAmt);
+
+    vec2 pebbleSlope = lCell.zw * (mix(1.75, 1.48, suppleLeatherFactor) * creviceMask)
+        + (OCT_ROT_T * dermisPore.yz) * (0.22 * pebbleDome)
+        + (OCT_ROT_T * vulcStipple.yz) * (0.34 * vulcaniteHardness * creviceMask)
+        + hideMacro.yz * 0.10;
+    microSlope += pebbleSlope * leatherAmt;
+
+    // Directional micro-self-shadowing: raised pebbles cast real raking shadows into leeward creases
+    if (evalQuality > 0.75) {
+      float hTowardLight = evalLeatherHeightShadowTap(dpCoord + L_dir.xy * (0.52 / pebbleScale), pebbleScale, hideStretch);
+      float occ = clamp((hTowardLight - pebbleDome) * 2.35, 0.0, 1.0);
+      microSelfShadow *= mix(1.0, 1.0 - 0.64 * occ, leatherAmt);
+    } else {
+      float approxOcc = clamp(dot(lCell.zw, -L_dir.xy) * 0.85, 0.0, 1.0) * (1.0 - pebbleDome * 0.75);
+      microSelfShadow *= mix(1.0, 1.0 - 0.48 * approxOcc, leatherAmt);
+    }
+
+    // Deep matte valleys between pebbles; gently burnished crowns (glossier on hard aged vulcanite)
+    float crownPol = smoothstep(0.38, 0.92, pebbleDome) * (1.0 - creaseVein * 0.55);
+    float valleyAo = mix(0.24, 1.30, pebbleDome) * (1.0 - creaseVein * 0.42) * (0.94 + 0.12 * cellTone);
+    cavityAo *= mix(1.0, valleyAo, leatherAmt);
+    effRough = mix(effRough, mix(0.84, mix(0.24, 0.38, suppleLeatherFactor), crownPol), leatherAmt);
+    crownHighlight += crownPol * leatherAmt;
+    velvetSheenAmt += (0.20 + 0.80 * pebbleDome) * (0.30 + 0.70 * suppleLeatherFactor) * leatherAmt;
+
+    // Warm oil-tanned undertone on supple morocco/calfskin crowns vs cool slate-ebony vulcanite
+    vec3 leatherTint = mix(
+      vec3(1.06, 1.08, 1.11),
+      vec3(1.18, 1.10, 1.02),
+      suppleLeatherFactor * (0.35 + 0.65 * crownPol)
+    );
+    vec3 lBase = max(albedo * leatherTint * (0.93 + 0.14 * dermisPore.x), vec3(0.014, 0.014, 0.015));
+    albedo = mix(albedo, lBase, leatherAmt);
   }
 
-  // 3. Moulded Canon USM vertical elastomer ribs (morphs smoothly 0.0 -> 1.0)
+  // 3. Moulded EPDM Elastomer Grip Rubber (trapezoidal ribs + bead-blasted mould micro-stipple)
   if (ribAmt > 0.005) {
-    float ribPhase = fract(dpCoord.x * 0.36) - 0.5;
-    float ribDist = abs(ribPhase) * 2.0;
-    float ribPlateau = smoothstep(0.68, 0.34, ribDist);
-    float ribWallSlope = sign(ribPhase) * smoothstep(0.22, 0.48, ribDist) * smoothstep(0.92, 0.56, ribDist) * 1.38;
+    float ribFreq = 0.36 * clamp(grainFreq / 0.95, 0.48, 2.15);
+    vec2 rProf = evalElastomerRibProfile(dpCoord.x, ribFreq);
+    float ribHeight = rProf.x;
+    float ribWallSlope = rProf.y;
+
+    // Bead-blasted mould cavity micro-stipple so rubber feels soft & grippy, not glossy plastic
+    vec3 rubStipple = gradNoiseD(dpCoord * 2.55 + vec2(7.3, 4.9));
     microSlope.x += ribWallSlope * ribAmt;
-    cavityAo *= mix(1.0, mix(0.27, 1.24, ribPlateau), ribAmt);
-    albedo = mix(albedo, max(albedo * 1.12, vec3(0.016, 0.018, 0.020)), ribAmt);
+    microSlope += rubStipple.yz * (0.26 * ribAmt);
+
+    // Real directional channel self-shadowing across the moulded rib valleys
+    float ribLightH = evalElastomerRibProfile(dpCoord.x + L_dir.x * (0.44 / ribFreq), ribFreq).x;
+    float ribOcc = clamp((ribLightH - ribHeight) * 2.15, 0.0, 1.0);
+    microSelfShadow *= mix(1.0, 1.0 - 0.66 * ribOcc, ribAmt);
+
+    cavityAo *= mix(1.0, mix(0.24, 1.26, ribHeight) * (0.94 + 0.12 * rubStipple.x), ribAmt);
+    effRough = mix(effRough, mix(0.82, 0.60, ribHeight), ribAmt);
+    velvetSheenAmt += (0.30 + 0.70 * ribHeight) * 0.62 * ribAmt;
+    albedo = mix(albedo, max(albedo * 1.12, vec3(0.017, 0.019, 0.021)), ribAmt);
   }
 
-  // 4. 45-deg truncated diamond-knurled blued steel barrel (morphs smoothly)
+  // 4. 45-deg truncated diamond-knurled blued steel barrel (with directional pyramid self-shadowing)
   float knurlCrown = 0.0;
   float knurlHeight = 0.5;
   if (knurlAmt > 0.005) {
-    float fu = fract((dpCoord.x + dpCoord.y) * 0.40) - 0.5;
-    float fv = fract((dpCoord.x - dpCoord.y) * 0.40) - 0.5;
+    float knurlFreq = 0.40 * clamp(grainFreq / 0.78, 0.52, 2.05);
+    float fu = fract((dpCoord.x + dpCoord.y) * knurlFreq) - 0.5;
+    float fv = fract((dpCoord.x - dpCoord.y) * knurlFreq) - 0.5;
     float au = abs(fu) * 2.0;
     float av = abs(fv) * 2.0;
     knurlHeight = min(1.0 - au, 1.0 - av);
@@ -565,9 +743,14 @@ vec3 evalParametricDockSubstrate(
     knurlCrown = smoothstep(0.74 - kAa, 0.88 + kAa, knurlHeight);
     float useU = smoothstep(-kAa, kAa, au - av);
     vec2 slopeDir = mix(vec2(sign(fv), -sign(fv)), vec2(sign(fu), sign(fu)), useU)
-        * (0.74 * smoothstep(0.02, 0.20, knurlHeight) * (1.0 - knurlCrown * 0.85));
+        * (0.80 * smoothstep(0.02, 0.20, knurlHeight) * (1.0 - knurlCrown * 0.85));
     microSlope += slopeDir * knurlAmt;
-    cavityAo *= mix(1.0, mix(0.22, 1.40, smoothstep(0.05, 0.85, knurlHeight)), knurlAmt);
+
+    float kLightH = evalKnurlHeight(dpCoord + L_dir.xy * (0.38 / knurlFreq), knurlFreq);
+    float kOcc = clamp((kLightH - knurlHeight) * 2.0, 0.0, 1.0);
+    microSelfShadow *= mix(1.0, 1.0 - 0.58 * kOcc, knurlAmt);
+
+    cavityAo *= mix(1.0, mix(0.20, 1.42, smoothstep(0.05, 0.85, knurlHeight)), knurlAmt);
     effRough = mix(effRough, 0.14, knurlAmt * knurlCrown);
     albedo = mix(albedo, max(albedo * 1.18, vec3(0.019, 0.022, 0.028)), knurlAmt);
   }
@@ -577,8 +760,8 @@ vec3 evalParametricDockSubstrate(
     vec2 bw = vec2(gradNoiseD(dpCoord * 0.045 + vec2(1.2, 4.7)).x - 0.5, gradNoiseD(dpCoord * 0.045 + vec2(6.8, 2.3)).x - 0.5) * 4.5;
     vec3 flowN = gradNoiseD(vec2((dpCoord.x + bw.x) * 0.14, (dpCoord.y + bw.y) * 0.36));
     vec3 flourN = gradNoiseD(OCT_ROT * (dpCoord * 1.08) + vec2(6.4, 1.8));
-    microSlope += (flowN.yz * 0.10 + (OCT_ROT_T * flourN.yz) * 0.08) * bakeliteAmt;
-    vec3 bakTint = mix(albedo * vec3(0.86, 0.80, 0.74), albedo * vec3(1.22, 1.06, 0.90), flowN.x * 0.72 + flourN.x * 0.28);
+    microSlope += (flowN.yz * 0.11 + (OCT_ROT_T * flourN.yz) * 0.08) * bakeliteAmt;
+    vec3 bakTint = mix(albedo * vec3(0.86, 0.80, 0.74), albedo * vec3(1.24, 1.08, 0.90), flowN.x * 0.72 + flourN.x * 0.28);
     albedo = mix(albedo, max(bakTint, vec3(0.011, 0.009, 0.008)), bakeliteAmt);
   }
 
@@ -604,151 +787,124 @@ vec3 evalParametricDockSubstrate(
   float goldLine = goldBandMask * inlayGold;
   albedo = mix(albedo, vec3(0.34, 0.24, 0.09), goldLine * 0.76);
 
-  // Unified surface normal & lighting evaluation
+  // Unified surface normal & physical BRDF evaluation
   vec3 nS = normalize(vec3(microSlope.x, microSlope.y, 1.0));
   float ndl = clamp(dot(nS, L_dir), 0.0, 1.0);
-  float onDiff = oxidationAmt > 0.05 ? orenNayarDiffuse(nS, V_dir, L_dir, 0.74) : ndl;
-  float diffTerm = mix(ndl, onDiff, oxidationAmt);
+  float orenWeight = clamp(max(oxidationAmt, max(ribAmt * 0.86, leatherAmt * 0.62)), 0.0, 1.0);
+  float onDiff = orenWeight > 0.05 ? orenNayarDiffuse(nS, V_dir, L_dir, mix(0.68, 0.82, ribAmt)) : ndl;
+  float diffTerm = mix(ndl, onDiff, orenWeight);
 
-  float ggxBroad = cookTorranceGGX(nS, V_dir, L_dir, effRough, mix(1.52, 1.84, metalW));
+  float ggxBroad = cookTorranceGGX(nS, V_dir, L_dir, effRough, mix(1.51, 1.84, metalW));
   float ggxCrown = crownHighlight > 0.01
-      ? cookTorranceGGX(nS, V_dir, L_dir, 0.26, 1.56) * crownHighlight
+      ? cookTorranceGGX(nS, V_dir, L_dir, mix(0.22, 0.34, suppleLeatherFactor), 1.54) * crownHighlight
+      : 0.0;
+  float sheenTerm = velvetSheenAmt > 0.01
+      ? charlieVelvetSheen(nS, V_dir, L_dir, mix(0.58, 0.46, suppleLeatherFactor)) * velvetSheenAmt
       : 0.0;
 
   vec3 F_cond = metalW > 0.01
       ? evalConductorFresnel(clamp(dot(nS, V_dir), 0.001, 1.0), uOptN, uOptK, evalQuality)
       : vec3(0.10);
 
-  // Directional diffuse boost for deeply sculpted reliefs (vulcanite / USM ribs / knurling / cast alloy)
+  // Separate direct key-light irradiance (modulated by micro-self-shadowing & relief normal)
+  // from chamber ambient sky fill (modulated by cavity AO) for crisp physical depth!
   float reliefBoost = clamp(leatherAmt + ribAmt + knurlAmt + patinaAmt * 0.6, 0.0, 1.0);
-  vec3 E_relief = E_base * mix(1.0, 0.36 + 1.08 * diffTerm, reliefBoost);
+  vec3 directIrrad = E_direct * mix(1.0, 0.14 + 1.24 * diffTerm, reliefBoost) * microSelfShadow;
+  vec3 totalIrrad = directIrrad + E_ambient;
 
   vec3 specColor = mix(
-    mix(vec3(0.090, 0.092, 0.096), vec3(0.072, 0.058, 0.045), bakeliteAmt),
+    mix(vec3(0.088, 0.090, 0.094), vec3(0.074, 0.060, 0.046), bakeliteAmt),
     F_cond * mix(vec3(0.46, 0.50, 0.56), vec3(0.70, 0.73, 0.78), knurlCrown),
     metalW
   );
-  float specWeight = mix(0.28, 0.44, max(metalW, bakeliteAmt * 0.7)) * (1.0 - 0.35 * patinaAmt * (1.0 - wornEdge));
-  vec3 specRad = specColor * uLightColor
-      * (ggxBroad * specWeight + ggxCrown * 0.24 + pow(ndl, 2.4) * 0.10 * (leatherAmt + knurlAmt * smoothstep(0.3, 0.85, knurlHeight)))
+  float specWeight = mix(0.26, 0.44, max(metalW, bakeliteAmt * 0.7)) * (1.0 - 0.35 * patinaAmt * (1.0 - wornEdge));
+  vec3 specRad = specColor * uLightColor * microSelfShadow
+      * (ggxBroad * specWeight + ggxCrown * mix(0.28, 0.20, suppleLeatherFactor)
+         + pow(ndl, 2.4) * 0.09 * (leatherAmt + knurlAmt * smoothstep(0.3, 0.85, knurlHeight)))
       * specMask;
+
+  // Grazing microfiber velvet sheen for supple leather & matte EPDM rubber
+  vec3 sheenColor = mix(vec3(0.11, 0.115, 0.125), vec3(0.145, 0.122, 0.102), suppleLeatherFactor);
+  vec3 velvetRad = sheenColor * uLightColor * sheenTerm * (0.35 + 0.65 * microSelfShadow) * specMask;
   specRad += vec3(0.62, 0.46, 0.16) * uLightColor * goldLine * 0.30 * specMask;
 
-  return albedo * cavityAo * E_relief + specRad;
+  return albedo * cavityAo * totalIrrad + specRad + velvetRad;
 }
 
-vec3 sampleBarePigmentLinear(vec2 canvasXy) {
-  float tx = (canvasXy.x - uDockOrigin.x) / max(1.0, uBounds.x);
-  float mirroredU = 1.0 - abs(fract(tx * 0.5) * 2.0 - 1.0);
-  float v = clamp(canvasXy.y / max(1.0, uCanvasBounds.y), 0.02, 0.98);
-  return toLinear(tintPigment(texture2D(uPigmentTex, vec2(mirroredU, v)).rgb));
-}
-
-vec3 evalBareLacquerSrgb(vec2 canvasXy, vec2 xy, float len, float radius, float pxPerDp, float spanX, vec2 n2) {
-  vec3 rawPig = sampleBarePigmentLinear(canvasXy);
+// ============================================================================
+// PRECISION-MILLED CAMERA HOUSING BEZEL SURROUNDING THE OPTICAL WINDOW
+// Concave inward bevel around the aperture opening: catches crisp light on the
+// far (sideOpp) inner lip and drops into concave shadow on the near (sideLit) lip!
+// ============================================================================
+vec3 evalApertureHousingSrgb(vec2 canvasXy, vec2 xy, float len, float radius, float pxPerDp, float spanX, vec2 n2) {
   float uTray = canvasXy.x / max(1.0, uCanvasBounds.x);
   float vTray = canvasXy.y / max(1.0, uCanvasBounds.y);
   float topDp = canvasXy.y / pxPerDp;
-  float botDp = (uCanvasBounds.y - canvasXy.y) / pxPerDp;
+  float outDp = max(0.0, len - radius) / pxPerDp;
 
-  float topLipMask = smoothstep(2.6, 0.0, topDp);
-  float topSlopeY = -0.34 * topLipMask;
-  float botWrapY = 0.08 * smoothstep(10.0, 0.0, botDp);
-  vec3 nTray = normalize(vec3((uTray - 0.5) * 0.04, topSlopeY + botWrapY + (vTray - 0.5) * 0.05, 1.0));
-  vec3 V_tray = normalize(vec3((uTray - 0.5) * 0.18, (vTray - 0.5) * 0.10, 1.0));
+  float frameMetal = clamp(uFrameMeta.x, 0.0, 1.0);
+  float frameRough = clamp(uFrameMeta.y, 0.14, 0.68);
+  vec3 frameLin = toLinear(uFrameRgb);
 
+  // Subtle satin brushed metal grain along horizontal housing axis
+  vec2 trayDp = canvasXy / max(0.5, pxPerDp);
+  float brush = (vnoise(vec2(trayDp.x * 0.24, trayDp.y * 2.85)) - 0.5) * 0.065 * (0.35 + 0.65 * frameMetal);
+  float microBead = (vnoise(trayDp * 1.45 + vec2(3.1, 8.7)) - 0.5) * 0.035;
+
+  // Concave inward-sloping milled bevel around the aperture cutout!
+  float bevelW = mix(4.2, 2.8, clamp(uGeom.y, 0.0, 1.0));
+  float recessLip = smoothstep(bevelW, 0.0, outDp);
+  // Gasket seating groove right where the glass meets the milled housing
+  float gasketGroove = smoothstep(0.95, 0.0, outDp);
+  // Crisp top chamfer along the upper edge of the bottom pane
+  float topLipMask = smoothstep(2.4, 0.0, topDp);
+
+  // CONCAVE NORMAL: slopes INWARD (-n2) into the recessed optical aperture!
+  vec2 inwardSlope = -n2 * (0.64 * recessLip);
+  vec3 nFrame = normalize(vec3(
+    inwardSlope.x + (uTray - 0.5) * 0.03 + microBead * 0.4,
+    inwardSlope.y - 0.32 * topLipMask + (vTray - 0.5) * 0.04 + brush * 0.8,
+    1.0
+  ));
+  vec3 V_frame = normalize(vec3((uTray - 0.5) * 0.18, (vTray - 0.5) * 0.10, 1.0));
   vec3 Lside = normalize(vec3(
     uLightDir.x + uTilt.x * 0.26 * uSparkleAmt * uReflMoveAmt,
     uLightDir.y + uTilt.y * 0.22 * uSparkleAmt * uReflMoveAmt,
     uLightDir.z
   ));
   vec2 sideDir2 = normalize(Lside.xy);
-  float sideOpp = clamp(-dot(n2, sideDir2), 0.0, 1.0);
+  // Far wall of a concave bevel faces the key light (sideOpp > 0)
+  float farBevelLit = clamp(-dot(n2, sideDir2), 0.0, 1.0);
+  float nearBevelSh = clamp(dot(n2, sideDir2), 0.0, 1.0);
 
-  float outDp = max(0.0, len - radius) / pxPerDp;
-  float contactAo = 1.0 - 0.56 * exp(-outDp / 1.45);
-  vec2 pShadow = (xy - uBounds * 0.5) + sideDir2 * (3.6 * pxPerDp);
-  vec2 radialSh = pShadow - vec2(clamp(pShadow.x, -spanX, spanX), 0.0);
-  float shDistDp = (length(radialSh) - radius) / pxPerDp;
-  float castShadow = smoothstep(5.6, -0.6, shDistDp);
-  float lightShadow = (1.0 - 0.54 * castShadow) * contactAo;
-  float ambShadow = (1.0 - 0.18 * castShadow) * (0.62 + 0.38 * contactAo);
+  float ndotl = clamp(dot(nFrame, Lside), 0.0, 1.0);
+  float ndotv = clamp(dot(nFrame, V_frame), 0.001, 1.0);
+  float deckGrad = mix(1.03, 0.90, smoothstep(0.0, 1.0, vTray));
 
-  float deckGrad = mix(1.02, 0.86, smoothstep(0.0, 1.0, vTray));
-  float ndotl = clamp(dot(nTray, Lside), 0.0, 1.0);
-  float ndotv = clamp(dot(nTray, V_tray), 0.001, 1.0);
-  float F_clear = fresnelDielectric(ndotv, 1.0, 1.50);
-  float F_clearIn = fresnelDielectric(ndotl, 1.0, 1.50);
+  // Concave bevel shading: near lip shadowed, far lip illuminated by studio key
+  float bevelShade = 1.0 - 0.34 * recessLip * nearBevelSh + 0.18 * recessLip * farBevelLit;
+  float gasketAo = 1.0 - 0.58 * gasketGroove;
+  vec3 E_frame = ((vec3(1.14, 1.07, 0.96) * uLightColor) * (0.30 + 0.70 * ndotl) + vec3(0.68, 0.67, 0.65)) * deckGrad * bevelShade * gasketAo;
 
-  vec3 E_traySide = (vec3(1.18, 1.08, 0.94) * uLightColor) * (1.0 - F_clearIn) * (0.28 + 0.72 * ndotl) * lightShadow;
-  vec3 E_tray = (E_traySide + vec3(0.76, 0.74, 0.70) * ambShadow) * deckGrad;
+  float ax = mix(frameRough, frameRough * 0.55, frameMetal);
+  float ay = mix(frameRough, min(0.75, frameRough * 1.55), frameMetal);
+  float anisoSpec = anisoBrushedGGX(nFrame, V_frame, Lside, ax, ay);
+  float bevelSpec = cookTorranceGGX(nFrame, V_frame, Lside, max(0.14, frameRough * 0.65), 1.62);
 
-  float flopAmt = clamp(uPigmentMeta.x, 0.0, 1.0);
-  float flakeAmt = clamp(uMicroB.z, 0.0, 1.0);
-  vec3 H_tray = normalize(Lside + V_tray);
-  float ndhTray = clamp(dot(nTray, H_tray), 0.0, 1.0);
-  float flopTravel = clamp(1.0 - ndhTray, 0.0, 1.0);
-  float maxPig = max(0.06, max(rawPig.r, max(rawPig.g, rawPig.b)));
-  vec3 candyDye = pow(max(vec3(0.02), rawPig / maxPig), vec3(0.78));
-  vec3 deepVelvet = pow(max(vec3(0.0001), rawPig), vec3(1.24)) * 0.86;
-  vec3 paintBase = mix(rawPig, deepVelvet, smoothstep(0.05, 0.28, flopTravel) * 0.68 * flopAmt);
-  float aFlop = 0.36;
-  float aFlop2 = aFlop * aFlop;
-  float flopDen = ndhTray * ndhTray * (aFlop2 - 1.0) + 1.0;
-  float metallicContinuum = clamp(aFlop2 / max(0.001, PI * flopDen * flopDen), 0.0, 1.6);
-  vec3 candyFlopSheen = flopAmt * candyDye * vec3(1.14, 0.86, 0.56) * metallicContinuum * 0.055 * lightShadow;
+  vec3 specTint = mix(vec3(0.14, 0.14, 0.15), mix(vec3(0.58), frameLin * 1.18 + vec3(0.24), 0.65), frameMetal);
+  vec3 frameSurf = frameLin * (1.0 + brush + microBead) * E_frame;
+  vec3 frameSpec = specTint * uLightColor * (anisoSpec * 0.24 + bevelSpec * recessLip * (0.25 + 1.15 * farBevelLit)) * gasketAo;
 
-  vec2 trayDp = canvasXy / max(0.5, pxPerDp);
-  float goldBand = exp(-((topDp - 2.6) * (topDp - 2.6)) / 0.22);
-  vec3 paramSurface = evalParametricDockSubstrate(
-    trayDp,
-    paintBase,
-    V_tray,
-    Lside,
-    E_tray,
-    topSlopeY,
-    goldBand,
-    lightShadow,
-    topLipMask
-  );
+  // Crisp milled inner arris highlight right along the outer rim of the recessed bevel
+  float outerBevelArris = exp(-((outDp - bevelW * 0.85) * (outDp - bevelW * 0.85)) / 0.42);
+  vec3 arrisRim = mix(vec3(0.16), vec3(0.54), frameMetal) * uLightColor * outerBevelArris * (0.18 + 0.82 * nearBevelSh);
 
-  vec3 flakeRad = vec3(0.0);
-  if (flakeAmt > 0.005) {
-    vec3 H_flake = normalize(H_tray - vec3(nTray.xy * 0.55, 0.0));
-    vec3 E_flakeIn = (vec3(1.18, 1.02, 0.80) * (1.0 - F_clearIn) * (0.22 + 0.78 * ndotl) * lightShadow
-        + vec3(0.18, 0.17, 0.15) * ambShadow) * deckGrad;
-    vec2 flakeCellA = floor(canvasXy / (0.50 * pxPerDp));
-    float gA0 = evalFlakeGlint(flakeCellA, H_flake, 0.92, 0.082, 0.14);
-    float gAN = evalFlakeGlint(flakeCellA + vec2(1.0, 0.0), H_flake, 0.92, 0.118, 0.14);
-    float gAS = evalFlakeGlint(flakeCellA - vec2(1.0, 0.0), H_flake, 0.92, 0.118, 0.14);
-    float gAE = evalFlakeGlint(flakeCellA + vec2(0.0, 1.0), H_flake, 0.92, 0.118, 0.14);
-    float gAW = evalFlakeGlint(flakeCellA - vec2(0.0, 1.0), H_flake, 0.92, 0.118, 0.14);
-    float silkySheen = gA0 * 0.36 + (gAN + gAS + gAE + gAW) * 0.16;
-    float microSpark = pow(max(0.0001, gA0), 3.6);
-    vec3 sheenTint = mix(candyDye * 1.10, vec3(1.20, 0.82, 0.40), 0.42);
-    vec2 flakeCellB = floor(canvasXy / (0.78 * pxPerDp) + vec2(37.2, 19.7));
-    float gB0 = evalFlakeGlint(flakeCellB, H_flake, 1.18, 0.102, 0.18);
-    float gBN = evalFlakeGlint(flakeCellB + vec2(1.0, 0.0), H_flake, 1.18, 0.132, 0.18);
-    float gBS = evalFlakeGlint(flakeCellB - vec2(1.0, 0.0), H_flake, 1.18, 0.132, 0.18);
-    float deepSheen = gB0 * 0.50 + (gBN + gBS) * 0.25;
-    vec3 deepTint = candyDye * candyDye * vec3(1.32, 0.94, 0.54);
-    flakeRad = flakeAmt * uSparkleAmt * 0.78 * E_flakeIn
-        * (sheenTint * (silkySheen * 0.28 + microSpark * 0.36) + deepTint * (deepSheen * 0.24));
-  }
+  // Top edge machined hairline separating bottom pane from page canvas
+  float topHairline = smoothstep(1.25, 0.0, topDp);
+  vec3 topRim = (vec3(1.06, 0.99, 0.90) * uLightColor) * topHairline * mix(0.14, 0.28, frameMetal);
 
-  float clearSpec = cookTorranceGGX(nTray, V_tray, Lside, mix(0.46, 0.28, flakeAmt), 1.50);
-  vec3 clearRefl = (vec3(1.16, 1.06, 0.92) * uLightColor) * clearSpec * (0.20 + 1.15 * topLipMask) * lightShadow * mix(0.42, 1.0, flakeAmt)
-      + vec3(0.032, 0.031, 0.030) * F_clear * ambShadow;
-  float topHairline = smoothstep(1.35, 0.0, topDp) * (1.0 - smoothstep(0.0, 0.35, topDp) * 0.25);
-  vec3 topRimLight = (vec3(1.08, 0.98, 0.86) * uLightColor) * topHairline * 0.12 * (0.75 + 0.25 * (1.0 - uTray));
-
-  vec3 dockGlowLin = toLinear(clamp(uDockGlow * 2.4, 0.0, 1.0));
-  float causticBand = exp(-((outDp - 1.9) * (outDp - 1.9)) / 4.4) * pow(max(0.0001, sideOpp), 1.6) * (1.0 - 0.35 * uMatteAmt);
-  vec3 glassCaustic = mix(dockGlowLin * 1.35, vec3(1.30, 0.80, 0.30) * uLightColor, 0.58 * flakeAmt) * causticBand * mix(0.10, 0.26, flakeAmt);
-
-  vec3 traySurface = (paramSurface + candyFlopSheen + flakeRad) * (1.0 - F_clear * flakeAmt);
-  vec3 totalTrayLin = max(vec3(0.0), traySurface + clearRefl + topRimLight + glassCaustic);
-  return clamp(toSrgb(opticalToneMap(totalTrayLin)), 0.0, 1.0);
+  vec3 totalLin = max(vec3(0.0), frameSurf + frameSpec + arrisRim + topRim);
+  return clamp(toSrgb(opticalToneMap(totalLin)), 0.0, 1.0);
 }
 
 void main() {
@@ -767,7 +923,7 @@ void main() {
   float outerAlpha = 1.0 - smoothstep(radius - 0.85, radius + 0.35, len);
   if (outerAlpha <= 0.001) {
     if (uFullBleed > 0.5) {
-      gl_FragColor = vec4(evalBareLacquerSrgb(canvasXy, xy, len, radius, pxPerDp, spanX, n2), 1.0);
+      gl_FragColor = vec4(evalApertureHousingSrgb(canvasXy, xy, len, radius, pxPerDp, spanX, n2), 1.0);
     } else {
       gl_FragColor = vec4(0.0);
     }
@@ -781,7 +937,7 @@ void main() {
   float isoX = p.x / radius;
   float isoY = p.y / radius;
 
-  // --- 1. CONTINUOUS GEOMETRY LAYER (CHAMFER SHARPNESS MORPHS BEVEL PROFILE) ---
+  // --- 1. UNCHANGED THICK OPTICAL GLASS WINDOW GEOMETRY (ADAPTIVE CHAMFER ANGLE ONLY) ---
   float chamferSharp = clamp(uGeom.y, 0.0, 1.0);
   float evalQuality = uAgeing.w;
   float shoulderD = mix(0.225, 0.190, chamferSharp);
@@ -805,7 +961,7 @@ void main() {
   ));
   float slabH = max(2.0 * pxPerDp, (hCenter + impC * 2.0) * radius);
 
-  vec3 V = normalize(vec3((u - 0.5) * 0.18, (v - 0.5) * 0.10, 1.0));
+  vec3 V = normalize(vec3((u - 0.5) * 0.20, (v - 0.5) * 0.12, 1.0));
   float ndotv = clamp(dot(N, V), 0.001, 1.0);
 
   // --- 2. OPTICAL GLASS SPECTRAL FRESNEL & THIN-FILM COATING ---
@@ -830,7 +986,7 @@ void main() {
   vec3 F_enter = mix(F_bare, F_ar, uArCoatAmt * 0.72);
   vec3 T_enter = vec3(1.0) - F_enter;
 
-  // --- 3. PRIMARY REFRACTION & SEIDEL ABERRATIONS ---
+  // --- 3. PRIMARY REFRACTION, SEIDEL ABERRATIONS & AIR-GAP DEPTH PARALLAX ---
   vec2 tang = vec2(-n2.y, n2.x);
   vec2 offAxis = vec2(p.x / max(1.0, uBounds.x * 0.5), p.y / max(1.0, radius));
   float r2 = clamp(dot(offAxis, offAxis), 0.0, 2.0);
@@ -846,24 +1002,32 @@ void main() {
       + offAxis * (0.42 * r2 * inBevel * pxPerDp);
   vec2 latCaPx = offAxis * (0.08 + 0.34 * inBevel * (0.45 + 0.55 * tBevel)) * dispScale * pxPerDp;
 
-  vec2 sampleAt = xy + rayG.xy + barrelDistort;
-  vec2 sampleR = sampleAt + (rayR.xy - rayG.xy) + latCaPx;
-  vec2 sampleB = sampleAt + (rayB.xy - rayG.xy) - latCaPx;
+  // Underlying material sits sufficiently far below the viewing glass across an air gap
+  // to exhibit genuine slight parallax independent of the glass pane and active pill.
+  vec2 airGapParallaxPx = (-V.xy * 4.6 + vec2(-uTilt.x * 4.8, -uTilt.y * 3.0) * uReflMoveAmt) * pxPerDp;
+
+  // Active pill floats at the upper optical plane directly under the thick glass slab
+  vec2 reticleAt = xy + rayG.xy * 0.72 + barrelDistort * 0.82;
+  // Underlying leather/rubber/metal floor stays stationary in world space below the air gap
+  vec2 floorAt = xy + rayG.xy + barrelDistort + airGapParallaxPx;
+  vec2 floorR = floorAt + (rayR.xy - rayG.xy) + latCaPx;
+  vec2 floorB = floorAt + (rayB.xy - rayG.xy) - latCaPx;
 
   float inset = radius * 0.1875;
   float cellW = (uBounds.x - 2.0 * inset) / 5.0;
   float pillCx = inset + (uShift + 0.5) * cellW;
   float pillHalfW = max(1.0, cellW * 0.5 - radius * 0.03125);
   float pillHalfH = max(1.0, radius - inset);
-  float pillR = min(pillHalfH, radius * 0.75);
+  // Adaptive pill corner fillet: crisper architectural radius on Stuttgart/Leica, fuller on organic EOS
+  float pillR = min(pillHalfH, radius * mix(0.76, 0.56, chamferSharp));
 
-  vec3 subG = evalSubstrateLinear(sampleAt, pillCx, radius, pillHalfW, pillHalfH, pillR);
-  vec3 subR = evalSubstrateLinear(sampleR, pillCx, radius, pillHalfW, pillHalfH, pillR);
-  vec3 subB = evalSubstrateLinear(sampleB, pillCx, radius, pillHalfW, pillHalfH, pillR);
+  vec3 subG = sampleUnderlyingPigmentLinear(floorAt);
+  vec3 subR = sampleUnderlyingPigmentLinear(floorR);
+  vec3 subB = sampleUnderlyingPigmentLinear(floorB);
   vec3 subDisp = vec3(subR.r, subG.g, subB.b);
   if (inBevel > 0.01 && evalQuality > 0.75) {
-    vec3 subAmber = evalSubstrateLinear(mix(sampleR, sampleAt, 0.48), pillCx, radius, pillHalfW, pillHalfH, pillR);
-    vec3 subCyan = evalSubstrateLinear(mix(sampleAt, sampleB, 0.48), pillCx, radius, pillHalfW, pillHalfH, pillR);
+    vec3 subAmber = sampleUnderlyingPigmentLinear(mix(floorR, floorAt, 0.48));
+    vec3 subCyan = sampleUnderlyingPigmentLinear(mix(floorAt, floorB, 0.48));
     subDisp = vec3(
       0.62 * subR.r + 0.38 * subAmber.r,
       0.18 * subAmber.g + 0.64 * subG.g + 0.18 * subCyan.g,
@@ -880,10 +1044,10 @@ void main() {
     float rSag = (0.40 + 1.35 * tBevel) * petzvalDefocus * pxPerDp;
     float rTan = (0.14 + 0.44 * tBevel) * petzvalDefocus * pxPerDp;
     float sphWeight = clamp(0.12 * tBevel * tBevel * inBevel * (1.0 - 0.35 * uMatteAmt), 0.0, 0.18);
-    vec3 sSagP = evalSubstrateLinear(sampleAt + n2 * rSag, pillCx, radius, pillHalfW, pillHalfH, pillR);
-    vec3 sSagM = evalSubstrateLinear(sampleAt - n2 * rSag, pillCx, radius, pillHalfW, pillHalfH, pillR);
-    vec3 sTanP = evalSubstrateLinear(sampleAt + tang * rTan, pillCx, radius, pillHalfW, pillHalfH, pillR);
-    vec3 sTanM = evalSubstrateLinear(sampleAt - tang * rTan, pillCx, radius, pillHalfW, pillHalfH, pillR);
+    vec3 sSagP = sampleUnderlyingPigmentLinear(floorAt + n2 * rSag);
+    vec3 sSagM = sampleUnderlyingPigmentLinear(floorAt - n2 * rSag);
+    vec3 sTanP = sampleUnderlyingPigmentLinear(floorAt + tang * rTan);
+    vec3 sTanM = sampleUnderlyingPigmentLinear(floorAt - tang * rTan);
     vec3 astigBlur = (sSagP + sSagM) * 0.34 + (sTanP + sTanM) * 0.16;
     vec3 sphHalo = (sSagP + sSagM + sTanP + sTanM) * 0.25;
     float locaAmt = clamp(0.09 * dispScale * petzvalDefocus, 0.0, 0.12);
@@ -899,21 +1063,25 @@ void main() {
     vec3 mj = hash32(xy);
     float scatterConePx = slabH * surfRough * (1.0 - 1.0 / nG) * 1.50;
     vec2 jit = (mj.xy - 0.5) * scatterConePx * 1.25;
-    vec3 f0 = evalSubstrateLinear(sampleAt + jit, pillCx, radius, pillHalfW, pillHalfH, pillR);
-    vec3 f1 = evalSubstrateLinear(sampleAt + vec2(scatterConePx, 0.0), pillCx, radius, pillHalfW, pillHalfH, pillR);
-    vec3 f2 = evalSubstrateLinear(sampleAt - vec2(scatterConePx, 0.0), pillCx, radius, pillHalfW, pillHalfH, pillR);
-    vec3 f3 = evalSubstrateLinear(sampleAt + vec2(0.0, scatterConePx), pillCx, radius, pillHalfW, pillHalfH, pillR);
-    vec3 f4 = evalSubstrateLinear(sampleAt - vec2(0.0, scatterConePx), pillCx, radius, pillHalfW, pillHalfH, pillR);
+    vec3 f0 = sampleUnderlyingPigmentLinear(floorAt + jit);
+    vec3 f1 = sampleUnderlyingPigmentLinear(floorAt + vec2(scatterConePx, 0.0));
+    vec3 f2 = sampleUnderlyingPigmentLinear(floorAt - vec2(scatterConePx, 0.0));
+    vec3 f3 = sampleUnderlyingPigmentLinear(floorAt + vec2(0.0, scatterConePx));
+    vec3 f4 = sampleUnderlyingPigmentLinear(floorAt - vec2(0.0, scatterConePx));
     vec3 frosted = (f0 + f1 + f2 + f3 + f4) * 0.20;
     subAlbedo = mix(subAlbedo, frosted, frostWeight * 0.70) + dispDelta * (1.0 - frostWeight * 0.35) * 0.15;
   }
 
-  float pillDist = pillSdf(sampleAt, pillCx, radius, pillHalfW, pillHalfH, pillR);
+  float pillDist = pillSdf(reticleAt, pillCx, radius, pillHalfW, pillHalfH, pillR);
   float pillFeather = (0.80 + 2.0 * frostWeight) * pxPerDp;
   float silver = 1.0 - smoothstep(-pillFeather, pillFeather, pillDist);
   float pigment = 1.0 - silver;
 
-  // --- 4. STUDIO LIGHTING ---
+  vec3 silverAlbedo = silver > 0.005
+      ? sampleReticleSilverLinear(reticleAt, pillCx, radius, pillHalfW, pillHalfH)
+      : vec3(0.0);
+
+  // --- 4. STUDIO LIGHTING & VIEWING-WINDOW CHAMBER SHADOWS ---
   vec3 Lside = normalize(vec3(
     uLightDir.x + uTilt.x * 0.26 * uSparkleAmt * uReflMoveAmt,
     uLightDir.y + uTilt.y * 0.22 * uSparkleAmt * uReflMoveAmt,
@@ -926,21 +1094,36 @@ void main() {
   float sideOpp = clamp(-dot(n2, sideDir2), 0.0, 1.0);
   float bottomFacing = clamp(dot(N, Lbounce), 0.0, 1.0);
 
-  float pillShadowDist = pillSdf(sampleAt - sideDir2 * (2.4 * pxPerDp), pillCx, radius, pillHalfW, pillHalfH, pillR);
-  float pocketShadow = smoothstep(4.0 * pxPerDp, -0.4 * pxPerDp, pillShadowDist) * pigment;
+  // Concave window-aperture rim shadow cast down onto the recessed substrate floor
+  vec2 floorP = floorAt - uBounds * 0.5;
+  vec2 shTrace = floorP + sideDir2 * (5.2 * pxPerDp);
+  vec2 shRad = shTrace - vec2(clamp(shTrace.x, -spanX, spanX), 0.0);
+  float shEdgeDp = (radius - length(shRad)) / pxPerDp;
+  float bezelCastShadow = smoothstep(3.6, -1.0, shEdgeDp);
+
+  // Floating adaptive pill casts an elevated drop shadow onto the stationary underlying material
+  vec2 reticleShadowPt = floorAt + sideDir2 * (3.4 * pxPerDp);
+  float pillShadowDist = pillSdf(reticleShadowPt, pillCx, radius, pillHalfW, pillHalfH, pillR);
+  float pocketShadow = smoothstep(5.0 * pxPerDp, -0.5 * pxPerDp, pillShadowDist) * pigment;
 
   float ndotlSide = clamp(dot(N, Lside), 0.0, 1.0);
   float F_sideIn = fresnelDielectric(ndotlSide, 1.0, nG);
 
   float bevelDepthShade = 1.0 - inBevel * (0.48 * sideOpp + 0.24 * tBevel);
   float shadowCreaseDrop = 1.0 - 0.24 * smoothstep(shoulderD + 0.012, shoulderD - 0.025, d) * sideOpp;
-
-  vec3 E_side = (vec3(1.24, 1.14, 1.00) * uLightColor) * (1.0 - F_sideIn) * (0.18 + 0.82 * ndotlSide) * (1.0 - pocketShadow * 0.48);
-  vec3 E_bounce = creamPaperLin * (0.07 * inBevel * tBevel * smoothstep(0.25, 0.92, n2.y));
+  float chamberAo = 0.62 + 0.38 * smoothstep(0.0, 6.2, eDp);
   float wallHemisphere = (1.0 - 0.32 * smoothstep(0.12, 0.0, d) * (0.35 + 0.65 * sideOpp)) * bevelDepthShade * shadowCreaseDrop;
-  vec3 E_sub = (E_side + E_bounce + vec3(0.60, 0.60, 0.59) * mix(vec3(1.0), uLightColor, 0.25)) * wallHemisphere;
 
-  // --- 5. BEER-LAMBERT OPTICAL VOLUME ---
+  float directVis = (1.0 - 0.52 * bezelCastShadow) * (1.0 - 0.52 * pocketShadow) * wallHemisphere;
+  vec3 E_directFloor = (vec3(1.30, 1.20, 1.06) * uLightColor) * (1.0 - F_sideIn) * (0.22 + 0.78 * ndotlSide) * directVis;
+  vec3 E_ambientFloor = (vec3(0.56, 0.56, 0.55) * mix(vec3(1.0), uLightColor, 0.25)
+      + creamPaperLin * (0.07 * inBevel * tBevel * smoothstep(0.25, 0.92, n2.y))) * chamberAo * wallHemisphere * (1.0 - 0.18 * pocketShadow);
+
+  vec3 E_reticle = ((vec3(1.24, 1.14, 1.00) * uLightColor) * (1.0 - F_sideIn) * (0.22 + 0.78 * ndotlSide)
+      + creamPaperLin * (0.07 * inBevel * tBevel * smoothstep(0.25, 0.92, n2.y))
+      + vec3(0.60, 0.60, 0.59) * mix(vec3(1.0), uLightColor, 0.25)) * wallHemisphere;
+
+  // --- 5. FULL BEER-LAMBERT OPTICAL VOLUME ---
   vec3 T_viewIn = snellRefractDir(N, V, nG);
   vec3 T_sideIn = snellRefractDir(N, Lside, nG);
   float pathOut = rayG.z / radius;
@@ -951,7 +1134,7 @@ void main() {
   vec3 sigmaGlass = uGlassSigma;
   vec3 beerGlass = exp(-sigmaGlass * totalPath);
 
-  // --- 6. UNIFIED PARAMETRIC SUBSTRATE BRDF ---
+  // --- 6. RECESSED UNDERLYING MATERIAL BRDF & ADAPTIVE CAMERA PILL ---
   vec3 V_in = -T_viewIn;
   vec3 L_inSide = -T_sideIn;
   vec3 H_in = normalize(L_inSide + V_in);
@@ -964,7 +1147,7 @@ void main() {
   float bakeliteAmt = clamp(uPigmentMeta.y, 0.0, 1.0);
   float patinaAmt = clamp(uAgeing.x, 0.0, 1.0);
 
-  vec3 nPaint = normalize(vec3(isoX * 0.020 + (uShift - 2.0) * 0.012, isoY * 0.040, 1.0));
+  vec3 nPaint = normalize(vec3(isoX * 0.020, isoY * 0.040, 1.0));
   float ndhPaint = clamp(dot(nPaint, H_in), 0.0, 1.0);
   float flopTravel = clamp(1.0 - ndhPaint, 0.0, 1.0);
 
@@ -976,35 +1159,107 @@ void main() {
   float aFlop2 = aFlop * aFlop;
   float flopDen = ndhPaint * ndhPaint * (aFlop2 - 1.0) + 1.0;
   float metallicContinuum = clamp(aFlop2 / max(0.001, PI * flopDen * flopDen), 0.0, 1.8);
-  vec3 candyFlopSheen = pigment * flopAmt * candyDye * vec3(1.14, 0.86, 0.56) * metallicContinuum * 0.068 * (1.0 - pocketShadow * 0.55) * bevelDepthShade;
+  vec3 candyFlopSheen = pigment * flopAmt * candyDye * vec3(1.14, 0.86, 0.56) * metallicContinuum * 0.068 * directVis;
 
-  vec3 pigmentReflectance = subAlbedo * E_sub;
-  if (pigment > 0.01) {
-    vec2 subDp = (sampleAt - vec2(uPlateShiftPx, 0.0)) / max(0.5, pxPerDp);
-    float ringDist = abs((subDp.y - (uBounds.y / max(0.5, pxPerDp) - 6.0)));
+  vec3 floorReflectance = vec3(0.0);
+  float tactileAmt = clamp(uFeatureMeta.x, 0.0, 1.0);
+  float clothAmt = clamp(uFeatureMeta.y, 0.0, 1.0) * tactileAmt;
+  float machinedSheenAmt = clamp(uFeatureMeta.z, 0.0, 1.0) * tactileAmt;
+  float seleniumAmt = clamp(uFeatureMeta.w, 0.0, 1.0) * tactileAmt;
+
+  if (pigment > 0.005) {
+    vec2 subDp = floorAt / max(0.5, pxPerDp);
+    float ringDist = abs(subDp.y - (uBounds.y / max(0.5, pxPerDp) - 6.0));
     float usmGoldBand = exp(-(ringDist * ringDist) / 0.24) * 0.52;
-    pigmentReflectance = evalParametricDockSubstrate(
+    vec3 rawTactileFloor = evalParametricDockSubstrate(
       subDp,
       paintBase,
       V_in,
       L_inSide,
-      E_sub,
-      0.0,
+      E_directFloor,
+      E_ambientFloor,
       usmGoldBand,
-      wallHemisphere * (1.0 - pocketShadow * 0.50),
+      directVis * chamberAo,
       inBevel * pow(tBevel, 2.0) * (0.28 + 0.72 * sideLit)
     ) + candyFlopSheen;
-  }
-  vec3 baseReflectance = mix(subAlbedo * E_sub, pigmentReflectance, pigment);
 
-  // Brushed Silver (Ag) selector plate
-  vec3 F_ag = evalConductorFresnel(clamp(dot(vec3(0.0, 0.0, 1.0), V_in), 0.001, 1.0), vec3(0.140, 0.122, 0.130), vec3(4.15, 3.63, 2.82), evalQuality);
-  float brushSpec = anisoBrushedGGX(vec3(0.0, 0.0, 1.0), V_in, L_inSide, 0.16, 0.56);
+    // Signature aesthetic feature 1: Rubberized woven-cloth focal-plane shutter curtain fabric
+    if (clothAmt > 0.005) {
+      vec2 wPos = OCT_ROT * (subDp * 1.48);
+      float warp = sin(wPos.x * PI * 2.0);
+      float weft = sin(wPos.y * PI * 2.0);
+      float twillPhase = fract((floor(wPos.x) + floor(wPos.y)) * 0.25);
+      float weaveBias = smoothstep(0.20, 0.80, twillPhase);
+      float threadH = mix(warp * 0.5 + 0.5, weft * 0.5 + 0.5, weaveBias);
+      float crossShadow = (0.62 + 0.38 * (warp * weft * 0.5 + 0.5));
+      vec2 fSlope = OCT_ROT_T * vec2(cos(wPos.x * PI * 2.0) * (1.0 - weaveBias), cos(wPos.y * PI * 2.0) * weaveBias) * 0.42;
+      vec3 nCloth = normalize(vec3(fSlope.x, fSlope.y, 1.0));
+      float clothNdl = clamp(dot(nCloth, L_inSide), 0.0, 1.0);
+      float clothSheen = charlieVelvetSheen(nCloth, V_in, L_inSide, 0.44);
+      vec3 clothBase = max(paintBase * (0.86 + 0.24 * threadH), vec3(0.015, 0.015, 0.017));
+      vec3 clothRad = clothBase * crossShadow * (E_directFloor * (0.30 + 0.90 * clothNdl) + E_ambientFloor)
+          + vec3(0.11, 0.115, 0.125) * uLightColor * clothSheen * 0.42 * directVis * chamberAo;
+      rawTactileFloor = mix(rawTactileFloor, clothRad, clothAmt);
+    }
+
+    // Signature aesthetic feature 2: High-precision machined satin metallic sheen (Leica M3, Nikon F, Contax Ti, EOS 50e)
+    if (machinedSheenAmt > 0.005) {
+      vec3 brTrace = gradNoiseD(vec2(subDp.x * 0.14, subDp.y * 2.35) + vec2(3.1, 6.2));
+      vec3 nMach = normalize(vec3(isoX * 0.04, brTrace.z * 0.14 + isoY * 0.04, 1.0));
+      float band = exp(-pow(sin(isoX * 1.38 - uTilt.x * 0.72 * uReflMoveAmt) + 0.12, 2.0) / 0.28);
+      float machSpec = anisoBrushedGGX(nMach, V_in, L_inSide, 0.14, 0.46);
+      vec3 frameTint = mix(vec3(0.16, 0.17, 0.185), clamp(toLinear(uFrameRgb) * 0.24, vec3(0.03), vec3(0.24)), 0.72);
+      vec3 F_mach = evalConductorFresnel(clamp(dot(nMach, V_in), 0.001, 1.0), uOptN, uOptK, evalQuality);
+      vec3 machRad = frameTint * (0.84 + 0.26 * band) * (0.94 + 0.12 * brTrace.x) * (E_directFloor + E_ambientFloor)
+          + F_mach * uLightColor * machSpec * 0.16 * directVis * chamberAo;
+      rawTactileFloor = mix(rawTactileFloor, machRad, machinedSheenAmt * 0.88);
+    }
+
+    // Signature aesthetic feature 3: Hexagonal honeycomb selenium photocell (Kodak Retina Reflex III, Trip 35)
+    if (seleniumAmt > 0.005) {
+      vec2 sDp = subDp * 0.42;
+      vec2 hexR = vec2(1.0, 1.73205);
+      vec2 hexH = hexR * 0.5;
+      vec2 ha = mod(sDp, hexR) - hexH;
+      vec2 hb = mod(sDp - hexH, hexR) - hexH;
+      vec2 gv = dot(ha, ha) < dot(hb, hb) ? ha : hb;
+      float hexDist = max(abs(gv.x), dot(abs(gv), vec2(0.5, 0.866025)));
+      float cellBaffle = smoothstep(0.47, 0.35, hexDist);
+      vec3 nCell = normalize(vec3(-gv.x * 1.55 * cellBaffle, -gv.y * 1.55 * cellBaffle, 1.0));
+      float cellSpec = cookTorranceGGX(nCell, V_in, L_inSide, 0.16, 1.64);
+      vec2 caustOff = gv + L_inSide.xy * 0.14;
+      float microCaustic = exp(-dot(caustOff, caustOff) / 0.028) * cellBaffle;
+      vec3 waferCol = mix(vec3(0.010, 0.012, 0.016), vec3(0.034, 0.056, 0.088), cellBaffle * (0.35 + 0.65 * clamp(dot(nCell, L_inSide), 0.0, 1.0)));
+      vec3 selRad = waferCol * mix(0.24, 1.22, cellBaffle) * (E_directFloor + E_ambientFloor)
+          + vec3(0.068, 0.102, 0.158) * uLightColor * microCaustic * 0.36 * directVis
+          + vec3(0.115, 0.148, 0.205) * uLightColor * cellSpec * 0.34 * cellBaffle * directVis;
+      rawTactileFloor = mix(rawTactileFloor, selRad, seleniumAmt);
+    }
+
+    // On Film (Rolls), Lab, and Gallery views (tactileAmt -> 0): clean cohesive glass tint without tactile textures
+    vec3 cleanFloorRad = paintBase * (E_directFloor * 0.72 + E_ambientFloor * 1.08);
+    floorReflectance = mix(cleanFloorRad, rawTactileFloor, tactileAmt);
+  }
+
+  // Adaptive active-tab selector pill: subtly inherits camera chassis metal character
+  // (warm satin champagne/brass-silver vs cool rhodium chromium vs satin titanium) while
+  // staying bright & luminous so dark active icon/label text keeps >= 5.5:1 contrast.
+  vec3 frameLin = toLinear(uFrameRgb);
+  float fMax = max(0.08, max(frameLin.r, max(frameLin.g, frameLin.b)));
+  vec3 frameHue = mix(vec3(1.0), clamp(frameLin / fMax, vec3(0.78), vec3(1.08)), 0.34);
+  vec3 adaptivePillAlbedo = silverAlbedo * frameHue;
+  vec3 F_ag = evalConductorFresnel(clamp(dot(vec3(0.0, 0.0, 1.0), V_in), 0.001, 1.0), vec3(0.140, 0.122, 0.130), vec3(4.15, 3.63, 2.82), evalQuality) * frameHue;
+  float pillAnisoX = mix(0.24, 0.14, chamferSharp);
+  float pillAnisoY = mix(0.42, 0.58, chamferSharp);
+  float brushSpec = anisoBrushedGGX(vec3(0.0, 0.0, 1.0), V_in, L_inSide, pillAnisoX, pillAnisoY);
   vec3 agMultiScatter = F_ag * F_ag * 0.085 * clamp(dot(vec3(0.0, 0.0, 1.0), L_inSide), 0.0, 1.0);
   float pillRimMask = smoothstep(-2.6 * pxPerDp, -0.9 * pxPerDp, pillDist) * (1.0 - smoothstep(-0.9 * pxPerDp, 0.2 * pxPerDp, pillDist));
-  vec2 pillEdgeVec = sampleAt - vec2(clamp(sampleAt.x, pillCx - (pillHalfW - pillR), pillCx + (pillHalfW - pillR)), radius);
+  vec2 pillEdgeVec = reticleAt - vec2(clamp(reticleAt.x, pillCx - (pillHalfW - pillR), pillCx + (pillHalfW - pillR)), radius);
   float pillRimLit = clamp(dot(normalize(pillEdgeVec + vec2(0.0001, 0.0001)), sideDir2), 0.0, 1.0);
-  vec3 silverSpec = silver * (F_ag * brushSpec * 0.12 + agMultiScatter + F_ag * pillRimMask * (0.05 + 0.18 * pillRimLit));
+  vec3 silverSurface = adaptivePillAlbedo * E_reticle
+      + (F_ag * brushSpec * 0.12 + agMultiScatter + F_ag * pillRimMask * (0.05 + mix(0.14, 0.22, chamferSharp) * pillRimLit));
+
+  vec3 baseReflectance = mix(floorReflectance, silverSurface, silver);
 
   // --- 7. CONTINUOUS TWO-DEPTH METALLIC FLAKE SUSPENSION ---
   vec3 flakeRadiance = vec3(0.0);
@@ -1012,19 +1267,18 @@ void main() {
   float flakeDensity = 0.75;
   if (flakeAmt > 0.005 && pigment > 0.01) {
     vec3 texAvg = (
-      evalSubstrateLinear(sampleAt + vec2(1.2, 0.0) * pxPerDp, pillCx, radius, pillHalfW, pillHalfH, pillR) +
-      evalSubstrateLinear(sampleAt - vec2(1.2, 0.0) * pxPerDp, pillCx, radius, pillHalfW, pillHalfH, pillR) +
-      evalSubstrateLinear(sampleAt + vec2(0.0, 1.2) * pxPerDp, pillCx, radius, pillHalfW, pillHalfH, pillR) +
-      evalSubstrateLinear(sampleAt - vec2(0.0, 1.2) * pxPerDp, pillCx, radius, pillHalfW, pillHalfH, pillR)
+      sampleUnderlyingPigmentLinear(floorAt + vec2(1.2, 0.0) * pxPerDp) +
+      sampleUnderlyingPigmentLinear(floorAt - vec2(1.2, 0.0) * pxPerDp) +
+      sampleUnderlyingPigmentLinear(floorAt + vec2(0.0, 1.2) * pxPerDp) +
+      sampleUnderlyingPigmentLinear(floorAt - vec2(0.0, 1.2) * pxPerDp)
     ) * 0.25;
     float grainBoost = smoothstep(0.003, 0.032, dot(subG - texAvg, vec3(0.2126, 0.7152, 0.0722)));
     flakeDensity = 0.62 + 0.38 * grainBoost;
     vec3 H_flake = normalize(H_in - vec3(nPaint.xy * 0.65, 0.0));
     float flakeLitCos = clamp(dot(nPaint, L_inSide), 0.0, 1.0);
-    float flakeShadow = 1.0 - pocketShadow * 0.62;
     vec3 E_flakeIn = (vec3(1.30, 1.06, 0.78) * (1.0 - F_sideIn) * (0.18 + 0.82 * ndotlSide) * (0.42 + 0.58 * flakeLitCos)
-        + vec3(0.16, 0.14, 0.11)) * wallHemisphere * flakeShadow;
-    vec2 flakeCellA = floor((sampleAt - vec2(uPlateShiftPx, 0.0)) / (0.50 * pxPerDp));
+        + vec3(0.16, 0.14, 0.11)) * directVis * chamberAo;
+    vec2 flakeCellA = floor(floorAt / (0.50 * pxPerDp));
     float edgeAberr = inBevel * (0.30 + 0.70 * tBevel) * (0.55 + 0.45 * cornerWeight);
     float gA0 = evalFlakeGlint(flakeCellA, H_flake, 0.92, 0.088 + 0.055 * edgeAberr, 0.14);
     float gAN = evalFlakeGlint(flakeCellA + vec2(1.0, 0.0), H_flake, 0.92, 0.125 + 0.04 * edgeAberr, 0.14);
@@ -1035,7 +1289,7 @@ void main() {
     float microSpark = pow(max(0.0001, gA0), 4.2) * (1.0 - 0.72 * frostWeight);
     vec3 sheenTint = mix(candyDye * 1.10, vec3(1.20, 0.82, 0.40), 0.42);
     vec2 deepParallax = T_viewIn.xy * (1.35 * pxPerDp);
-    vec2 flakeCellB = floor((sampleAt + deepParallax - vec2(uPlateShiftPx, 0.0)) / (0.78 * pxPerDp) + vec2(37.2, 19.7));
+    vec2 flakeCellB = floor((floorAt + deepParallax) / (0.78 * pxPerDp) + vec2(37.2, 19.7));
     float gB0 = evalFlakeGlint(flakeCellB, H_flake, 1.18, 0.105 + 0.04 * edgeAberr, 0.18);
     float gBN = evalFlakeGlint(flakeCellB + vec2(1.0, 0.0), H_flake, 1.18, 0.138, 0.18);
     float gBS = evalFlakeGlint(flakeCellB - vec2(1.0, 0.0), H_flake, 1.18, 0.138, 0.18);
@@ -1046,9 +1300,9 @@ void main() {
            + deepTint * (deepSheen * 0.28 * (1.0 - 0.45 * frostWeight)));
   }
 
-  vec3 transmittedRadiance = (baseReflectance + silverSpec + flakeRadiance) * beerGlass * T_enter;
+  vec3 transmittedRadiance = (baseReflectance + flakeRadiance) * beerGlass * T_enter;
 
-  // --- 8. SECONDARY REFRACTION & BEVEL CAUSTIC ---
+  // --- 8. SECONDARY REFRACTION & BEVEL CAUSTIC (FULL OPTICAL WINDOW PHYSICS) ---
   float texturedMatte = clamp(leatherAmt + ribAmt + bakeliteAmt + patinaAmt, 0.0, 1.0);
   float machinedDock = clamp(knurlAmt + uPigmentMeta.w * 0.6, 0.0, 1.0);
   float ghostGain = mix(1.0, 0.46, texturedMatte) * mix(1.0, 0.58, machinedDock);
@@ -1066,9 +1320,9 @@ void main() {
     vec2 ghostOffG = -n2 * (2.2 * slabH * tanTtG);
     vec2 ghostOffB = -n2 * (2.2 * slabH * tanTtB) - latCaPx * 0.65;
     vec3 ghostSub = vec3(
-      evalSubstrateLinear(sampleR + ghostOffR, pillCx, radius, pillHalfW, pillHalfH, pillR).r,
-      evalSubstrateLinear(sampleAt + ghostOffG, pillCx, radius, pillHalfW, pillHalfH, pillR).g,
-      evalSubstrateLinear(sampleB + ghostOffB, pillCx, radius, pillHalfW, pillHalfH, pillR).b
+      sampleUnderlyingPigmentLinear(floorR + ghostOffR).r,
+      sampleUnderlyingPigmentLinear(floorAt + ghostOffG).g,
+      sampleUnderlyingPigmentLinear(floorB + ghostOffB).b
     );
     secondSurfaceGhost = (ghostSub * 0.24 * ghostGain * bevelDepthShade)
         * beerGhost * F_internal * inBevel * (1.0 - 0.45 * uMatteAmt);
@@ -1088,7 +1342,7 @@ void main() {
 
   vec3 internalRadiance = secondSurfaceGhost + pipedCaustic + tirSpark;
 
-  // --- 9. FRONT-SURFACE REFLECTIONS ---
+  // --- 9. FULL FRONT-SURFACE WINDOW REFLECTIONS (AT GLASS PLANE, INDEPENDENT OF DEEP SUBSTRATE) ---
   float tiltReflX = uTilt.x * 0.42 * uSparkleAmt * uReflMoveAmt;
   float tiltReflY = uTilt.y * 0.30 * uSparkleAmt * uReflMoveAmt;
   vec3 R = reflect(-V, N);
@@ -1117,7 +1371,18 @@ void main() {
       * smoothstep(0.20, 0.90, n2.y) * mix(1.0, 0.52, silver);
   vec3 satinSheen = frostWeight * (vec3(0.25, 0.23, 0.20) * uLightColor) * (0.10 + 0.90 * sideLit * edgeTravel) * mix(0.82, 0.42, silver);
 
-  vec3 surfaceReflection = envRefl + sideInPlaneSpec + arrisCreaseGlint + paperBounceRefl + satinSheen;
+  // Distinctive camera optical lens AR coating dichroic reflection across the thick glass window & bevel
+  float coatIncidence = clamp(pow(1.0 - ndotv, 1.55) + inBevel * (0.42 + 0.58 * tBevel) * 0.55, 0.0, 1.0);
+  vec3 lensCoatLin = toLinear(mix(uLensCoatPrimary, uLensCoatGrazing, coatIncidence));
+  float coatEnvMask = clamp((0.24 + 0.76 * inBevel) * (0.30 + 0.70 * pow(max(0.0001, 1.0 - ndotv), 0.75)) + arrisSpecBand * 0.85, 0.0, 1.4);
+  float coatSweep = exp(-pow(isoX * 0.85 + isoY * 0.55 - tiltReflX * 1.25, 2.0) / 0.65);
+  vec3 lensCoatingRefl = lensCoatLin * uLensCoatAmt * mix(0.32, 1.0, tactileAmt)
+      * ((envRad * 0.34 + vec3(0.22) * coatSweep) * F_enter * coatEnvMask
+         + arrisSpecBand * pow(max(0.0001, sideLit), 1.15) * 0.68
+         + ggxSide * (0.18 + 0.82 * inBevel) * 0.42)
+      * mix(1.0, 0.42, silver);
+
+  vec3 surfaceReflection = envRefl + sideInPlaneSpec + arrisCreaseGlint + paperBounceRefl + satinSheen + lensCoatingRefl;
 
   // --- 10. EDGE DIFFRACTION & OUTER POLISHED ARRIS ---
   float coherence = exp(-surfRough * surfRough * 7.5);
@@ -1137,8 +1402,8 @@ void main() {
   vec3 finalSrgb = clamp(toSrgb(opticalToneMap(totalLinear)), 0.0, 1.0);
 
   if (uFullBleed > 0.5 && outerAlpha < 0.999) {
-    vec3 traySrgb = evalBareLacquerSrgb(canvasXy, xy, len, radius, pxPerDp, spanX, n2);
-    gl_FragColor = vec4(mix(traySrgb, finalSrgb, outerAlpha), 1.0);
+    vec3 housingSrgb = evalApertureHousingSrgb(canvasXy, xy, len, radius, pxPerDp, spanX, n2);
+    gl_FragColor = vec4(mix(housingSrgb, finalSrgb, outerAlpha), 1.0);
   } else {
     gl_FragColor = vec4(finalSrgb, outerAlpha);
   }
@@ -1186,6 +1451,8 @@ export const DockGlass: React.FC<DockGlassProps> = ({
   items,
   activeTab,
   theme,
+  cameraName,
+  tactileSurface = true,
   materialComposition,
   chamferFinish,
   glassMaterial,
@@ -1212,6 +1479,8 @@ export const DockGlass: React.FC<DockGlassProps> = ({
       arCoatingEnabled,
       topFaceReflection,
     });
+  const dockFeature: DockSignatureFeature = resolveDockSignatureFeature(theme, cameraName);
+  const lensCoat = resolveLensCoatingSpec(theme, cameraName);
 
   const [webglReady, setWebglReady] = useState<boolean>(true);
   const [displayPos, setDisplayPos] = useState<number>(activeIndex);
@@ -1230,10 +1499,16 @@ export const DockGlass: React.FC<DockGlassProps> = ({
   const tiltReflRef = useRef(tiltReflections);
   const fullBleedRef = useRef(fullBleedBase);
   const fidelityRef = useRef(resolveEvaluationFidelity(isLightweight));
+  const tactileTargetRef = useRef(tactileSurface ? 1.0 : 0.0);
+  const dockFeatureRef = useRef(dockFeature);
+  const lensCoatRef = useRef(lensCoat);
   targetCompRef.current = targetComp;
   tiltReflRef.current = tiltReflections;
   fullBleedRef.current = fullBleedBase;
   fidelityRef.current = resolveEvaluationFidelity(isLightweight);
+  tactileTargetRef.current = tactileSurface ? 1.0 : 0.0;
+  dockFeatureRef.current = dockFeature;
+  lensCoatRef.current = lensCoat;
 
   useEffect(() => {
     if (!draggingRef.current) {
@@ -1306,10 +1581,11 @@ export const DockGlass: React.FC<DockGlassProps> = ({
       shift: gl.getUniformLocation(prog, 'uShift'),
       dockRgb: gl.getUniformLocation(prog, 'uDockRgb'),
       dockGlow: gl.getUniformLocation(prog, 'uDockGlow'),
+      frameRgb: gl.getUniformLocation(prog, 'uFrameRgb'),
+      frameMeta: gl.getUniformLocation(prog, 'uFrameMeta'),
       reflMoveAmt: gl.getUniformLocation(prog, 'uReflMoveAmt'),
       matteAmt: gl.getUniformLocation(prog, 'uMatteAmt'),
       sparkleAmt: gl.getUniformLocation(prog, 'uSparkleAmt'),
-      plateShiftPx: gl.getUniformLocation(prog, 'uPlateShiftPx'),
       tilt: gl.getUniformLocation(prog, 'uTilt'),
       glassIor: gl.getUniformLocation(prog, 'uGlassIor'),
       glassSigma: gl.getUniformLocation(prog, 'uGlassSigma'),
@@ -1328,6 +1604,10 @@ export const DockGlass: React.FC<DockGlassProps> = ({
       geom: gl.getUniformLocation(prog, 'uGeom'),
       pigmentMeta: gl.getUniformLocation(prog, 'uPigmentMeta'),
       ageing: gl.getUniformLocation(prog, 'uAgeing'),
+      featureMeta: gl.getUniformLocation(prog, 'uFeatureMeta'),
+      lensCoatPrimary: gl.getUniformLocation(prog, 'uLensCoatPrimary'),
+      lensCoatGrazing: gl.getUniformLocation(prog, 'uLensCoatGrazing'),
+      lensCoatAmt: gl.getUniformLocation(prog, 'uLensCoatAmt'),
     };
 
     const pigmentTex = createSolidTexture(gl, 110, 27, 43);
@@ -1388,6 +1668,19 @@ export const DockGlass: React.FC<DockGlassProps> = ({
     let raf = 0;
     let lastTs = performance.now();
     let currentComp: CameraMaterialComposition | null = null;
+    const curFeat = {
+      tactile: tactileTargetRef.current,
+      cloth: dockFeatureRef.current === 'cloth_fabric' ? 1.0 : 0.0,
+      machined: dockFeatureRef.current === 'machined_sheen' ? 1.0 : 0.0,
+      selenium: dockFeatureRef.current === 'selenium_cell' ? 1.0 : 0.0,
+      pR: lensCoatRef.current.primaryRgb[0],
+      pG: lensCoatRef.current.primaryRgb[1],
+      pB: lensCoatRef.current.primaryRgb[2],
+      gR: lensCoatRef.current.grazingRgb[0],
+      gG: lensCoatRef.current.grazingRgb[1],
+      gB: lensCoatRef.current.grazingRgb[2],
+      coatAmt: lensCoatRef.current.strength,
+    };
 
     const frame = (ts: number) => {
       if (disposed) return;
@@ -1430,10 +1723,21 @@ export const DockGlass: React.FC<DockGlassProps> = ({
       const glowG = Math.max(0.04, Math.min(0.32, dg * 0.42 + 0.11));
       const glowB = Math.max(0.03, Math.min(0.30, db * 0.42 + 0.05));
 
-      const radius = dockCssH * 0.5;
-      const inset = radius * 0.1875;
-      const cellW = (dockCssW - 2 * inset) / items.length;
-      const plateShiftPx = (currentPosRef.current - 2.0) * cellW * 0.22;
+      // Machined outer housing bezel around the recessed optical window:
+      // Uses the camera's deck metal when header is a dark selenium cell (e.g. Retina Reflex III),
+      // otherwise uses the camera's own header chassis tone (satin chrome, champagne, titanium, black anodized).
+      const useDeckFrame = comp.header.microstructure.seleniumGrid > 0.3;
+      const [rawFr, rawFg, rawFb] = useDeckFrame ? comp.deck.pigmentation.diffuseRgb : comp.headerRgb;
+      const frameScale = useDeckFrame ? 0.94 : 0.92;
+      const frameR = Math.max(0.08, Math.min(0.86, rawFr * frameScale));
+      const frameG = Math.max(0.08, Math.min(0.86, rawFg * frameScale));
+      const frameB = Math.max(0.08, Math.min(0.86, rawFb * frameScale));
+      const frameMetalW = useDeckFrame
+        ? comp.deck.ageing.metallicWeight
+        : comp.header.ageing.metallicWeight;
+      const frameRough = useDeckFrame
+        ? comp.deck.finish.roughness
+        : comp.header.finish.roughness;
 
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
@@ -1453,10 +1757,11 @@ export const DockGlass: React.FC<DockGlassProps> = ({
       gl.uniform1f(uLoc.shift, currentPosRef.current);
       gl.uniform3f(uLoc.dockRgb, dr, dg, db);
       gl.uniform3f(uLoc.dockGlow, glowR, glowG, glowB);
+      gl.uniform3f(uLoc.frameRgb, frameR, frameG, frameB);
+      gl.uniform2f(uLoc.frameMeta, frameMetalW, frameRough);
       gl.uniform1f(uLoc.reflMoveAmt, tiltReflRef.current ? 1.0 : 0.0);
       gl.uniform1f(uLoc.matteAmt, comp.glass.chamferMatte);
       gl.uniform1f(uLoc.sparkleAmt, 1.0);
-      gl.uniform1f(uLoc.plateShiftPx, plateShiftPx);
       gl.uniform2f(uLoc.tilt, tilt.x, tilt.y);
       gl.uniform3f(uLoc.glassIor, comp.glass.iorRgb[0], comp.glass.iorRgb[1], comp.glass.iorRgb[2]);
       gl.uniform3f(uLoc.glassSigma, comp.glass.sigmaRgb[0], comp.glass.sigmaRgb[1], comp.glass.sigmaRgb[2]);
@@ -1475,7 +1780,26 @@ export const DockGlass: React.FC<DockGlassProps> = ({
       gl.uniform4f(uLoc.coating, packed.coating[0], packed.coating[1], packed.coating[2], packed.coating[3]);
       gl.uniform4f(uLoc.geom, packed.geom[0], packed.geom[1], packed.geom[2], packed.geom[3]);
       gl.uniform4f(uLoc.pigmentMeta, packed.pigmentMeta[0], packed.pigmentMeta[1], packed.pigmentMeta[2], packed.pigmentMeta[3]);
+      const featAlpha = 1 - Math.exp(-dt * 6.5);
+      const featKind = dockFeatureRef.current;
+      const coatTarget = lensCoatRef.current;
+      curFeat.tactile += (tactileTargetRef.current - curFeat.tactile) * featAlpha;
+      curFeat.cloth += ((featKind === 'cloth_fabric' ? 1.0 : 0.0) - curFeat.cloth) * featAlpha;
+      curFeat.machined += ((featKind === 'machined_sheen' ? 1.0 : 0.0) - curFeat.machined) * featAlpha;
+      curFeat.selenium += ((featKind === 'selenium_cell' ? 1.0 : 0.0) - curFeat.selenium) * featAlpha;
+      curFeat.pR += (coatTarget.primaryRgb[0] - curFeat.pR) * featAlpha;
+      curFeat.pG += (coatTarget.primaryRgb[1] - curFeat.pG) * featAlpha;
+      curFeat.pB += (coatTarget.primaryRgb[2] - curFeat.pB) * featAlpha;
+      curFeat.gR += (coatTarget.grazingRgb[0] - curFeat.gR) * featAlpha;
+      curFeat.gG += (coatTarget.grazingRgb[1] - curFeat.gG) * featAlpha;
+      curFeat.gB += (coatTarget.grazingRgb[2] - curFeat.gB) * featAlpha;
+      curFeat.coatAmt += (coatTarget.strength - curFeat.coatAmt) * featAlpha;
+
       gl.uniform4f(uLoc.ageing, packed.ageing[0], packed.ageing[1], packed.ageing[2], packed.ageing[3]);
+      gl.uniform4f(uLoc.featureMeta, curFeat.tactile, curFeat.cloth, curFeat.machined, curFeat.selenium);
+      gl.uniform3f(uLoc.lensCoatPrimary, curFeat.pR, curFeat.pG, curFeat.pB);
+      gl.uniform3f(uLoc.lensCoatGrazing, curFeat.gR, curFeat.gG, curFeat.gB);
+      gl.uniform1f(uLoc.lensCoatAmt, curFeat.coatAmt);
 
       gl.drawArrays(gl.TRIANGLES, 0, 6);
       raf = requestAnimationFrame(frame);

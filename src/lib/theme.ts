@@ -6,6 +6,7 @@ import {
   StudioLightKind,
   ThemeSpec,
 } from '../types/rollbook';
+import { resolveCameraCustomization } from './cameraCustomizations';
 
 export const LIGHTWEIGHT_THEME_ID = 'field_draft';
 
@@ -49,7 +50,7 @@ export const THEME_PRESETS: ThemeSpec[] = [
     name: 'Heritage Oxblood',
     subtitle: 'Mineral celadon-sage lacquer, deep oxblood glass dock & warm parchment',
     dockHex: '#4E131F',
-    headerHex: '#6B8F83',
+    headerHex: '#7AA093',
     paperHex: '#F5F3EB',
     accentHex: '#255751',
     highlightHex: '#6A1F2E',
@@ -85,7 +86,7 @@ export const THEME_PRESETS: ThemeSpec[] = [
     name: 'Petrol & Stone',
     subtitle: 'Deep maritime petrol glass dock, cool slate-stone enamel & mist mineral sheet',
     dockHex: '#143A40',
-    headerHex: '#7B8A8B',
+    headerHex: '#435C60',
     paperHex: '#EDF1F1',
     accentHex: '#195259',
     highlightHex: '#6B2638',
@@ -103,7 +104,7 @@ export const THEME_PRESETS: ThemeSpec[] = [
     name: 'Racing Green & Brass',
     subtitle: 'British racing green glass dock, aged camera brass header & botanical vellum',
     dockHex: '#143A28',
-    headerHex: '#BA965C',
+    headerHex: '#C5A369',
     paperHex: '#F2F0E6',
     accentHex: '#1B5137',
     highlightHex: '#7B4A1B',
@@ -121,7 +122,7 @@ export const THEME_PRESETS: ThemeSpec[] = [
     name: 'Darkroom Graphite',
     subtitle: 'Anodized slate-graphite dock, neutral fiber-base canvas & safelight ruby',
     dockHex: '#20252A',
-    headerHex: '#6F777E',
+    headerHex: '#4A5259',
     paperHex: '#EAECEE',
     accentHex: '#2C3A45',
     highlightHex: '#842231',
@@ -137,9 +138,9 @@ export const THEME_PRESETS: ThemeSpec[] = [
   {
     id: 'royal_amethyst',
     name: 'Royal Amethyst',
-    subtitle: 'Imperial plum glass dock, warm champagne-taupe enamel & soft alabaster',
+    subtitle: 'Imperial plum glass dock, deep amethyst-taupe enamel & soft alabaster',
     dockHex: '#3D1836',
-    headerHex: '#98898A',
+    headerHex: '#59495C',
     paperHex: '#F4EFF2',
     accentHex: '#522B56',
     highlightHex: '#7C244A',
@@ -193,7 +194,7 @@ export const THEME_PRESETS: ThemeSpec[] = [
     name: 'Fujifilm Velvia 50',
     subtitle: 'Emerald canister lacquer, E-6 slide-mount plum dock & crisp light-table surface',
     dockHex: '#2A173B',
-    headerHex: '#3F6E4E',
+    headerHex: '#335E42',
     paperHex: '#EDF3EF',
     accentHex: '#195B3A',
     highlightHex: '#7E1F52',
@@ -211,7 +212,7 @@ export const THEME_PRESETS: ThemeSpec[] = [
     name: 'CineStill 800T',
     subtitle: 'Tungsten steel-cyan top plate, midnight street dock & red halation highlights',
     dockHex: '#13222D',
-    headerHex: '#516E7C',
+    headerHex: '#3C5866',
     paperHex: '#EBF0F3',
     accentHex: '#194C5F',
     highlightHex: '#99251F',
@@ -306,46 +307,46 @@ export const CAMERA_MATERIAL_EDITIONS: Record<string, ThemeSpec> = {
   },
   auto_knurled_brass: {
     id: 'auto_knurled_brass',
-    name: 'Lathe-Turned Dial & Diamond Knurl',
-    subtitle: 'Concentric spun nickel-brass shutter dial & cross-hatched blued steel barrel',
-    dockHex: '#1D2126',
-    headerHex: '#C4AA7B',
-    paperHex: '#F1ECE0',
-    accentHex: '#2A3E4A',
-    highlightHex: '#7C451A',
+    name: 'Precision Satin Silver & Knurled Dial',
+    subtitle: 'High-precision electroplated satin silver chrome, lathe-turned shutter dial & vulcanite',
+    dockHex: '#181A1C',
+    headerHex: '#D4D7DA',
+    paperHex: '#EFEFEF',
+    accentHex: '#2A3E4E',
+    highlightHex: '#8E2822',
     headerSubstrate: 'knurled_dial',
-    dockSubstrate: 'knurled_metal',
+    dockSubstrate: 'vulcanite',
     defaultGlass: 'crown',
     defaultChamfer: 'glossy',
-    defaultArCoating: false,
-    studioLight: 'bench_lamp',
+    defaultArCoating: true,
+    studioLight: 'northlight',
     hardwareProfile: 'knurled_knobs',
-    opticsBadge: 'Turned Brass · Knurled · Crown',
+    opticsBadge: 'Satin Silver · Knurled · Crown',
   },
   auto_brassed_lacquer: {
     id: 'auto_brassed_lacquer',
-    name: 'Brassed Black Lacquer & Bakelite',
-    subtitle: 'Hand-rubbed black enamel worn to CuZn37 brass edges & molded Bakelite',
-    dockHex: '#1A1715',
-    headerHex: '#1E1D1B',
-    paperHex: '#EFEAE0',
-    accentHex: '#634317',
-    highlightHex: '#7D2622',
+    name: 'Jet Black Lacquer & Pebble Leatherette',
+    subtitle: 'Hand-rubbed black enamel over solid brass, crisp satin sheen & fine pebble leatherette',
+    dockHex: '#18191B',
+    headerHex: '#1C1D1F',
+    paperHex: '#EFEFED',
+    accentHex: '#333C46',
+    highlightHex: '#922620',
     headerSubstrate: 'brassed_lacquer',
-    dockSubstrate: 'bakelite',
+    dockSubstrate: 'vulcanite',
     defaultGlass: 'flint',
     defaultChamfer: 'glossy',
-    defaultArCoating: false,
-    studioLight: 'golden',
+    defaultArCoating: true,
+    studioLight: 'daylight',
     hardwareProfile: 'brassed_rangefinder',
-    opticsBadge: 'Black Lacquer · Brassed · Flint',
+    opticsBadge: 'Black Enamel · Pebble · Flint',
   },
   auto_titanium_precision: {
     id: 'auto_titanium_precision',
     name: 'Grade-5 Titanium & Sapphire',
     subtitle: 'Bead-blasted Ti-6Al-4V chassis, micro-blasted anodized slate & sapphire glass',
     dockHex: '#1F252B',
-    headerHex: '#ACA8A0',
+    headerHex: '#BCB8B0',
     paperHex: '#ECEEF0',
     accentHex: '#294052',
     highlightHex: '#7A3628',
@@ -401,6 +402,25 @@ export const CAMERA_MATERIAL_EDITIONS: Record<string, ThemeSpec> = {
  * to its historically & metallurgically authentic automatic material edition.
  */
 export function resolveCameraMaterialTheme(
+  camera: Pick<Camera, 'name' | 'format' | 'digital'> | null | undefined,
+): ThemeSpec {
+  const base = resolveBaseCameraEdition(camera);
+  const custom = resolveCameraCustomization(camera);
+  if (!custom) return base;
+  return {
+    ...base,
+    subtitle: custom.subtitle ?? base.subtitle,
+    opticsBadge: custom.opticsBadge ?? base.opticsBadge,
+    dockHex: custom.palette?.dockHex ?? base.dockHex,
+    headerHex: custom.palette?.headerHex ?? base.headerHex,
+    paperHex: custom.palette?.paperHex ?? base.paperHex,
+    accentHex: custom.palette?.accentHex ?? base.accentHex,
+    highlightHex: custom.palette?.highlightHex ?? base.highlightHex,
+    studioLight: custom.palette?.studioLight ?? base.studioLight,
+  };
+}
+
+function resolveBaseCameraEdition(
   camera: Pick<Camera, 'name' | 'format' | 'digital'> | null | undefined,
 ): ThemeSpec {
   if (!camera) return CAMERA_MATERIAL_EDITIONS.auto_satin_chrome_slr;
@@ -809,7 +829,11 @@ export function deriveReadableInk(paperHex: string): string {
 }
 
 export function deriveHeaderInk(headerHex: string): string {
-  return relativeLuminance(headerHex) > 0.38 ? '#181D1C' : '#F7F6F1';
+  const darkInk = mixHex('#111716', headerHex, 0.10);
+  const lightInk = '#F7F5EE';
+  return contrastRatio(headerHex, darkInk) >= contrastRatio(headerHex, lightInk)
+    ? darkInk
+    : lightInk;
 }
 
 export function mixHex(hexA: string, hexB: string, t: number): string {
@@ -843,11 +867,561 @@ export function deriveThemeTokens(spec: ThemeSpec): DerivedThemeTokens {
   };
 }
 
-export function applyThemeToDocument(spec: ThemeSpec): void {
+export interface CameraCoveringSpec {
+  isRubber: boolean;
+  coveringHex: string;
+  pebbleScale: number;
+  hideStretch: number;
+  ribAmount: number;
+  gloss: number;
+}
+
+export interface PanelMetalSpec {
+  kind: 'satin_silver' | 'champagne_al' | 'cast_al' | 'titanium' | 'black_enamel' | 'matte_magnesium' | 'painted_enamel';
+  topHex: string;
+  midHex: string;
+  botHex: string;
+  inkHex: string;
+  inkMutedHex: string;
+  borderRgba: string;
+  specRgba: string;
+  activeTopHex: string;
+  activeBotHex: string;
+  activeInkHex: string;
+}
+
+export type DockSignatureFeature =
+  | 'metallic_paint'
+  | 'leatherette'
+  | 'machined_sheen'
+  | 'cloth_fabric'
+  | 'selenium_cell'
+  | 'weathered_metal'
+  | 'elastomer_rubber';
+
+export interface LensCoatingSpec {
+  primaryRgb: [number, number, number];
+  grazingRgb: [number, number, number];
+  strength: number;
+  label: string;
+}
+
+/**
+ * Resolves the authentic camera body covering (rubber or leatherette) for the top panel.
+ */
+export function resolveCameraCovering(
+  spec: ThemeSpec,
+  cameraName?: string | null,
+): CameraCoveringSpec {
+  const n = (cameraName ?? '').toLowerCase();
+
+  // Manual preset themes: cohesive dyed leatherette matching the theme's signature color
+  if (!spec.id.startsWith('auto_')) {
+    const deepTint = mixHex(spec.dockHex, '#181A1C', 0.42);
+    const isDarkGraphite = spec.id === 'darkroom_graphite' || spec.id === 'film_ilford_hp5';
+    return {
+      isRubber: isDarkGraphite,
+      coveringHex: isDarkGraphite ? '#1E2226' : deepTint,
+      pebbleScale: isDarkGraphite ? 1.38 : 0.94,
+      hideStretch: isDarkGraphite ? 0.0 : 0.16,
+      ribAmount: isDarkGraphite ? 0.18 : 0.0,
+      gloss: isDarkGraphite ? 0.24 : 0.40,
+    };
+  }
+
+  // Modern electronic & magnesium bodies -> real matte moulded EPDM grip rubber
+  if (
+    spec.id === 'auto_magnesium_electronic' ||
+    n.includes('eos') ||
+    n.includes('elan ii') ||
+    n.includes('nikon f4') ||
+    n.includes('nikon f5') ||
+    n.includes('nikon f6') ||
+    n.includes('nikon f65') ||
+    n.includes('nikon f75') ||
+    n.includes('nikon f80') ||
+    n.includes('nikon f90') ||
+    n.includes('nikon f100') ||
+    n.includes('nikon d') ||
+    n.includes('nikon z') ||
+    n.includes('dynax') ||
+    n.includes('nikonos') ||
+    n.includes('sony') ||
+    n.includes('lumix') ||
+    n.includes('om-d') ||
+    n.includes('om system') ||
+    n.includes('leica q') ||
+    n.includes('leica sl') ||
+    n.includes('powershot')
+  ) {
+    const hasRibs =
+      n.includes('eos 50e') ||
+      n.includes('elan ii') ||
+      n.includes('eos 30') ||
+      n.includes('dynax') ||
+      n.includes('nikonos');
+    return {
+      isRubber: true,
+      coveringHex: n.includes('nikonos') ? '#181C20' : '#1E2024',
+      pebbleScale: 1.48,
+      hideStretch: 0.0,
+      ribAmount: hasRibs ? 0.62 : 0.16,
+      gloss: 0.22,
+    };
+  }
+
+  // Hard Wetzlar / Tokyo vulcanite (Leica M2/M3/M4, Nikon F/F2, Zorki, FED)
+  if (
+    n.includes('leica m2') ||
+    n.includes('leica m3') ||
+    n.includes('leica m4') ||
+    n === 'nikon f' ||
+    n.includes('nikon f2') ||
+    n.includes('zorki') ||
+    n.includes('fed')
+  ) {
+    return {
+      isRubber: false,
+      coveringHex: '#181A1C',
+      pebbleScale: 1.12,
+      hideStretch: 0.08,
+      ribAmount: 0.0,
+      gloss: 0.58,
+    };
+  }
+
+  // Kodak Retina Reflex III / Stuttgart Morocco tight uniform pebble leatherette
+  if (n.includes('retina') || n.includes('vitessa') || n.includes('contaflex') || n.includes('rollei 35')) {
+    return {
+      isRubber: false,
+      coveringHex: '#1C1D1F',
+      pebbleScale: 0.96,
+      hideStretch: 0.14,
+      ribAmount: 0.0,
+      gloss: 0.42,
+    };
+  }
+
+  // Deep-valley coarse Moroccan leatherette (Hasselblad, Mamiya RB/RZ/C330, Pentax 67, Bronica, Argus)
+  if (
+    n.includes('hasselblad') ||
+    n.includes('mamiya') ||
+    n.includes('pentax 67') ||
+    n.includes('bronica') ||
+    n.includes('argus')
+  ) {
+    return {
+      isRubber: false,
+      coveringHex: '#1A1C1E',
+      pebbleScale: 0.70,
+      hideStretch: 0.16,
+      ribAmount: 0.0,
+      gloss: 0.36,
+    };
+  }
+
+  // Supple fine calfskin / baby-elephant creased leatherette (Rolleiflex, Pentax 17, Contax, Fujifilm X, Leica M6/MP)
+  if (
+    n.includes('rolleiflex') ||
+    n.includes('rolleicord') ||
+    n.includes('pentax 17') ||
+    n.includes('contax') ||
+    n.includes('x100') ||
+    n.includes('x-pro') ||
+    n.includes('leica m6') ||
+    n.includes('leica mp') ||
+    n.includes('leica m-a')
+  ) {
+    return {
+      isRubber: false,
+      coveringHex: n.includes('rolleiflex') ? '#1D1B19' : '#1D1F21',
+      pebbleScale: n.includes('rolleiflex') ? 1.18 : 1.02,
+      hideStretch: n.includes('pentax 17') || n.includes('contax') ? 0.54 : 0.28,
+      ribAmount: 0.0,
+      gloss: 0.44,
+    };
+  }
+
+  // Classic Japanese fine shallow pebble leatherette (AE-1, OM-1/2, K1000, Spotmatic, X-700, FM2, F3, Mercury)
+  return {
+    isRubber: false,
+    coveringHex: '#1B1D1F',
+    pebbleScale: 1.14,
+    hideStretch: 0.14,
+    ribAmount: 0.0,
+    gloss: 0.38,
+  };
+}
+
+/**
+ * Resolves the authentic machined, die-cast, or painted camera paneling finish
+ * used for carousels, buttons, and metering app controls on Today & Meter.
+ */
+export function resolvePanelMetalSpec(
+  spec: ThemeSpec,
+  cameraName?: string | null,
+): PanelMetalSpec {
+  const n = (cameraName ?? '').toLowerCase();
+  const pickInk = (bg: string): [string, string] => {
+    const dark = '#15191C';
+    const light = '#F5F4EE';
+    const useDark = contrastRatio(bg, dark) >= contrastRatio(bg, light);
+    return useDark ? [dark, '#434B50'] : [light, '#C8CDD2'];
+  };
+  const makePanel = (
+    kind: PanelMetalSpec['kind'],
+    topHex: string,
+    midHex: string,
+    botHex: string,
+    borderRgba: string,
+    specRgba: string,
+  ): PanelMetalSpec => {
+    const [inkHex, inkMutedHex] = pickInk(midHex);
+    const activeTopHex = mixHex(spec.accentHex, '#FFFFFF', 0.08);
+    const activeBotHex = mixHex(spec.accentHex, '#0B0D0F', 0.20);
+    const [activeInkHex] = pickInk(spec.accentHex);
+    return {
+      kind,
+      topHex,
+      midHex,
+      botHex,
+      inkHex,
+      inkMutedHex,
+      borderRgba,
+      specRgba,
+      activeTopHex,
+      activeBotHex,
+      activeInkHex,
+    };
+  };
+
+  // Manual themes: derive machined/painted paneling directly from theme headerHex,
+  // automatically guarding against the WCAG mid-tone dead zone for any preset or custom hex
+  if (!spec.id.startsWith('auto_')) {
+    const rawMid = mixHex(spec.headerHex, '#FFFFFF', 0.06);
+    const bestCr = Math.max(contrastRatio(rawMid, '#111716'), contrastRatio(rawMid, '#F7F5EE'));
+    const midHex =
+      bestCr >= 5.8
+        ? rawMid
+        : relativeLuminance(rawMid) < 0.22
+        ? mixHex(rawMid, '#16191D', 0.36)
+        : mixHex(rawMid, '#F1F2EE', 0.42);
+    const topHex = mixHex(midHex, '#FFFFFF', 0.16);
+    const botHex = mixHex(midHex, '#121518', 0.14);
+    const isLight = relativeLuminance(midHex) > 0.32;
+    return makePanel(
+      spec.headerSubstrate === 'chrome' ? 'satin_silver' : 'painted_enamel',
+      topHex,
+      midHex,
+      botHex,
+      isLight ? 'rgba(20, 26, 30, 0.24)' : 'rgba(255, 255, 255, 0.18)',
+      isLight ? 'rgba(255, 255, 255, 0.78)' : 'rgba(255, 255, 255, 0.24)',
+    );
+  }
+
+  // Champagne-silver anodized aluminium (Canon EOS 50e / Elan II, Klasse)
+  if (n.includes('eos 50e') || n.includes('elan ii') || n.includes('klasse')) {
+    return makePanel(
+      'champagne_al',
+      '#DFD9CE',
+      '#CEC7BA',
+      '#B9B2A4',
+      'rgba(32, 28, 22, 0.28)',
+      'rgba(255, 252, 244, 0.80)',
+    );
+  }
+
+  // Tumbled die-cast oxidized aluminium (Univex Mercury II CX, Zorki, FED, Zenit, Argus)
+  if (spec.id === 'auto_mercury_cx_ii' || n.includes('mercury') || n.includes('zorki') || n.includes('fed') || n.includes('argus')) {
+    return makePanel(
+      'cast_al',
+      '#D1CEC6',
+      '#BFBCB3',
+      '#ABA89E',
+      'rgba(28, 32, 34, 0.30)',
+      'rgba(252, 251, 246, 0.72)',
+    );
+  }
+
+  // Bead-blasted Grade-5 Titanium (Contax G/T/645, OM-4 Ti, Nikon 35Ti/28Ti, TC-1, Hasselblad X, Fujifilm X100/X-Pro)
+  if (
+    (spec.id === 'auto_titanium_precision' &&
+      !n.includes('hexar') &&
+      !n.includes('nikonos') &&
+      !n.includes('leica q') &&
+      !n.includes('leica sl')) ||
+    n.includes('contax') ||
+    n.includes('35ti') ||
+    n.includes('28ti') ||
+    n.includes('om-4') ||
+    n.includes('titanium')
+  ) {
+    return makePanel(
+      'titanium',
+      '#CFCBC2',
+      '#BCB7AD',
+      '#A7A298',
+      'rgba(34, 42, 48, 0.30)',
+      'rgba(250, 252, 255, 0.74)',
+    );
+  }
+
+  // Hand-rubbed black painted enamel over brass (Leica M6/MP/M-A, Nikon F3, Canon F-1/A-1, Mamiya, Pentax 67, Hasselblad 503, X-700)
+  if (spec.id === 'auto_brassed_lacquer') {
+    return makePanel(
+      'black_enamel',
+      '#303338',
+      '#222428',
+      '#17191C',
+      'rgba(210, 174, 108, 0.30)',
+      'rgba(255, 248, 232, 0.22)',
+    );
+  }
+
+  // Micro-blasted matte black magnesium alloy (EOS 30, Nikon F80/F100/F5, Dynax 7, Hexar, Nikonos, Leica Q/SL, Pentax 17, Digital)
+  if (
+    spec.id === 'auto_magnesium_electronic' ||
+    n.includes('eos 30') ||
+    n.includes('nikon f80') ||
+    n.includes('dynax 7') ||
+    n.includes('hexar') ||
+    n.includes('nikonos') ||
+    n.includes('leica q') ||
+    n.includes('leica sl') ||
+    n.includes('pentax 17')
+  ) {
+    return makePanel(
+      'matte_magnesium',
+      '#353A42',
+      '#272C33',
+      '#1D2127',
+      'rgba(218, 226, 236, 0.20)',
+      'rgba(232, 240, 250, 0.22)',
+    );
+  }
+
+  // High-precision electroplated satin silver chrome (Leica M3/M2, Nikon F/F2/FM2, Retina Reflex III, Rolleiflex, Hasselblad 500, Pen F, Spotmatic, K1000, AE-1, OM-1)
+  return makePanel(
+    'satin_silver',
+    '#E5E8EC',
+    '#D4D8DC',
+    '#C0C6CC',
+    'rgba(22, 28, 34, 0.26)',
+    'rgba(255, 255, 255, 0.88)',
+  );
+}
+
+/**
+ * Selects the single signature aesthetic feature displayed inside the bottom viewing window
+ * for each camera (cloth shutter fabric, high-sheen machined silver, selenium photocell,
+ * weathered cast alloy, metallic paint, elastomer rubber, or camera leatherette).
+ */
+export function resolveDockSignatureFeature(
+  spec: ThemeSpec,
+  cameraName?: string | null,
+): DockSignatureFeature {
+  const n = (cameraName ?? '').toLowerCase();
+  if (!spec.id.startsWith('auto_')) {
+    return spec.dockSubstrate === 'vulcanite' ? 'leatherette' : 'metallic_paint';
+  }
+  if (n.includes('retina') || n.includes('trip 35') || n.includes('pen ee') || n.includes('vitessa') || n.includes('contaflex')) {
+    return 'selenium_cell';
+  }
+  if (n.includes('mercury') || n.includes('argus')) {
+    return 'weathered_metal';
+  }
+  // Iconic rubberized woven-cloth focal-plane shutter cameras
+  if (
+    n.includes('om-1') ||
+    n.includes('om-2') ||
+    n.includes('spotmatic') ||
+    n.includes('k1000') ||
+    n.includes('pentax mx') ||
+    n.includes('srt 101') ||
+    n.includes('leica m4') ||
+    n.includes('zorki') ||
+    n.includes('fed') ||
+    n.includes('ae-1')
+  ) {
+    return 'cloth_fabric';
+  }
+  // High-precision machined satin metallic sheen showcase
+  if (
+    n.includes('leica m3') ||
+    n.includes('leica m2') ||
+    n === 'nikon f' ||
+    n.includes('nikon f2') ||
+    n.includes('pen f') ||
+    n.includes('contax') ||
+    n.includes('35ti') ||
+    n.includes('28ti') ||
+    n.includes('om-4') ||
+    n.includes('eos 50e') ||
+    n.includes('elan ii') ||
+    n.includes('rollei 35')
+  ) {
+    return 'machined_sheen';
+  }
+  // Hand-rubbed metallic enamel / black lacquer
+  if (
+    n.includes('leica mp') ||
+    n.includes('leica m6') ||
+    n.includes('leica m-a') ||
+    n.includes('nikon f3') ||
+    n.includes('canon f-1') ||
+    n.includes('fm3a')
+  ) {
+    return 'metallic_paint';
+  }
+  // Moulded elastomer grip rubber
+  if (
+    spec.id === 'auto_magnesium_electronic' ||
+    n.includes('eos 30') ||
+    n.includes('nikon f80') ||
+    n.includes('dynax') ||
+    n.includes('nikonos')
+  ) {
+    return 'elastomer_rubber';
+  }
+  // Tactile leatherette showcase (Rolleiflex, Hasselblad, Mamiya, Pentax 67, X-700, Pentax 17, etc.)
+  return 'leatherette';
+}
+
+/**
+ * Resolves the distinctive optical lens anti-reflective coating reflection colors
+ * of each camera's iconic lens line (Zeiss T*, Leitz, Nikkor NIC, Canon S.S.C., SMC Pentax,
+ * Zuiko, Rokkor, Schneider-Kreuznach, Super EBC Fujinon, Sekor, vintage MgF₂).
+ */
+export function resolveLensCoatingSpec(
+  spec: ThemeSpec,
+  cameraName?: string | null,
+): LensCoatingSpec {
+  const n = (cameraName ?? '').toLowerCase();
+
+  if (n.includes('contax') || n.includes('hasselblad') || n.includes('rolleiflex') || n.includes('rollei 35') || n.includes('contaflex')) {
+    return {
+      primaryRgb: [0.22, 0.88, 0.56], // Zeiss T* emerald
+      grazingRgb: [0.88, 0.30, 0.72], // Zeiss T* magenta shift
+      strength: 0.92,
+      label: 'Carl Zeiss T*',
+    };
+  }
+  if (n.includes('leica')) {
+    return {
+      primaryRgb: [0.86, 0.58, 0.92], // Leitz Summicron violet-magenta
+      grazingRgb: [0.94, 0.72, 0.38], // warm Leitz amber flare
+      strength: 0.88,
+      label: 'Leitz Wetzlar MC',
+    };
+  }
+  if (n.includes('retina') || n.includes('vitessa')) {
+    return {
+      primaryRgb: [0.92, 0.72, 0.36], // Schneider-Kreuznach Xenon warm amber
+      grazingRgb: [0.36, 0.50, 0.96], // deep indigo single/dual coat
+      strength: 0.86,
+      label: 'Schneider-Kreuznach',
+    };
+  }
+  if (n.includes('nikon') || n.includes('nikonos')) {
+    return {
+      primaryRgb: [0.20, 0.80, 0.76], // Nikkor NIC emerald-teal
+      grazingRgb: [0.92, 0.68, 0.32], // Nikkor amber shift
+      strength: 0.88,
+      label: 'Nikkor NIC',
+    };
+  }
+  if (n.includes('canon') || n.includes('eos') || n.includes('elan') || n.includes('ae-1') || n.includes('ftb') || n.includes('f-1') || n.includes('a-1')) {
+    return {
+      primaryRgb: [0.90, 0.32, 0.56], // Canon S.S.C. ruby-magenta
+      grazingRgb: [0.24, 0.82, 0.76], // Canon cyan-emerald shift
+      strength: 0.90,
+      label: 'Canon S.S.C.',
+    };
+  }
+  if (n.includes('pentax') || n.includes('spotmatic') || n.includes('k1000') || n.includes('me super') || n.includes('super a')) {
+    return {
+      primaryRgb: [0.18, 0.88, 0.46], // SMC Pentax / Takumar emerald green
+      grazingRgb: [0.76, 0.42, 0.90], // SMC violet shift
+      strength: 0.92,
+      label: 'SMC Pentax',
+    };
+  }
+  if (n.includes('olympus') || n.includes('om-') || n.includes('pen ') || n.includes('trip 35') || n.includes('mju') || n.includes('xa')) {
+    return {
+      primaryRgb: [0.34, 0.56, 0.98], // Zuiko cobalt blue
+      grazingRgb: [0.72, 0.38, 0.92], // Zuiko violet shift
+      strength: 0.88,
+      label: 'Zuiko MC',
+    };
+  }
+  if (n.includes('minolta') || n.includes('srt') || n.includes('x-700') || n.includes('x-500') || n.includes('xd-7') || n.includes('dynax') || n.includes('tc-1')) {
+    return {
+      primaryRgb: [0.34, 0.86, 0.44], // Rokkor Achromatic emerald-green
+      grazingRgb: [0.92, 0.74, 0.30], // Rokkor golden-amber shift
+      strength: 0.90,
+      label: 'Rokkor Achromatic',
+    };
+  }
+  if (n.includes('mamiya')) {
+    return {
+      primaryRgb: [0.80, 0.40, 0.88], // Mamiya-Sekor violet-magenta
+      grazingRgb: [0.92, 0.68, 0.38], // warm amber
+      strength: 0.86,
+      label: 'Mamiya-Sekor',
+    };
+  }
+  if (n.includes('fuji') || n.includes('x100') || n.includes('x-pro') || n.includes('gfx') || n.includes('gw690') || n.includes('klasse')) {
+    return {
+      primaryRgb: [0.22, 0.86, 0.84], // Super EBC Fujinon cyan-aqua
+      grazingRgb: [0.30, 0.88, 0.50], // emerald shift
+      strength: 0.90,
+      label: 'Super EBC Fujinon',
+    };
+  }
+  if (n.includes('konica') || n.includes('hexar') || n.includes('auto s2')) {
+    return {
+      primaryRgb: [0.32, 0.74, 0.88], // Hexanon teal-blue
+      grazingRgb: [0.76, 0.44, 0.90], // violet shift
+      strength: 0.84,
+      label: 'Hexanon AR',
+    };
+  }
+  if (n.includes('mercury') || n.includes('argus') || n.includes('zorki') || n.includes('fed') || n.includes('zenit')) {
+    return {
+      primaryRgb: [0.84, 0.76, 0.54], // Vintage straw-amber MgF₂
+      grazingRgb: [0.46, 0.64, 0.94], // pale blue single-coat
+      strength: 0.72,
+      label: 'Single-Layer MgF₂',
+    };
+  }
+
+  // Manual theme cohesive optical AR tint derived from highlight & accent
+  const [hr, hg, hb] = hexToRgb(spec.highlightHex);
+  const [ar, ag, ab] = hexToRgb(spec.accentHex);
+  const norm = (r: number, g: number, b: number): [number, number, number] => {
+    const m = Math.max(1, r, g, b);
+    return [
+      Math.min(0.95, (r / m) * 0.72 + 0.20),
+      Math.min(0.95, (g / m) * 0.72 + 0.20),
+      Math.min(0.95, (b / m) * 0.72 + 0.20),
+    ];
+  };
+  return {
+    primaryRgb: norm(hr, hg, hb),
+    grazingRgb: norm(ar, ag, ab),
+    strength: spec.defaultArCoating ? 0.78 : 0.48,
+    label: 'Optical MgF₂',
+  };
+}
+
+export function applyThemeToDocument(spec: ThemeSpec, cameraName?: string | null): void {
   const root = document.documentElement;
   const ink = deriveReadableInk(spec.paperHex);
   const headerInk = deriveHeaderInk(spec.headerHex);
-  const inkMuted = mixHex(ink, spec.paperHex, 0.36);
+  const covering = resolveCameraCovering(spec, cameraName);
+  const tactileHeaderInk = deriveHeaderInk(covering.coveringHex);
+  const panel = resolvePanelMetalSpec(spec, cameraName);
+  const inkMuted = mixHex(ink, spec.paperHex, 0.24);
 
   // Harmonized multi-surface hierarchy (60-30-10 discipline):
   // Canvas (paperHex) -> Elevated card (tinted ~52% toward crisp paper-white, never sterile #FFF)
@@ -873,6 +1447,17 @@ export function applyThemeToDocument(spec: ThemeSpec): void {
   root.style.setProperty('--rb-ink', ink);
   root.style.setProperty('--rb-ink-muted', inkMuted);
   root.style.setProperty('--rb-header-ink', headerInk);
+  root.style.setProperty('--rb-header-ink-tactile', tactileHeaderInk);
+  root.style.setProperty('--rb-panel-top', panel.topHex);
+  root.style.setProperty('--rb-panel-mid', panel.midHex);
+  root.style.setProperty('--rb-panel-bot', panel.botHex);
+  root.style.setProperty('--rb-panel-ink', panel.inkHex);
+  root.style.setProperty('--rb-panel-ink-muted', panel.inkMutedHex);
+  root.style.setProperty('--rb-panel-border', panel.borderRgba);
+  root.style.setProperty('--rb-panel-spec', panel.specRgba);
+  root.style.setProperty('--rb-panel-active-top', panel.activeTopHex);
+  root.style.setProperty('--rb-panel-active-bot', panel.activeBotHex);
+  root.style.setProperty('--rb-panel-active-ink', panel.activeInkHex);
   root.style.setProperty('--rb-surface', surface);
   root.style.setProperty('--rb-surface-recessed', surfaceRecessed);
   root.style.setProperty('--rb-carousel-bed', carouselBed);

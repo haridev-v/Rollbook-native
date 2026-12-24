@@ -821,7 +821,7 @@ export const TodayWorkspace: React.FC<TodayWorkspaceProps> = ({
                   onStepFrame(roll.id, -1);
                 }}
                 disabled={roll.count <= 0}
-                className="rb-machined-key w-11 h-9 rounded-xl flex items-center justify-center text-[#181C1B] disabled:opacity-30 cursor-pointer shrink-0"
+                className="rb-machined-key w-11 h-9 rounded-xl flex items-center justify-center disabled:opacity-30 cursor-pointer shrink-0"
                 aria-label="Previous frame"
                 title="Rewind one frame"
               >
@@ -1037,7 +1037,6 @@ export const TodayWorkspace: React.FC<TodayWorkspaceProps> = ({
                 type="button"
                 onClick={() => onOpenMeter(camera, loadedRoll)}
                 className="rb-machined-key inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl cursor-pointer whitespace-nowrap"
-                style={{ color: 'var(--rb-accent)' }}
               >
                 <Gauge className="w-3.5 h-3.5" /> Meter
               </button>
@@ -1048,7 +1047,6 @@ export const TodayWorkspace: React.FC<TodayWorkspaceProps> = ({
                     type="button"
                     onClick={() => onFinishRoll(loadedRoll.id, loadedRoll.count)}
                     className="rb-machined-key inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-xl cursor-pointer whitespace-nowrap"
-                    style={{ color: 'var(--rb-highlight)' }}
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" /> Finish roll
                   </button>

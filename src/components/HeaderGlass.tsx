@@ -9,10 +9,13 @@ import {
   resolveEvaluationFidelity,
   stepCompositionMorph,
 } from '../lib/materialEvaluator';
+import { hexToRgb, resolveCameraCovering } from '../lib/theme';
 import { ChamferFinish, GlassMaterial } from './DockGlass';
 
 interface HeaderGlassProps {
   theme: ThemeSpec;
+  cameraName?: string | null;
+  tactileSurface?: boolean;
   materialComposition?: CameraMaterialComposition;
   chamferFinish: ChamferFinish;
   glassMaterial: GlassMaterial;
@@ -69,6 +72,10 @@ uniform vec4 uGeom;        // bevelWidthDp, chamferSharpness, filletRadiusDp, en
 uniform vec3 uPigmentTint; // metallicTintRgb
 uniform vec4 uPigmentMeta; // flopStrength, bakeliteFlow, transmission, metallicWeight
 uniform vec4 uAgeing;      // patina, oxidation, wearPolishing, evalQuality
+// Camera covering (rubber / leatherette) + tactile view morph (1 on Today/Meter, 0 on Rolls/Lab/Gallery)
+uniform vec3 uCoveringRgb;
+uniform vec4 uCoveringMeta; // x=isRubber, y=pebbleScale, z=hideStretch, w=ribAmount
+uniform vec2 uTactileMeta;  // x=tactileAmt (0..1), y=coveringGloss
 
 const float PI = 3.14159265;
 const mat2 OCT_ROT = mat2(0.80, -0.60, 0.60, 0.80);
@@ -342,6 +349,140 @@ float evalFlakeGlint(vec2 cell, vec3 H_in, float flakeSpread, float coneWidth, f
   return exp(-sin2 / max(0.0004, coneWidth)) * densityGate;
 }
 
+// Organic non-axis-aligned Voronoi leatherette / vulcanite pebble evaluator (zero square grid)
+vec4 evalHeaderOrganicLeather(vec2 dpCoord, float pebbleScale, float hideStretch, out float cellTone) {
+  float invScale = 1.0 / max(0.35, pebbleScale);
+  vec2 warpLow = vec2(
+    gradNoiseD(dpCoord * 0.068 + vec2(3.1, 7.4)).x - 0.5,
+    gradNoiseD(dpCoord * 0.068 + vec2(9.2, 1.8)).x - 0.5
+  ) * (0.46 * invScale);
+  vec2 warpMid = vec2(
+    gradNoiseD(OCT_ROT * (dpCoord * pebbleScale * 0.60) + vec2(5.7, 2.3)).x - 0.5,
+    gradNoiseD(OCT_ROT * (dpCoord * pebbleScale * 0.60) + vec2(14.1, 8.9)).x - 0.5
+  ) * (0.19 * invScale);
+  vec2 warped = dpCoord + warpLow + warpMid;
+  vec2 stretched = vec2(warped.x * (1.0 - 0.24 * hideStretch), warped.y * (1.08 + 0.42 * hideStretch));
+  vec2 gPos = (OCT_ROT * stretched) * pebbleScale;
+  vec2 gId = floor(gPos);
+  vec2 gFr = fract(gPos);
+  float d1 = 8.0;
+  float d2 = 8.0;
+  vec2 bestVec = vec2(0.0);
+  float bestTone = 0.5;
+  for (int gy = -1; gy <= 1; gy++) {
+    for (int gx = -1; gx <= 1; gx++) {
+      vec2 nb = vec2(float(gx), float(gy));
+      vec3 rnd = hash32(gId + nb);
+      vec2 pt = nb + 0.06 + 0.88 * rnd.xy;
+      vec2 diff = pt - gFr;
+      float dist = length(diff);
+      if (dist < d1) {
+        d2 = d1;
+        d1 = dist;
+        bestVec = diff;
+        bestTone = rnd.z;
+      } else if (dist < d2) {
+        d2 = dist;
+      }
+    }
+  }
+  cellTone = bestTone;
+  float borderDist = clamp((d2 - d1) * 2.15, 0.0, 1.0);
+  float creviceMask = smoothstep(0.03, 0.48, borderDist);
+  float radialDome = sqrt(max(0.0, 1.0 - clamp(d1 * d1 * 1.65, 0.0, 0.96)));
+  float pebbleDome = mix(creviceMask * 0.72, radialDome * creviceMask, 0.68);
+  vec2 slopeDp = OCT_ROT_T * (-bestVec);
+  return vec4(pebbleDome, creviceMask, slopeDp.x, slopeDp.y);
+}
+
+vec3 evalCameraCoveringLinear(
+  vec2 dpCoord,
+  vec3 V_in,
+  vec3 L_in,
+  vec3 E_sub,
+  float bevelShade,
+  float evalQuality
+) {
+  float isRubber = clamp(uCoveringMeta.x, 0.0, 1.0);
+  float pebbleScale = max(0.45, uCoveringMeta.y);
+  float hideStretch = clamp(uCoveringMeta.z, 0.0, 1.0);
+  float ribAmt = clamp(uCoveringMeta.w, 0.0, 1.0);
+  float gloss = clamp(uTactileMeta.y, 0.15, 0.75);
+
+  vec3 baseLin = toLinear(clamp(uCoveringRgb, vec3(0.015), vec3(0.92)));
+  vec2 microSlope = vec2(0.0);
+  float cavityAo = 1.0;
+  float microShadow = 1.0;
+  float effRough = mix(0.62, 0.76, isRubber);
+  float crownPol = 0.0;
+
+  if (isRubber < 0.99) {
+    float cellTone = 0.5;
+    vec4 lc = evalHeaderOrganicLeather(dpCoord, pebbleScale * 0.68, hideStretch, cellTone);
+    float dome = lc.x;
+    float crev = lc.y;
+    vec3 pore = gradNoiseD(OCT_ROT * (dpCoord * pebbleScale * 2.55) + vec2(11.3, 4.7));
+    vec3 hideMacro = gradNoiseD(dpCoord * 0.042 + vec2(2.7, 6.1));
+
+    float creaseVein = 0.0;
+    if (hideStretch > 0.22) {
+      float vw = abs(gradNoiseD(vec2(dpCoord.x * 0.14, dpCoord.y * 0.44) + hideMacro.yz * 1.3).x - 0.5) * 2.0;
+      creaseVein = (1.0 - smoothstep(0.02, 0.14, vw)) * clamp((hideStretch - 0.22) * 1.4, 0.0, 1.0);
+    }
+
+    vec2 lSlope = lc.zw * (1.55 * crev) + (OCT_ROT_T * pore.yz) * (0.20 * dome) + hideMacro.yz * 0.08;
+    float approxOcc = clamp(dot(lc.zw, -L_in.xy) * 0.92, 0.0, 1.0) * (1.0 - dome * 0.72);
+    float lAo = mix(0.28, 1.24, dome) * (1.0 - creaseVein * 0.36) * (0.94 + 0.12 * cellTone);
+    float lCrown = smoothstep(0.38, 0.90, dome) * (1.0 - creaseVein * 0.50);
+
+    float lw = 1.0 - isRubber;
+    microSlope += lSlope * lw;
+    cavityAo *= mix(1.0, lAo, lw);
+    microShadow *= mix(1.0, 1.0 - 0.52 * approxOcc, lw);
+    crownPol += lCrown * lw;
+    effRough = mix(effRough, mix(0.84, mix(0.42, 0.24, gloss), lCrown), lw);
+    baseLin = mix(baseLin, max(baseLin * (0.94 + 0.12 * pore.x), vec3(0.012, 0.012, 0.013)), lw);
+  }
+
+  if (isRubber > 0.01) {
+    // Bead-blasted matte EPDM grip elastomer + subtle moulded grip ribs
+    vec3 stip1 = gradNoiseD(dpCoord * 2.35 + vec2(5.2, 8.1));
+    vec3 stip2 = gradNoiseD(OCT_ROT * (dpCoord * 4.10) + vec2(14.7, 2.9));
+    vec2 rSlope = stip1.yz * 0.24 + (OCT_ROT_T * stip2.yz) * 0.16;
+    float rAo = 0.88 + 0.22 * (stip1.x * 0.62 + stip2.x * 0.38);
+    float rShadow = 1.0;
+    if (ribAmt > 0.05) {
+      float phase = fract(dpCoord.x * 0.32) - 0.5;
+      float dist = abs(phase) * 2.0;
+      float rH = smoothstep(0.76, 0.28, dist);
+      float wSlope = sign(phase) * smoothstep(0.18, 0.46, dist) * smoothstep(0.92, 0.56, dist) * 1.25;
+      rSlope.x += wSlope * ribAmt;
+      rAo *= mix(1.0, mix(0.38, 1.18, rH), ribAmt * 0.82);
+      float nextPhase = fract((dpCoord.x + L_in.x * 1.1) * 0.32) - 0.5;
+      float nextH = smoothstep(0.76, 0.28, abs(nextPhase) * 2.0);
+      rShadow *= (1.0 - clamp((nextH - rH) * 1.6, 0.0, 1.0) * 0.48 * ribAmt);
+    }
+    microSlope += rSlope * isRubber;
+    cavityAo *= mix(1.0, rAo, isRubber);
+    microShadow *= mix(1.0, rShadow, isRubber);
+    effRough = mix(effRough, 0.72, isRubber);
+    baseLin = mix(baseLin, max(baseLin * 1.08, vec3(0.015, 0.017, 0.020)), isRubber);
+  }
+
+  vec3 nCov = normalize(vec3(microSlope.x, microSlope.y, 1.0));
+  float ndl = clamp(dot(nCov, L_in), 0.0, 1.0);
+  float ndv = clamp(dot(nCov, V_in), 0.001, 1.0);
+  float ggxBroad = cookTorranceGGX(nCov, V_in, L_in, effRough, 1.50);
+  float ggxCrown = crownPol > 0.01 ? cookTorranceGGX(nCov, V_in, L_in, mix(0.36, 0.22, gloss), 1.54) * crownPol : 0.0;
+  float grazingVelvet = pow(1.0 - ndv, 2.8) * (0.28 + 0.72 * ndl);
+
+  vec3 diffIrrad = E_sub * (0.48 + 0.72 * ndl * microShadow);
+  vec3 specTint = mix(vec3(0.11, 0.105, 0.10), vec3(0.095, 0.10, 0.11), isRubber);
+  vec3 specRad = specTint * uLightColor * (ggxBroad * 0.24 + ggxCrown * (0.18 + 0.20 * gloss)) * microShadow * bevelShade;
+  vec3 velvetRad = vec3(0.075, 0.076, 0.080) * uLightColor * grazingVelvet * bevelShade;
+  return baseLin * cavityAo * diffIrrad + specRad + velvetRad;
+}
+
 void main() {
   vec2 xy = vec2(vUv.x * uBounds.x, (1.0 - vUv.y) * uBounds.y);
   float pxPerDp = max(0.5, uPxPerDp);
@@ -593,8 +734,9 @@ void main() {
   vec2 tanDir = vec2(-radDir.y, radDir.x);
   float dialAniso = 0.0;
   if (radialPolish > 0.005) {
-    float aaLathe = nyquistAtten(0.82, pxPerDp);
-    float latheTrack = (sin(dRad * 5.0) * 0.5 + 0.5) * aaLathe + 0.5 * (1.0 - aaLathe);
+    float latheScale = clamp(grainFreq / 0.85, 0.62, 1.65);
+    float aaLathe = nyquistAtten(0.82 * latheScale, pxPerDp);
+    float latheTrack = (sin(dRad * (5.0 * latheScale)) * 0.5 + 0.5) * aaLathe + 0.5 * (1.0 - aaLathe);
     microGrad += radDir * ((latheTrack - 0.5) * 0.12 * radialPolish);
     microMod += (latheTrack - 0.5) * 0.065 * radialPolish;
     float ht = dot(H_in.xy, tanDir) / 0.13;
@@ -607,9 +749,10 @@ void main() {
   float knurlCrown = 0.0;
   float knurlAo = 1.0;
   if (knurlAmt > 0.005) {
+    float knurlScale = clamp(grainFreq / 0.78, 0.52, 2.05);
     knurlBand = smoothstep(6.2, 3.4, eDp) * knurlAmt;
-    float kuF = fract((dpXy.x + dpXy.y) * 0.34) - 0.5;
-    float kvF = fract((dpXy.x - dpXy.y) * 0.34) - 0.5;
+    float kuF = fract((dpXy.x + dpXy.y) * (0.34 * knurlScale)) - 0.5;
+    float kvF = fract((dpXy.x - dpXy.y) * (0.34 * knurlScale)) - 0.5;
     float ku = abs(kuF) * 2.0;
     float kv = abs(kvF) * 2.0;
     float pyrH = min(1.0 - ku, 1.0 - kv);
@@ -620,7 +763,7 @@ void main() {
     vec2 knurlSlope = mix(vec2(sign(kvF), -sign(kvF)), vec2(sign(kuF), sign(kuF)), useU)
         * (0.48 * smoothstep(0.02, 0.18, pyrH) * (1.0 - knurlCrown * 0.85) * knurlBand);
     microGrad += knurlSlope;
-    float tickX = abs(fract(dpXy.x / 7.5) - 0.5);
+    float tickX = abs(fract(dpXy.x / (7.5 / clamp(knurlScale, 0.65, 1.45))) - 0.5);
     float tickMark = smoothstep(0.09, 0.02, tickX)
         * smoothstep(10.0, 7.2, (uBounds.y / pxPerDp) - dpXy.y)
         * smoothstep(2.8, 4.4, (uBounds.y / pxPerDp) - dpXy.y) * knurlAmt;
@@ -779,7 +922,15 @@ void main() {
            + deepTint * (deepSheen * 0.24 * (1.0 - 0.45 * frostWeight)));
   }
 
-  vec3 transmittedRadiance = (baseReflectance + flakeRadiance) * beerGlass * T_enter;
+  // On Today & Meter (uTactileMeta.x -> 1): top panel is ALWAYS modelled after the actual camera's rubber or leatherette!
+  // On Film (Rolls), Lab, and Gallery (uTactileMeta.x -> 0): clean, calm cohesive archival header with zero tactile relief!
+  float tactileAmt = clamp(uTactileMeta.x, 0.0, 1.0);
+  vec3 cleanArchivalRad = toLinear(uHeaderRgb) * (E_sub * 0.94 + vec3(0.04));
+  vec3 coveringRad = tactileAmt > 0.005
+      ? evalCameraCoveringLinear(dpXy, V_in, L_inSide, E_sub, bevelDepthShade, evalQuality)
+      : cleanArchivalRad;
+  vec3 finalSubRad = mix(cleanArchivalRad, coveringRad, tactileAmt);
+  vec3 transmittedRadiance = finalSubRad * mix(vec3(1.0), beerGlass, tactileAmt) * mix(vec3(0.96), T_enter, tactileAmt);
 
   // --- 8. SECONDARY REFRACTION & BEVEL CAUSTIC ---
   float quietOptic = clamp(seleniumAmt + patinaAmt * 0.8 + (1.0 - metalW) * (1.0 - clearcoatW) * 0.6, 0.0, 1.0);
@@ -869,7 +1020,13 @@ void main() {
   vec3 outerArrisRad = (vec3(1.58, 1.44, 1.22) * arrisDir + creamPaperLin * lowerArrisBounce)
       * outerArris * F_enter * mix(0.95, 0.58, uMatteAmt);
 
-  vec3 totalLinear = max(vec3(0.0), transmittedRadiance + internalRadiance + surfaceReflection + diffractionRad + outerArrisRad);
+  // On non-tactile views (Rolls/Lab/Gallery), keep a crisp whisper-quiet rim instead of heavy bevel optics
+  float opticPresence = mix(0.24, 1.0, tactileAmt);
+  vec3 totalLinear = max(
+    vec3(0.0),
+    transmittedRadiance
+      + (internalRadiance * 0.38 + surfaceReflection * 0.56 + diffractionRad * 0.45 + outerArrisRad * 0.72) * opticPresence
+  );
   vec3 finalSrgb = clamp(toSrgb(opticalToneMap(totalLinear)), 0.0, 1.0);
 
   gl_FragColor = vec4(finalSrgb, outerAlpha);
@@ -905,6 +1062,8 @@ function createSolidTexture(
 
 export const HeaderGlass: React.FC<HeaderGlassProps> = ({
   theme,
+  cameraName,
+  tactileSurface = true,
   materialComposition,
   chamferFinish,
   glassMaterial,
@@ -926,6 +1085,7 @@ export const HeaderGlass: React.FC<HeaderGlassProps> = ({
       arCoatingEnabled,
       topFaceReflection,
     });
+  const coveringSpec = resolveCameraCovering(theme, cameraName);
 
   const tiltRef = useRef<{ x: number; y: number; tx: number; ty: number }>({
     x: 0,
@@ -937,9 +1097,13 @@ export const HeaderGlass: React.FC<HeaderGlassProps> = ({
   const targetCompRef = useRef(targetComp);
   const tiltReflRef = useRef(tiltReflections);
   const fidelityRef = useRef(resolveEvaluationFidelity(isLightweight));
+  const coveringRef = useRef(coveringSpec);
+  const tactileTargetRef = useRef(tactileSurface ? 1.0 : 0.0);
   targetCompRef.current = targetComp;
   tiltReflRef.current = tiltReflections;
   fidelityRef.current = resolveEvaluationFidelity(isLightweight);
+  coveringRef.current = coveringSpec;
+  tactileTargetRef.current = tactileSurface ? 1.0 : 0.0;
 
   useEffect(() => {
     if (isLightweight) {
@@ -1029,6 +1193,9 @@ export const HeaderGlass: React.FC<HeaderGlassProps> = ({
       pigmentTint: gl.getUniformLocation(prog, 'uPigmentTint'),
       pigmentMeta: gl.getUniformLocation(prog, 'uPigmentMeta'),
       ageing: gl.getUniformLocation(prog, 'uAgeing'),
+      coveringRgb: gl.getUniformLocation(prog, 'uCoveringRgb'),
+      coveringMeta: gl.getUniformLocation(prog, 'uCoveringMeta'),
+      tactileMeta: gl.getUniformLocation(prog, 'uTactileMeta'),
     };
 
     const silverTex = createSolidTexture(gl, 212, 216, 216);
@@ -1085,6 +1252,18 @@ export const HeaderGlass: React.FC<HeaderGlassProps> = ({
     let rafId = 0;
     let lastTs = performance.now();
     let currentComp: CameraMaterialComposition | null = null;
+    let curTactile = tactileTargetRef.current;
+    const initCovRgb = hexToRgb(coveringRef.current.coveringHex);
+    const curCov = {
+      r: initCovRgb[0] / 255,
+      g: initCovRgb[1] / 255,
+      b: initCovRgb[2] / 255,
+      isRubber: coveringRef.current.isRubber ? 1.0 : 0.0,
+      pebbleScale: coveringRef.current.pebbleScale,
+      hideStretch: coveringRef.current.hideStretch,
+      ribAmount: coveringRef.current.ribAmount,
+      gloss: coveringRef.current.gloss,
+    };
 
     const render = (ts: number) => {
       if (disposed) return;
@@ -1154,7 +1333,23 @@ export const HeaderGlass: React.FC<HeaderGlassProps> = ({
       gl.uniform4f(uLoc.geom, packed.geom[0], packed.geom[1], packed.geom[2], packed.geom[3]);
       gl.uniform3f(uLoc.pigmentTint, packed.pigmentTint[0], packed.pigmentTint[1], packed.pigmentTint[2]);
       gl.uniform4f(uLoc.pigmentMeta, packed.pigmentMeta[0], packed.pigmentMeta[1], packed.pigmentMeta[2], packed.pigmentMeta[3]);
+      const covTarget = coveringRef.current;
+      const covRgb = hexToRgb(covTarget.coveringHex);
+      const covAlpha = 1 - Math.exp(-dt * 6.5);
+      curTactile += (tactileTargetRef.current - curTactile) * covAlpha;
+      curCov.r += (covRgb[0] / 255 - curCov.r) * covAlpha;
+      curCov.g += (covRgb[1] / 255 - curCov.g) * covAlpha;
+      curCov.b += (covRgb[2] / 255 - curCov.b) * covAlpha;
+      curCov.isRubber += ((covTarget.isRubber ? 1.0 : 0.0) - curCov.isRubber) * covAlpha;
+      curCov.pebbleScale += (covTarget.pebbleScale - curCov.pebbleScale) * covAlpha;
+      curCov.hideStretch += (covTarget.hideStretch - curCov.hideStretch) * covAlpha;
+      curCov.ribAmount += (covTarget.ribAmount - curCov.ribAmount) * covAlpha;
+      curCov.gloss += (covTarget.gloss - curCov.gloss) * covAlpha;
+
       gl.uniform4f(uLoc.ageing, packed.ageing[0], packed.ageing[1], packed.ageing[2], packed.ageing[3]);
+      gl.uniform3f(uLoc.coveringRgb, curCov.r, curCov.g, curCov.b);
+      gl.uniform4f(uLoc.coveringMeta, curCov.isRubber, curCov.pebbleScale, curCov.hideStretch, curCov.ribAmount);
+      gl.uniform2f(uLoc.tactileMeta, curTactile, curCov.gloss);
 
       gl.drawArrays(gl.TRIANGLES, 0, 6);
       rafId = requestAnimationFrame(render);
@@ -1182,16 +1377,20 @@ export const HeaderGlass: React.FC<HeaderGlassProps> = ({
         className="relative max-w-5xl mx-auto overflow-hidden pointer-events-auto"
         style={{
           borderRadius: 'var(--rb-header-radius, 20px)',
-          color: 'var(--rb-header-ink)',
-          border: isLightweight ? '1px solid var(--rb-border)' : undefined,
-          boxShadow: isLightweight
-            ? '0 2px 8px rgba(18, 22, 26, 0.10)'
+          color: tactileSurface && !isLightweight ? 'var(--rb-header-ink-tactile, #F7F5EE)' : 'var(--rb-header-ink)',
+          border: isLightweight || !tactileSurface ? '1px solid var(--rb-border)' : undefined,
+          boxShadow: isLightweight || !tactileSurface
+            ? '0 2px 8px rgba(18, 22, 26, 0.08)'
             : glassMaterial === 'float'
               ? '0 1px 2px rgba(24,18,16,0.22), 4px 8px 18px -8px rgba(24,18,16,0.34), 2px 5px 10px -4px rgba(34,128,98,0.20)'
               : glassMaterial === 'flint'
                 ? '0 1px 2px rgba(24,18,16,0.22), 4px 8px 18px -8px rgba(24,18,16,0.34), 2px 5px 10px -4px rgba(212,170,104,0.18)'
                 : '0 1px 2px rgba(24,18,16,0.22), 4px 8px 18px -8px rgba(24,18,16,0.32), 2px 4px 8px -4px rgba(244,248,252,0.18)',
-          backgroundColor: webglReady && !isLightweight ? 'transparent' : 'var(--rb-header)',
+          backgroundColor: webglReady && !isLightweight
+            ? 'transparent'
+            : tactileSurface
+              ? coveringSpec.coveringHex
+              : 'var(--rb-header)',
         }}
       >
         {!isLightweight && (

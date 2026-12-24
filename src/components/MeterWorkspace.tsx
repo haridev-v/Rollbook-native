@@ -154,13 +154,11 @@ export const MeterWorkspace: React.FC<MeterWorkspaceProps> = ({
 
         <button
           type="button"
-          onClick={() => setCameraActive((v) => !v)}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer"
-          style={{
-            backgroundColor: cameraActive ? 'var(--rb-highlight)' : 'var(--rb-surface)',
-            color: cameraActive ? '#FFFFFF' : 'var(--rb-ink)',
-            borderColor: 'var(--rb-border)',
+          onClick={() => {
+            fireDetent();
+            setCameraActive((v) => !v);
           }}
+          className={`${cameraActive ? 'rb-panel-btn-active' : 'rb-panel-btn'} inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer`}
         >
           {cameraActive ? <VideoOff className="w-3.5 h-3.5" /> : <Video className="w-3.5 h-3.5" />}
           {cameraActive ? 'Stop camera meter' : 'Use live camera'}
@@ -198,8 +196,11 @@ export const MeterWorkspace: React.FC<MeterWorkspaceProps> = ({
             </div>
             <button
               type="button"
-              onClick={() => setMeteringHeld((h) => !h)}
-              className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-black/70 text-white border border-white/20 cursor-pointer"
+              onClick={() => {
+                fireDetent();
+                setMeteringHeld((h) => !h);
+              }}
+              className={`${meteringHeld ? 'rb-panel-btn-active' : 'rb-panel-btn'} absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer`}
             >
               <Lock className="w-3 h-3" /> {meteringHeld ? 'Held (Tap to release)' : 'Hold reading'}
             </button>
@@ -254,7 +255,7 @@ export const MeterWorkspace: React.FC<MeterWorkspaceProps> = ({
             <span className="text-xs font-semibold" style={{ color: 'var(--rb-ink-muted)' }}>
               Priority Mode
             </span>
-            <div className="rb-well inline-flex rounded-xl p-1">
+            <div className="rb-well inline-flex rounded-xl p-1 gap-1">
               {(['aperture', 'shutter'] as const).map((m) => (
                 <button
                   key={m}
@@ -263,11 +264,7 @@ export const MeterWorkspace: React.FC<MeterWorkspaceProps> = ({
                     if (priority !== m) fireDetent();
                     setPriority(m);
                   }}
-                  className="rb-engraved-control px-3 py-1 rounded-lg text-xs font-bold cursor-pointer"
-                  style={{
-                    backgroundColor: priority === m ? 'var(--rb-accent)' : 'transparent',
-                    color: priority === m ? '#FFFFFF' : 'var(--rb-ink-muted)',
-                  }}
+                  className={`${priority === m ? 'rb-panel-btn-active' : 'rb-panel-btn'} px-3 py-1 rounded-lg text-xs font-bold cursor-pointer`}
                 >
                   {m === 'aperture' ? 'Aperture (Av)' : 'Shutter (Tv)'}
                 </button>
@@ -313,12 +310,7 @@ export const MeterWorkspace: React.FC<MeterWorkspaceProps> = ({
                     fireDetent();
                     setEi(val);
                   }}
-                  className="rb-engraved-control px-2.5 py-1 rounded-lg text-xs font-bold tabular-nums border cursor-pointer"
-                  style={{
-                    backgroundColor: ei === val ? 'var(--rb-accent)' : 'var(--rb-paper)',
-                    color: ei === val ? '#FFFFFF' : 'var(--rb-ink)',
-                    borderColor: ei === val ? 'var(--rb-accent)' : 'var(--rb-border)',
-                  }}
+                  className={`${ei === val ? 'rb-panel-btn-active' : 'rb-panel-btn'} px-2.5 py-1 rounded-lg text-xs font-bold tabular-nums cursor-pointer`}
                 >
                   {val}
                 </button>
@@ -364,12 +356,7 @@ export const MeterWorkspace: React.FC<MeterWorkspaceProps> = ({
                       fireDetent();
                       setSelectedAperture(f);
                     }}
-                    className="rb-engraved-control px-2.5 py-1 rounded-lg text-xs font-bold tabular-nums border cursor-pointer"
-                    style={{
-                      backgroundColor: selectedAperture === f ? 'var(--rb-highlight)' : 'var(--rb-paper)',
-                      color: selectedAperture === f ? '#FFFFFF' : 'var(--rb-ink)',
-                      borderColor: selectedAperture === f ? 'var(--rb-highlight)' : 'var(--rb-border)',
-                    }}
+                    className={`${selectedAperture === f ? 'rb-panel-btn-active' : 'rb-panel-btn'} px-2.5 py-1 rounded-lg text-xs font-bold tabular-nums cursor-pointer`}
                   >
                     {formatAperture(f)}
                   </button>
@@ -388,12 +375,7 @@ export const MeterWorkspace: React.FC<MeterWorkspaceProps> = ({
                       fireDetent();
                       setSelectedShutter(s);
                     }}
-                    className="rb-engraved-control px-2.5 py-1 rounded-lg text-xs font-bold tabular-nums border cursor-pointer"
-                    style={{
-                      backgroundColor: selectedShutter === s ? 'var(--rb-highlight)' : 'var(--rb-paper)',
-                      color: selectedShutter === s ? '#FFFFFF' : 'var(--rb-ink)',
-                      borderColor: selectedShutter === s ? 'var(--rb-highlight)' : 'var(--rb-border)',
-                    }}
+                    className={`${selectedShutter === s ? 'rb-panel-btn-active' : 'rb-panel-btn'} px-2.5 py-1 rounded-lg text-xs font-bold tabular-nums cursor-pointer`}
                   >
                     {formatShutter(s)}
                   </button>
@@ -410,35 +392,30 @@ export const MeterWorkspace: React.FC<MeterWorkspaceProps> = ({
               <Sun className="w-3.5 h-3.5" /> Sunny 16 & Lighting Presets
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {SCENE_PRESETS.map((scene) => (
-                <button
-                  key={scene.label}
-                  type="button"
-                  onClick={() => {
-                    fireDetent();
-                    setEv100(scene.ev100);
-                  }}
-                  className="rb-engraved-control text-left p-2.5 rounded-xl border hover:bg-black/[0.03] cursor-pointer"
-                  style={{
-                    borderColor:
-                      Math.abs(ev100 - scene.ev100) < 0.4 ? 'var(--rb-accent)' : 'var(--rb-border)',
-                    backgroundColor:
-                      Math.abs(ev100 - scene.ev100) < 0.4
-                        ? 'color-mix(in srgb, var(--rb-accent) 9%, var(--rb-surface))'
-                        : 'var(--rb-paper)',
-                  }}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold">{scene.label}</span>
-                    <span className="text-[11px] font-bold tabular-nums" style={{ color: 'var(--rb-accent)' }}>
-                      EV {scene.ev100}
-                    </span>
-                  </div>
-                  <div className="text-[11px] mt-0.5" style={{ color: 'var(--rb-ink-muted)' }}>
-                    {scene.note}
-                  </div>
-                </button>
-              ))}
+              {SCENE_PRESETS.map((scene) => {
+                const isSelected = Math.abs(ev100 - scene.ev100) < 0.4;
+                return (
+                  <button
+                    key={scene.label}
+                    type="button"
+                    onClick={() => {
+                      fireDetent();
+                      setEv100(scene.ev100);
+                    }}
+                    className={`${isSelected ? 'rb-panel-btn-active' : 'rb-panel-btn'} text-left p-2.5 rounded-xl cursor-pointer`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold">{scene.label}</span>
+                      <span className="text-[11px] font-bold tabular-nums opacity-90">
+                        EV {scene.ev100}
+                      </span>
+                    </div>
+                    <div className="text-[11px] mt-0.5 opacity-80">
+                      {scene.note}
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -462,34 +439,26 @@ export const MeterWorkspace: React.FC<MeterWorkspaceProps> = ({
           Equivalent Exposure Stops
         </div>
         <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-12 gap-2">
-          {equivalentPairs.map((pair) => (
-            <button
-              key={pair.aperture}
-              type="button"
-              onClick={() => {
-                fireDetent();
-                setPriority('aperture');
-                setSelectedAperture(pair.aperture);
-              }}
-              className="rb-engraved-control rounded-xl p-2 text-center border cursor-pointer"
-              style={{
-                backgroundColor:
-                  priority === 'aperture' && selectedAperture === pair.aperture
-                    ? 'var(--rb-accent)'
-                    : 'var(--rb-paper)',
-                color:
-                  priority === 'aperture' && selectedAperture === pair.aperture
-                    ? '#FFFFFF'
-                    : 'var(--rb-ink)',
-                borderColor: 'var(--rb-border)',
-              }}
-            >
-              <div className="text-xs font-bold tabular-nums">{formatAperture(pair.aperture)}</div>
-              <div className="text-[11px] opacity-80 tabular-nums mt-0.5">
-                {formatShutter(nearestStop(pair.shutter, SHUTTER_STOPS))}
-              </div>
-            </button>
-          ))}
+          {equivalentPairs.map((pair) => {
+            const isActive = priority === 'aperture' && selectedAperture === pair.aperture;
+            return (
+              <button
+                key={pair.aperture}
+                type="button"
+                onClick={() => {
+                  fireDetent();
+                  setPriority('aperture');
+                  setSelectedAperture(pair.aperture);
+                }}
+                className={`${isActive ? 'rb-panel-btn-active' : 'rb-panel-btn'} rounded-xl p-2 text-center cursor-pointer`}
+              >
+                <div className="text-xs font-bold tabular-nums">{formatAperture(pair.aperture)}</div>
+                <div className="text-[11px] opacity-80 tabular-nums mt-0.5">
+                  {formatShutter(nearestStop(pair.shutter, SHUTTER_STOPS))}
+                </div>
+              </button>
+            );
+          })}
         </div>
       </div>
     </div>

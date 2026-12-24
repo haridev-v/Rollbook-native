@@ -167,10 +167,12 @@ export default function App() {
   );
 
   const lightweightMode = activeTheme.id === LIGHTWEIGHT_THEME_ID;
+  const isTactileView = activeTab === 'today' || activeTab === 'meter';
+  const activeCameraName = autoThemeActive ? (matchedCamera?.name ?? null) : null;
 
   useEffect(() => {
-    applyThemeToDocument(activeTheme);
-  }, [activeTheme]);
+    applyThemeToDocument(activeTheme, activeCameraName);
+  }, [activeTheme, activeCameraName]);
 
   useEffect(() => {
     applyMaterialGeometryToDocument(activeMaterialComposition);
@@ -184,6 +186,10 @@ export default function App() {
     document.documentElement.dataset.archivalPaper =
       effectiveArchivalPaper && !lightweightMode ? 'on' : 'off';
   }, [effectiveArchivalPaper, lightweightMode]);
+
+  useEffect(() => {
+    document.documentElement.dataset.tactileView = isTactileView ? 'on' : 'off';
+  }, [isTactileView]);
 
   useEffect(() => {
     saveState(state);
@@ -598,9 +604,11 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col rb-paper-stage" style={{ backgroundColor: 'var(--rb-paper)' }}>
-      {/* Thinner Sculpted Beveled Optical Glass Top Panel (mirrors HeaderGlass.kt) */}
+      {/* Top Panel: camera rubber/leatherette on Today & Meter; clean archival header on Rolls/Lab/Gallery */}
       <HeaderGlass
         theme={activeTheme}
+        cameraName={activeCameraName}
+        tactileSurface={isTactileView}
         materialComposition={activeMaterialComposition}
         chamferFinish={effectiveChamferFinish}
         glassMaterial={effectiveGlassMaterial}
@@ -661,7 +669,12 @@ export default function App() {
 
         {/* Sub-navigation Rail (mirrors Rollbook Native's gold/accent rail) */}
         {subRail.length > 0 && (
-          <div className="border-t border-black/10 mx-2.5">
+          <div
+            className="mx-2.5 border-t"
+            style={{
+              borderColor: 'color-mix(in srgb, currentColor 18%, transparent)',
+            }}
+          >
             <div className="px-2 sm:px-3.5 flex items-center gap-6 h-10">
               {subRail.map((item) => (
                 <button
@@ -669,13 +682,16 @@ export default function App() {
                   type="button"
                   onClick={item.onClick}
                   className="relative h-full flex items-center text-xs font-bold tracking-wide transition-opacity cursor-pointer"
-                  style={{ opacity: item.active ? 1 : 0.6 }}
+                  style={{
+                    color: 'inherit',
+                    opacity: item.active ? 1 : 0.86,
+                  }}
                 >
                   {item.label}
                   {item.active && (
                     <span
                       className="absolute bottom-0 left-0 right-0 h-[2.5px] rounded-t-full"
-                      style={{ backgroundColor: 'var(--rb-highlight)' }}
+                      style={{ backgroundColor: 'currentColor', opacity: 0.92 }}
                     />
                   )}
                 </button>
@@ -826,11 +842,13 @@ export default function App() {
         )}
       </main>
 
-      {/* Single-piece chamfered optical glass dock (ported from DockGlass.kt) */}
+      {/* Single-piece chamfered optical viewing-window dock (signature camera feature + lens coating) */}
       <DockGlass
         items={DOCK_ITEMS}
         activeTab={activeTab}
         theme={activeTheme}
+        cameraName={activeCameraName}
+        tactileSurface={isTactileView}
         materialComposition={activeMaterialComposition}
         chamferFinish={effectiveChamferFinish}
         glassMaterial={effectiveGlassMaterial}

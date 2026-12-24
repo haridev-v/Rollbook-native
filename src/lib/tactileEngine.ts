@@ -1,4 +1,5 @@
 import { Camera, ThemeSpec } from '../types/rollbook';
+import { resolveCameraCustomization } from './cameraCustomizations';
 
 export type TactileArchetypeId =
   | 'nikon_precision'
@@ -241,6 +242,34 @@ export function resolveTactileTuning(
     return TACTILE_ARCHETYPES[mode];
   }
 
+  const base = resolveBaseTactileArchetype(camera, theme);
+  const delta = resolveCameraCustomization(camera)?.tactile;
+  if (!delta) return base;
+
+  const stiffness = Math.max(180, Math.min(540, Math.round(base.stiffness * (delta.stiffnessMul ?? 1.0))));
+  const dampingRatio = Math.max(0.68, Math.min(1.0, Number((base.dampingRatio + (delta.dampingDelta ?? 0)).toFixed(3))));
+  const dragResistance = Math.max(0.72, Math.min(1.04, Number((base.dragResistance + (delta.dragDelta ?? 0)).toFixed(3))));
+  const pressDepthPx = Math.max(0.7, Math.min(1.95, Number((base.pressDepthPx + (delta.pressDepthDeltaPx ?? 0)).toFixed(2))));
+  const pitchMul = delta.acousticPitchMul ?? 1.0;
+
+  return {
+    ...base,
+    stiffness,
+    dampingRatio,
+    dragResistance,
+    pressDepthPx,
+    acoustic: {
+      ...base.acoustic,
+      primaryHz: Math.round(base.acoustic.primaryHz * pitchMul),
+      bodyHz: Math.round(base.acoustic.bodyHz * (0.5 + 0.5 * pitchMul)),
+    },
+  };
+}
+
+function resolveBaseTactileArchetype(
+  camera: Camera | null | undefined,
+  theme: ThemeSpec,
+): TactileTuning {
   if (camera) {
     const n = `${camera.name} ${camera.format || ''}`.toLowerCase();
 
