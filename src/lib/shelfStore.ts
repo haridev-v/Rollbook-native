@@ -21,6 +21,8 @@ export interface RollbookState {
   chamferFinish: 'glossy' | 'satin' | 'matte';
   glassMaterial: 'crown' | 'float' | 'flint' | 'sapphire';
   topFaceReflection: boolean;
+  tiltReflections: boolean;
+  fullBleedBase: boolean;
   glassDefaultsVersion?: number;
   snoozedNeeds: string[];
 }
@@ -359,6 +361,8 @@ export function createInitialState(): RollbookState {
     chamferFinish: 'glossy',
     glassMaterial: 'flint',
     topFaceReflection: false,
+    tiltReflections: false,
+    fullBleedBase: true,
     glassDefaultsVersion: 3,
     snoozedNeeds: [],
   };
@@ -399,6 +403,10 @@ export function loadState(): RollbookState {
           : 'flint',
       topFaceReflection:
         typeof parsed.topFaceReflection === 'boolean' ? parsed.topFaceReflection : false,
+      tiltReflections:
+        typeof parsed.tiltReflections === 'boolean' ? parsed.tiltReflections : false,
+      fullBleedBase:
+        typeof parsed.fullBleedBase === 'boolean' ? parsed.fullBleedBase : true,
       glassDefaultsVersion: 3,
       nextSerial: typeof parsed.nextSerial === 'number' ? parsed.nextSerial : base.nextSerial,
     };

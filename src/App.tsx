@@ -45,6 +45,7 @@ import { FieldGuideModal } from './components/FieldGuideModal';
 import { SettingsModal } from './components/SettingsModal';
 import { AddCameraModal, AddRollModal, LoadFilmModal } from './components/EquipmentModals';
 import { DockGlass, DockNavItem } from './components/DockGlass';
+import { HeaderGlass } from './components/HeaderGlass';
 
 const DOCK_ITEMS: DockNavItem[] = [
   { id: 'today', label: 'Today', icon: CalendarDays },
@@ -503,12 +504,15 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--rb-paper)' }}>
-      {/* Top Brushed Metallic Camera Top-Plate Header */}
-      <header
-        className="sticky top-0 z-30 rb-metallic-header"
-        style={{ color: 'var(--rb-header-ink)' }}
+      {/* Thinner Sculpted Beveled Optical Glass Top Panel (mirrors HeaderGlass.kt) */}
+      <HeaderGlass
+        theme={activeTheme}
+        chamferFinish={state.chamferFinish}
+        glassMaterial={state.glassMaterial}
+        topFaceReflection={state.topFaceReflection}
+        tiltReflections={state.tiltReflections}
       >
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
+        <div className="px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <img
               src="/textures/launcher_enamel.png"
@@ -561,8 +565,8 @@ export default function App() {
 
         {/* Sub-navigation Rail (mirrors Rollbook Native's gold/accent rail) */}
         {subRail.length > 0 && (
-          <div className="border-t border-black/10">
-            <div className="max-w-5xl mx-auto px-4 sm:px-6 flex items-center gap-6 h-10">
+          <div className="border-t border-black/10 mx-2.5">
+            <div className="px-2 sm:px-3.5 flex items-center gap-6 h-10">
               {subRail.map((item) => (
                 <button
                   key={item.id}
@@ -583,7 +587,7 @@ export default function App() {
             </div>
           </div>
         )}
-      </header>
+      </HeaderGlass>
 
       {/* Main Workspace */}
       <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 pt-5 pb-28">
@@ -594,6 +598,8 @@ export default function App() {
             rolls={state.rolls}
             catalog={catalog}
             photoNeed={photoNeed}
+            paperHex={activeTheme.paperHex}
+            tiltReflections={state.tiltReflections}
             onSnoozeNeed={(kind) =>
               setState((prev) => ({
                 ...prev,
@@ -604,6 +610,7 @@ export default function App() {
             onUnloadRoll={handleUnloadRoll}
             onFinishRoll={handleFinishRoll}
             onOpenLoadModal={(cam) => setLoadTargetCamera(cam)}
+            onOpenAddRoll={() => setAddRollOpen(true)}
             onOpenAddCamera={(isDig) => setAddCameraMode(isDig)}
             onDeleteCamera={handleDeleteCamera}
             onUpdateFieldNotes={handleUpdateFieldNotes}
@@ -705,6 +712,8 @@ export default function App() {
         chamferFinish={state.chamferFinish}
         glassMaterial={state.glassMaterial}
         topFaceReflection={state.topFaceReflection}
+        tiltReflections={state.tiltReflections}
+        fullBleedBase={state.fullBleedBase}
         onSelect={setActiveTab}
       />
 
@@ -744,6 +753,8 @@ export default function App() {
           chamferFinish={state.chamferFinish}
           glassMaterial={state.glassMaterial}
           topFaceReflection={state.topFaceReflection}
+          tiltReflections={state.tiltReflections}
+          fullBleedBase={state.fullBleedBase}
           onSelectTheme={(id) => setState((prev) => ({ ...prev, activeThemeId: id }))}
           onSelectChamferFinish={(chamferFinish) =>
             setState((prev) => ({ ...prev, chamferFinish }))
@@ -753,6 +764,12 @@ export default function App() {
           }
           onToggleTopFaceReflection={(topFaceReflection) =>
             setState((prev) => ({ ...prev, topFaceReflection }))
+          }
+          onToggleTiltReflections={(tiltReflections) =>
+            setState((prev) => ({ ...prev, tiltReflections }))
+          }
+          onToggleFullBleedBase={(fullBleedBase) =>
+            setState((prev) => ({ ...prev, fullBleedBase }))
           }
           onUpdateCustomTheme={(patch: Partial<ThemeSpec>) =>
             setState((prev) => ({

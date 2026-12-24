@@ -16,10 +16,14 @@ interface SettingsModalProps {
   chamferFinish: ChamferFinish;
   glassMaterial: GlassMaterial;
   topFaceReflection: boolean;
+  tiltReflections: boolean;
+  fullBleedBase: boolean;
   onSelectTheme: (id: string) => void;
   onSelectChamferFinish: (finish: ChamferFinish) => void;
   onSelectGlassMaterial: (material: GlassMaterial) => void;
   onToggleTopFaceReflection: (enabled: boolean) => void;
+  onToggleTiltReflections: (enabled: boolean) => void;
+  onToggleFullBleedBase: (enabled: boolean) => void;
   onUpdateCustomTheme: (patch: Partial<ThemeSpec>) => void;
   onExportBackup: () => void;
   onImportBackup: (jsonText: string) => void;
@@ -34,10 +38,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   chamferFinish,
   glassMaterial,
   topFaceReflection,
+  tiltReflections,
+  fullBleedBase,
   onSelectTheme,
   onSelectChamferFinish,
   onSelectGlassMaterial,
   onToggleTopFaceReflection,
+  onToggleTiltReflections,
+  onToggleFullBleedBase,
   onUpdateCustomTheme,
   onExportBackup,
   onImportBackup,
@@ -193,7 +201,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div>
                 <h3 className="font-serif-rollbook text-base font-medium">Top-face reflections</h3>
                 <p className="text-xs leading-snug" style={{ color: 'var(--rb-ink-muted)' }}>
-                  Subtle diagonal glass reflection and gentle ceiling sheen across the flat top pane.
+                  Sharp still-water warm daylight reflection across the flat top pane.
                 </p>
               </div>
               <button
@@ -213,6 +221,69 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   }}
                 />
               </button>
+            </div>
+
+            <div
+              className="pt-3 border-t flex items-center justify-between gap-3"
+              style={{ borderColor: 'var(--rb-border)' }}
+            >
+              <div>
+                <h3 className="font-serif-rollbook text-base font-medium">Couple reflections to tilt</h3>
+                <p className="text-xs leading-snug" style={{ color: 'var(--rb-ink-muted)' }}>
+                  Shift glass reflections and incident light with viewing angle instead of keeping them still.
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={tiltReflections}
+                onClick={() => onToggleTiltReflections(!tiltReflections)}
+                className="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer"
+                style={{
+                  backgroundColor: tiltReflections ? 'var(--rb-accent)' : 'var(--rb-border)',
+                }}
+              >
+                <span
+                  className="inline-block h-4 w-4 rounded-full bg-white shadow transition-transform"
+                  style={{
+                    transform: tiltReflections ? 'translateX(22px)' : 'translateX(4px)',
+                  }}
+                />
+              </button>
+            </div>
+
+            <div
+              className="pt-3 border-t flex items-center justify-between gap-3 flex-wrap"
+              style={{ borderColor: 'var(--rb-border)' }}
+            >
+              <div>
+                <h3 className="font-serif-rollbook text-base font-medium">Dock paint surround</h3>
+                <p className="text-xs leading-snug" style={{ color: 'var(--rb-ink-muted)' }}>
+                  Compare the floating crystal pill against an edge-to-edge metallic lacquer base plate.
+                </p>
+              </div>
+              <div
+                className="inline-flex rounded-xl p-1 border"
+                style={{ backgroundColor: 'var(--rb-paper)', borderColor: 'var(--rb-border)' }}
+              >
+                {([
+                  [false, 'Floating'],
+                  [true, 'Edge-to-edge'],
+                ] as const).map(([val, label]) => (
+                  <button
+                    key={label}
+                    type="button"
+                    onClick={() => onToggleFullBleedBase(val)}
+                    className="px-3 py-1 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap"
+                    style={{
+                      backgroundColor: fullBleedBase === val ? 'var(--rb-accent)' : 'transparent',
+                      color: fullBleedBase === val ? '#FFFFFF' : 'var(--rb-ink-muted)',
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
           </section>
 
