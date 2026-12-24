@@ -26,12 +26,17 @@ import {
 import { DEV_RECIPES, DevRecipe } from '../lib/chemistryData';
 import { findFilmArt } from '../lib/catalog';
 import { nextLabStage, todayIso } from '../lib/shelfStore';
+import { TactileTuning } from '../lib/tactileEngine';
+import { MachinedButton } from './PhysicalControls';
 
 interface LabWorkspaceProps {
   rolls: Roll[];
   chemistry: ChemistryBatch[];
   shipments: ShipmentRecord[];
   catalog: CatalogBundle;
+  tactileTuning?: TactileTuning;
+  hapticsEnabled?: boolean;
+  mechanicalSoundEnabled?: boolean;
   onAdvanceLab: (rollId: string) => void;
   onUndoSentToLab: (rollId: string) => void;
   onUpdateLabDetails: (
@@ -88,6 +93,9 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
   chemistry,
   shipments,
   catalog,
+  tactileTuning,
+  hapticsEnabled = true,
+  mechanicalSoundEnabled = false,
   onAdvanceLab,
   onUndoSentToLab,
   onUpdateLabDetails,
@@ -520,26 +528,40 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
               <p className="text-xs text-white/80 leading-relaxed">{currentStage.agitation}</p>
 
               <div className="flex items-center gap-2 pt-2 flex-wrap">
-                <button
-                  type="button"
+                <MachinedButton
+                  variant={running ? 'accent' : 'panel'}
+                  size="lg"
+                  tactileTuning={tactileTuning}
+                  hapticsEnabled={hapticsEnabled}
+                  mechanicalSoundEnabled={mechanicalSoundEnabled}
+                  tactileEvent="advance"
                   onClick={() => setRunning((r) => !r)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold bg-white text-black hover:bg-white/90 cursor-pointer"
                 >
                   {running ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
                   {running ? 'Pause' : 'Start timer'}
-                </button>
-                <button
-                  type="button"
+                </MachinedButton>
+                <MachinedButton
+                  variant="dark-surface"
+                  size="lg"
+                  tactileTuning={tactileTuning}
+                  hapticsEnabled={hapticsEnabled}
+                  mechanicalSoundEnabled={mechanicalSoundEnabled}
+                  tactileEvent="detent"
                   onClick={() => {
                     setRunning(false);
                     setRemainingSec(currentStage.seconds);
                   }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-bold bg-white/15 hover:bg-white/20 cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" /> Reset step
-                </button>
-                <button
-                  type="button"
+                </MachinedButton>
+                <MachinedButton
+                  variant="dark-surface"
+                  size="lg"
+                  tactileTuning={tactileTuning}
+                  hapticsEnabled={hapticsEnabled}
+                  mechanicalSoundEnabled={mechanicalSoundEnabled}
+                  tactileEvent="detent"
+                  disabled={stageIdx >= selectedRecipe.stages.length - 1}
                   onClick={() => {
                     if (stageIdx < selectedRecipe.stages.length - 1) {
                       const next = stageIdx + 1;
@@ -548,11 +570,9 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                       setRemainingSec(selectedRecipe.stages[next].seconds);
                     }
                   }}
-                  disabled={stageIdx >= selectedRecipe.stages.length - 1}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-bold bg-white/15 hover:bg-white/20 disabled:opacity-30 cursor-pointer"
                 >
                   <SkipForward className="w-3.5 h-3.5" /> Next step
-                </button>
+                </MachinedButton>
               </div>
             </div>
 

@@ -9,7 +9,6 @@ import {
   Film,
   Gauge,
   Link2,
-  Minus,
   Plus,
   RefreshCw,
   Snowflake,
@@ -37,6 +36,7 @@ import {
 import { filmInCamera, isCompatible, isRollAvailable, PhotoNeed } from '../lib/shelfStore';
 import { CameraMaterialComposition } from '../lib/materialLibrary';
 import { ENGRAVED_TITLE_STYLE, MachinedDeckCard } from './MachinedDeckCard';
+import { DetentStepper } from './PhysicalControls';
 
 interface TodayWorkspaceProps {
   mode: 'analog' | 'digital';
@@ -52,6 +52,7 @@ interface TodayWorkspaceProps {
   lightweight: boolean;
   onSnoozeNeed: (kind: string) => void;
   onStepFrame: (rollId: string, delta: number) => void;
+  onSetFrameCount: (rollId: string, count: number) => void;
   onUnloadRoll: (rollId: string, count: number) => void;
   onFinishRoll: (rollId: string, count: number) => void;
   onOpenLoadModal: (camera: Camera) => void;
@@ -624,6 +625,7 @@ export const TodayWorkspace: React.FC<TodayWorkspaceProps> = ({
   lightweight,
   onSnoozeNeed,
   onStepFrame,
+  onSetFrameCount,
   onUnloadRoll,
   onFinishRoll,
   onOpenLoadModal,
@@ -649,6 +651,8 @@ export const TodayWorkspace: React.FC<TodayWorkspaceProps> = ({
   const [walkIndex, setWalkIndex] = useState(0);
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState('');
+  const [editingCountRollId, setEditingCountRollId] = useState<string | null>(null);
+  const [countDraft, setCountDraft] = useState('');
   const [rollSlide, setRollSlide] = useState(0);
   const [rollJumpToken, setRollJumpToken] = useState<{ index: number; seq: number } | null>(null);
 
@@ -810,57 +814,87 @@ export const TodayWorkspace: React.FC<TodayWorkspaceProps> = ({
         {/* Continuous, Stable Exposure Controls across every theme */}
         <div className="space-y-2">
           {isLoaded ? (
-            <div className="flex items-center justify-between gap-3">
-              <button
-                type="button"
-                onClick={() => {
-                  triggerTactileFeedback(tactileTuning, 'advance', {
-                    hapticsEnabled,
-                    soundEnabled: mechanicalSoundEnabled,
-                  });
-                  onStepFrame(roll.id, -1);
-                }}
-                disabled={roll.count <= 0}
-                className="rb-machined-key w-11 h-9 rounded-xl flex items-center justify-center disabled:opacity-30 cursor-pointer shrink-0"
-                aria-label="Previous frame"
-                title="Rewind one frame"
-              >
-                <Minus className="w-3.5 h-3.5" />
-              </button>
-
-              <div key={`${roll.id}_${roll.count}`} className="rb-detent-tick flex items-baseline gap-1 tabular-nums">
-                <span
-                  className="text-2xl font-medium tracking-tight tabular-nums"
-                  style={ENGRAVED_TITLE_STYLE}
+            <DetentStepper
+              canDecrement={roll.count > 0}
+              canIncrement={roll.count < roll.total}
+              decrementLabel="Rewind one frame"
+              incrementLabel="Advance one frame"
+              accentIncrement
+              tactileTuning={tactileTuning}
+              hapticsEnabled={hapticsEnabled}
+              mechanicalSoundEnabled={mechanicalSoundEnabled}
+              tactileEvent="advance"
+              onDecrement={() => onStepFrame(roll.id, -1)}
+              onIncrement={() => onStepFrame(roll.id, 1)}
+            >
+              {editingCountRollId === roll.id ? (
+                <form
+                  className="flex items-center gap-1.5"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const parsed = parseInt(countDraft, 10);
+                    if (!Number.isNaN(parsed)) {
+                      onSetFrameCount(roll.id, parsed);
+                    }
+                    setEditingCountRollId(null);
+                  }}
                 >
-                  {roll.count}
-                </span>
-                <span
-                  className="text-base font-light opacity-75 tabular-nums"
-                  style={ENGRAVED_TITLE_STYLE}
+                  <input
+                    type="number"
+                    min={0}
+                    max={roll.total}
+                    autoFocus
+                    value={countDraft}
+                    onChange={(e) => setCountDraft(e.target.value)}
+                    onBlur={() => {
+                      const parsed = parseInt(countDraft, 10);
+                      if (!Number.isNaN(parsed)) {
+                        onSetFrameCount(roll.id, parsed);
+                      }
+                      setEditingCountRollId(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') {
+                        setEditingCountRollId(null);
+                      }
+                    }}
+                    aria-label="Edit exposure count"
+                    className="rb-input w-16 px-2 py-0.5 rounded-lg text-center text-lg font-semibold tabular-nums"
+                  />
+                  <span
+                    className="text-base font-light opacity-75 tabular-nums"
+                    style={ENGRAVED_TITLE_STYLE}
+                  >
+                    / {roll.total}
+                  </span>
+                </form>
+              ) : (
+                <button
+                  type="button"
+                  key={`${roll.id}_${roll.count}`}
+                  onClick={() => {
+                    setEditingCountRollId(roll.id);
+                    setCountDraft(String(roll.count));
+                  }}
+                  className="rb-detent-tick flex items-baseline gap-1 tabular-nums px-2 py-0.5 rounded-lg hover:bg-black/[0.06] transition-colors cursor-pointer"
+                  title="Click to edit exposure count"
+                  aria-label={`Exposure ${roll.count} of ${roll.total}. Click to edit.`}
                 >
-                  / {roll.total}
-                </span>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  triggerTactileFeedback(tactileTuning, 'advance', {
-                    hapticsEnabled,
-                    soundEnabled: mechanicalSoundEnabled,
-                  });
-                  onStepFrame(roll.id, 1);
-                }}
-                disabled={roll.count >= roll.total}
-                className="rb-machined-key-accent w-11 h-9 rounded-xl flex items-center justify-center text-white disabled:opacity-30 hover:opacity-90 cursor-pointer shrink-0"
-                style={{ backgroundColor: 'var(--rb-accent)' }}
-                aria-label="Next frame"
-                title="Advance one frame"
-              >
-                <Plus className="w-3.5 h-3.5" />
-              </button>
-            </div>
+                  <span
+                    className="text-2xl font-medium tracking-tight tabular-nums"
+                    style={ENGRAVED_TITLE_STYLE}
+                  >
+                    {roll.count}
+                  </span>
+                  <span
+                    className="text-base font-light opacity-75 tabular-nums"
+                    style={ENGRAVED_TITLE_STYLE}
+                  >
+                    / {roll.total}
+                  </span>
+                </button>
+              )}
+            </DetentStepper>
           ) : (
             <div className="space-y-1.5">
               <div className="rb-machined-well flex items-center justify-between rounded-xl px-3 py-1.5 bg-white/45 border border-black/15 text-xs">

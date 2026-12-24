@@ -10,6 +10,7 @@ import {
   stepCompositionMorph,
 } from '../lib/materialEvaluator';
 import { DEFAULT_THEME } from '../lib/theme';
+import { FIXED_UI_LIGHT_DIR, tiltSensorHub } from '../lib/tiltSensorHub';
 
 interface MachinedDeckCardProps {
   theme?: ThemeSpec;
@@ -379,13 +380,17 @@ void main() {
   vec3 V = normalize(vec3((u - 0.5) * 0.16, (v - 0.5) * 0.11, 1.0));
   float ndotv = clamp(dot(N, V), 0.001, 1.0);
 
-  // --- 3. STUDIO LIGHTING COUPLED TO CAROUSEL PARALLAX ---
+  // --- 3. SHARED FIXED UI STUDIO LIGHTING COUPLED TO TILT & CAROUSEL PARALLAX ---
   vec3 Lside = normalize(vec3(
-    uLightDir.x + uTilt.x * 0.24 * uReflMoveAmt + uScrollParallax * 0.24,
-    uLightDir.y + uTilt.y * 0.20 * uReflMoveAmt,
+    uLightDir.x + uTilt.x * 0.26 * uReflMoveAmt + uScrollParallax * 0.22,
+    uLightDir.y + uTilt.y * 0.22 * uReflMoveAmt,
     uLightDir.z
   ));
-  vec3 Lkey = normalize(vec3(-0.40 + uTilt.x * 0.18 * uReflMoveAmt + uScrollParallax * 0.16, -0.50 + uTilt.y * 0.14 * uReflMoveAmt, 0.76));
+  vec3 Lkey = normalize(vec3(
+    uLightDir.x * 0.85 + uTilt.x * 0.20 * uReflMoveAmt + uScrollParallax * 0.14,
+    uLightDir.y * 0.88 + uTilt.y * 0.16 * uReflMoveAmt,
+    uLightDir.z + 0.08
+  ));
   vec3 Lbounce = normalize(vec3(0.14, 0.90, 0.40));
   vec2 sideDir2 = normalize(Lside.xy);
   float sideLit = clamp(dot(n2, sideDir2), 0.0, 1.0);
@@ -508,7 +513,6 @@ export const MachinedDeckCard: React.FC<MachinedDeckCardProps> = ({
   continuousParallaxRef.current = continuousParallax;
   fidelityRef.current = resolveEvaluationFidelity(lightweight);
 
-  const tiltRef = useRef({ x: 0, y: 0, tx: 0, ty: 0 });
   const morphRef = useRef<{
     comp: CameraMaterialComposition | null;
     scrollP: number;
@@ -642,14 +646,7 @@ export const MachinedDeckCard: React.FC<MachinedDeckCardProps> = ({
       m.scrollP += (scrollParallaxRef.current - m.scrollP) * kScroll;
       m.scrollPx += (scrollPxRef.current - m.scrollPx) * kScroll;
 
-      if (tiltEnabledRef.current) {
-        const t = tiltRef.current;
-        t.x += (t.tx - t.x) * 0.14;
-        t.y += (t.ty - t.y) * 0.14;
-      } else {
-        tiltRef.current.x *= 0.88;
-        tiltRef.current.y *= 0.88;
-      }
+      const tilt = tiltSensorHub.read(ts, tiltEnabledRef.current);
 
       gl.viewport(0, 0, targetW, targetH);
       gl.clearColor(0, 0, 0, 0);
@@ -658,14 +655,14 @@ export const MachinedDeckCard: React.FC<MachinedDeckCardProps> = ({
       gl.uniform1f(uLoc.pxPerDp, dpr);
       gl.uniform3f(uLoc.paperTint, comp.paperRgb[0], comp.paperRgb[1], comp.paperRgb[2]);
       gl.uniform3f(uLoc.headerTint, comp.headerRgb[0], comp.headerRgb[1], comp.headerRgb[2]);
-      gl.uniform2f(uLoc.tilt, tiltRef.current.x, tiltRef.current.y);
+      gl.uniform2f(uLoc.tilt, tilt.x, tilt.y);
       gl.uniform1f(uLoc.reflMoveAmt, tiltEnabledRef.current ? 1.0 : 0.0);
       gl.uniform1f(uLoc.scrollParallax, m.scrollP);
       gl.uniform1f(uLoc.scrollPx, m.scrollPx);
       gl.uniform1f(uLoc.cardOffsetPx, cardOffsetPxRef.current);
       gl.uniform1f(uLoc.continuousParallax, m.continuousAmt);
       gl.uniform3f(uLoc.lightColor, comp.lighting.color[0], comp.lighting.color[1], comp.lighting.color[2]);
-      gl.uniform3f(uLoc.lightDir, comp.lighting.direction[0], comp.lighting.direction[1], comp.lighting.direction[2]);
+      gl.uniform3f(uLoc.lightDir, FIXED_UI_LIGHT_DIR[0], FIXED_UI_LIGHT_DIR[1], FIXED_UI_LIGHT_DIR[2]);
       gl.uniform1f(uLoc.envContrast, comp.lighting.envContrast);
 
       gl.uniform3f(uLoc.optN, packed.optN[0], packed.optN[1], packed.optN[2]);
@@ -683,34 +680,7 @@ export const MachinedDeckCard: React.FC<MachinedDeckCardProps> = ({
     ro.observe(container);
 
     let rafId = 0;
-    const onPointerMove = (e: PointerEvent) => {
-      if (!tiltEnabledRef.current) return;
-      const w = Math.max(1, window.innerWidth);
-      const h = Math.max(1, window.innerHeight);
-      tiltRef.current.tx = (e.clientX / w - 0.5) * 1.4;
-      tiltRef.current.ty = (e.clientY / h - 0.5) * 1.1;
-    };
-    let refAlpha: number | null = null;
-    let refBeta: number | null = null;
-    let refGamma: number | null = null;
-    const onOrientation = (e: DeviceOrientationEvent) => {
-      if (!tiltEnabledRef.current) return;
-      if (typeof e.gamma === 'number' && typeof e.beta === 'number') {
-        const a = typeof e.alpha === 'number' ? e.alpha : 0;
-        if (refBeta === null || refGamma === null) {
-          refAlpha = a;
-          refBeta = e.beta;
-          refGamma = e.gamma;
-        }
-        let dAlpha = a - (refAlpha ?? a);
-        if (dAlpha > 180) dAlpha -= 360;
-        if (dAlpha < -180) dAlpha += 360;
-        tiltRef.current.tx = Math.max(-1, Math.min(1, (e.gamma - refGamma + dAlpha * 0.45) / 28));
-        tiltRef.current.ty = Math.max(-1, Math.min(1, (e.beta - refBeta) / 28));
-      }
-    };
-    window.addEventListener('pointermove', onPointerMove, { passive: true });
-    window.addEventListener('deviceorientation', onOrientation, { passive: true });
+    const releaseTilt = tiltSensorHub.acquire();
 
     const loop = (ts: number) => {
       if (disposed) return;
@@ -723,8 +693,7 @@ export const MachinedDeckCard: React.FC<MachinedDeckCardProps> = ({
       disposed = true;
       cancelAnimationFrame(rafId);
       ro.disconnect();
-      window.removeEventListener('pointermove', onPointerMove);
-      window.removeEventListener('deviceorientation', onOrientation);
+      releaseTilt();
       gl.deleteBuffer(buf);
       gl.deleteProgram(prog);
       gl.deleteShader(vs);

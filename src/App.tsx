@@ -29,13 +29,16 @@ import {
   LIGHTWEIGHT_THEME_ID,
   THEME_PRESETS,
   applyThemeToDocument,
+  deriveCarouselHarmonizedPaper,
   resolveCameraMaterialTheme,
   resolveThemeOptics,
 } from './lib/theme';
 import {
   applyTactileTuningToDocument,
+  primeTactileAudioBank,
   resolveTactileTuning,
 } from './lib/tactileEngine';
+import { tiltSensorHub } from './lib/tiltSensorHub';
 import {
   RollbookState,
   assessPhotoNeed,
@@ -169,6 +172,10 @@ export default function App() {
   const lightweightMode = activeTheme.id === LIGHTWEIGHT_THEME_ID;
   const isTactileView = activeTab === 'today' || activeTab === 'meter';
   const activeCameraName = autoThemeActive ? (matchedCamera?.name ?? null) : null;
+  const harmonizedPaperHex = useMemo(
+    () => deriveCarouselHarmonizedPaper(activeTheme, activeCameraName),
+    [activeTheme, activeCameraName],
+  );
 
   useEffect(() => {
     applyThemeToDocument(activeTheme, activeCameraName);
@@ -176,11 +183,15 @@ export default function App() {
 
   useEffect(() => {
     applyMaterialGeometryToDocument(activeMaterialComposition);
+    tiltSensorHub.setSceneLightColor(activeMaterialComposition.lighting.color);
   }, [activeMaterialComposition]);
 
   useEffect(() => {
     applyTactileTuningToDocument(activeTactileTuning);
-  }, [activeTactileTuning]);
+    if (state.mechanicalSoundEnabled) {
+      primeTactileAudioBank(activeTactileTuning);
+    }
+  }, [activeTactileTuning, state.mechanicalSoundEnabled]);
 
   useEffect(() => {
     document.documentElement.dataset.archivalPaper =
@@ -325,6 +336,96 @@ export default function App() {
       };
     });
   };
+
+  const handleSetFrameCount = (rollId: string, nextRaw: number) => {
+    setState((prev) => {
+      const roll = prev.rolls.find((r) => r.id === rollId);
+      if (!roll || roll.stage !== Stage.LOADED) return prev;
+      const nextCount = Math.max(0, Math.min(roll.total, Math.round(nextRaw)));
+      const delta = nextCount - roll.count;
+      return {
+        ...prev,
+        rolls: prev.rolls.map((r) => (r.id === rollId ? { ...r, count: nextCount } : r)),
+        cameras:
+          delta > 0
+            ? prev.cameras.map((c) =>
+                c.id === roll.cameraId
+                  ? { ...c, framesSinceBattery: (c.framesSinceBattery ?? 0) + delta }
+                  : c,
+              )
+            : prev.cameras,
+      };
+    });
+  };
+
+  const handleLogMeteredFrame = (
+    rollId: string,
+    entry: { aperture: string; shutter: string; ev: string; ei: number; lens?: string },
+  ) => {
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, '0');
+    const mm = String(now.getMinutes()).padStart(2, '0');
+    const stamp = `${todayIso()} ${hh}:${mm}`;
+    setState((prev) => {
+      const roll = prev.rolls.find((r) => r.id === rollId);
+      if (!roll || roll.stage !== Stage.LOADED || roll.count >= roll.total) return prev;
+      const nextFrame = Math.min(roll.total, roll.count + 1);
+      const logLine = `#${nextFrame} · ${entry.aperture} · ${entry.shutter} · EV ${entry.ev} · EI ${entry.ei}${entry.lens ? ` · ${entry.lens}` : ''} (${hh}:${mm})`;
+      const nextNotes = roll.fieldNotes.trim()
+        ? `${roll.fieldNotes.trim()}\n${logLine}`
+        : logLine;
+      return {
+        ...prev,
+        rolls: prev.rolls.map((r) =>
+          r.id === rollId
+            ? {
+                ...r,
+                count: nextFrame,
+                fieldNotes: nextNotes,
+                frameLogs: [
+                  ...(r.frameLogs ?? []),
+                  {
+                    frame: nextFrame,
+                    aperture: entry.aperture,
+                    shutter: entry.shutter,
+                    ev: entry.ev,
+                    ei: entry.ei,
+                    lens: entry.lens,
+                    timestamp: stamp,
+                  },
+                ],
+              }
+            : r,
+        ),
+        cameras: prev.cameras.map((c) =>
+          c.id === roll.cameraId
+            ? { ...c, framesSinceBattery: (c.framesSinceBattery ?? 0) + 1 }
+            : c,
+        ),
+      };
+    });
+  };
+
+  const meterTarget = useMemo(() => {
+    if (meterSeed?.rollId) {
+      const seededRoll = state.rolls.find(
+        (r) => r.id === meterSeed.rollId && r.stage === Stage.LOADED,
+      );
+      if (seededRoll) {
+        const cam = state.cameras.find((c) => c.id === seededRoll.cameraId) ?? matchedCamera;
+        return { camera: cam ?? null, roll: seededRoll };
+      }
+    }
+    if (matchedCamera) {
+      const loaded = filmInCamera(state.rolls, matchedCamera.id);
+      if (loaded) return { camera: matchedCamera, roll: loaded };
+    }
+    const anyLoaded = state.rolls.find((r) => r.stage === Stage.LOADED) ?? null;
+    const anyCam = anyLoaded
+      ? state.cameras.find((c) => c.id === anyLoaded.cameraId) ?? matchedCamera
+      : matchedCamera;
+    return { camera: anyCam ?? null, roll: anyLoaded };
+  }, [meterSeed?.rollId, state.rolls, state.cameras, matchedCamera]);
 
   const handleUnloadRoll = (rollId: string, count: number) => {
     setState((prev) => ({
@@ -712,7 +813,7 @@ export default function App() {
             photoNeed={photoNeed}
             theme={activeTheme}
             materialComposition={activeMaterialComposition}
-            paperHex={activeTheme.paperHex}
+            paperHex={harmonizedPaperHex}
             headerHex={activeTheme.headerHex}
             tiltReflections={state.tiltReflections}
             lightweight={lightweightMode}
@@ -723,6 +824,7 @@ export default function App() {
               }))
             }
             onStepFrame={handleStepFrame}
+            onSetFrameCount={handleSetFrameCount}
             onUnloadRoll={handleUnloadRoll}
             onFinishRoll={handleFinishRoll}
             onOpenLoadModal={(cam) => setLoadTargetCamera(cam)}
@@ -737,6 +839,7 @@ export default function App() {
                 ei: roll?.ei || 400,
                 stock: roll?.stock,
                 lens: cam?.lens,
+                rollId: roll?.id,
               });
               setActiveTab('meter');
             }}
@@ -770,6 +873,9 @@ export default function App() {
           <MeterWorkspace
             seed={meterSeed}
             catalog={catalog}
+            activeCamera={meterTarget.camera}
+            loadedRoll={meterTarget.roll}
+            onLogMeteredFrame={handleLogMeteredFrame}
             tactileTuning={activeTactileTuning}
             hapticsEnabled={state.hapticsEnabled}
             mechanicalSoundEnabled={state.mechanicalSoundEnabled}
@@ -798,6 +904,9 @@ export default function App() {
             chemistry={state.chemistry}
             shipments={state.shipments}
             catalog={catalog}
+            tactileTuning={activeTactileTuning}
+            hapticsEnabled={state.hapticsEnabled}
+            mechanicalSoundEnabled={state.mechanicalSoundEnabled}
             onAdvanceLab={handleAdvanceLab}
             onUndoSentToLab={handleUndoSentToLab}
             onUpdateLabDetails={handleUpdateLabDetails}
@@ -856,6 +965,9 @@ export default function App() {
         tiltReflections={state.tiltReflections}
         arCoatingEnabled={effectiveArCoating}
         fullBleedBase={state.fullBleedBase}
+        tactileTuning={activeTactileTuning}
+        hapticsEnabled={state.hapticsEnabled}
+        mechanicalSoundEnabled={state.mechanicalSoundEnabled}
         onSelect={setActiveTab}
       />
 

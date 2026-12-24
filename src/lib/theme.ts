@@ -1414,34 +1414,111 @@ export function resolveLensCoatingSpec(
   };
 }
 
+/**
+ * Derives a calm, high-contrast background paper colour directly from the carousel/panel
+ * colour by playing with lightness rather than introducing a competing hue.
+ * Keeps contrast >= 11:1 for body ink while keeping background, recessed bed, elevated cards,
+ * and machined carousels in one unified tonal family.
+ */
+export function deriveCarouselHarmonizedPaper(
+  spec: ThemeSpec,
+  cameraName?: string | null,
+): string {
+  if (spec.id === 'custom') return spec.paperHex;
+  const panel = resolvePanelMetalSpec(spec, cameraName);
+
+  // Convert RGB -> HSL -> lift lightness cleanly while restraining chroma so
+  // lightness separation (not competing color) carries the hierarchy.
+  const liftTonalLightness = (hex: string, targetL: number, maxSat: number): string => {
+    const [r8, g8, b8] = hexToRgb(hex);
+    const r = r8 / 255;
+    const g = g8 / 255;
+    const b = b8 / 255;
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const d = max - min;
+    let h = 0;
+    const l = (max + min) * 0.5;
+    const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+    if (d !== 0) {
+      if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) / 6;
+      else if (max === g) h = ((b - r) / d + 2) / 6;
+      else h = ((r - g) / d + 4) / 6;
+    }
+    const clampedS = Math.min(s * 0.62, maxSat);
+    const q = targetL < 0.5 ? targetL * (1 + clampedS) : targetL + clampedS - targetL * clampedS;
+    const p = 2 * targetL - q;
+    const hue2rgb = (tIn: number) => {
+      let t = tIn;
+      if (t < 0) t += 1;
+      if (t > 1) t -= 1;
+      if (t < 1 / 6) return p + (q - p) * 6 * t;
+      if (t < 1 / 2) return q;
+      if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+      return p;
+    };
+    return rgbToHex(hue2rgb(h + 1 / 3) * 255, hue2rgb(h) * 255, hue2rgb(h - 1 / 3) * 255);
+  };
+
+  if (spec.id.startsWith('auto_')) {
+    switch (panel.kind) {
+      case 'satin_silver':
+        return liftTonalLightness(panel.midHex, 0.918, 0.08); // cool brushed-silver mist ~#E8ECEF
+      case 'champagne_al':
+        return liftTonalLightness(panel.midHex, 0.916, 0.14); // pale champagne-silver ~#ECE8E0
+      case 'cast_al':
+        return liftTonalLightness(panel.midHex, 0.904, 0.09); // pale tumbled pewter ~#E7E5DF
+      case 'titanium':
+        return liftTonalLightness(panel.midHex, 0.904, 0.10); // pale mineral titanium ~#E7E4DE
+      case 'black_enamel':
+        return liftTonalLightness(panel.midHex, 0.896, 0.07); // cool charcoal-mist ~#E3E5E7
+      case 'matte_magnesium':
+        return liftTonalLightness(panel.midHex, 0.892, 0.09); // cool dove-slate ~#E1E4E8
+      default:
+        return liftTonalLightness(panel.midHex, 0.912, 0.10);
+    }
+  }
+
+  // Manual themes & film stocks: anchor background to the carousel/header's tonal hue at high lightness
+  const liftedCarousel = liftTonalLightness(panel.midHex, 0.916, 0.13);
+  return mixHex(liftedCarousel, spec.paperHex, 0.34);
+}
+
 export function applyThemeToDocument(spec: ThemeSpec, cameraName?: string | null): void {
   const root = document.documentElement;
-  const ink = deriveReadableInk(spec.paperHex);
+  const harmonizedPaper = deriveCarouselHarmonizedPaper(spec, cameraName);
+  const ink = deriveReadableInk(harmonizedPaper);
   const headerInk = deriveHeaderInk(spec.headerHex);
   const covering = resolveCameraCovering(spec, cameraName);
   const tactileHeaderInk = deriveHeaderInk(covering.coveringHex);
   const panel = resolvePanelMetalSpec(spec, cameraName);
-  const inkMuted = mixHex(ink, spec.paperHex, 0.24);
+  const inkMuted = mixHex(ink, harmonizedPaper, 0.24);
 
-  // Harmonized multi-surface hierarchy (60-30-10 discipline):
-  // Canvas (paperHex) -> Elevated card (tinted ~52% toward crisp paper-white, never sterile #FFF)
-  // -> Recessed well / input (~6.5% deeper into the theme's header/ink tone)
-  // -> Carousel channel bed (quietly recessed tray framing distinct machined cards)
-  const surfaceLift = mixHex(spec.paperHex, '#FFFFFF', 0.56);
-  const surface = mixHex(surfaceLift, spec.headerHex, 0.035);
-  const surfaceRecessed = mixHex(mixHex(spec.paperHex, ink, 0.055), spec.headerHex, 0.04);
-  const carouselBed = mixHex(mixHex(spec.paperHex, ink, 0.085), spec.headerHex, 0.07);
-  const border = mixHex(mixHex(ink, spec.paperHex, 0.83), spec.headerHex, 0.08);
-  const borderStrong = mixHex(mixHex(ink, spec.paperHex, 0.68), spec.accentHex, 0.12);
-  const accentSoft = mixHex(spec.paperHex, spec.accentHex, 0.11);
-  const highlightSoft = mixHex(spec.paperHex, spec.highlightHex, 0.10);
+  // Tonal lightness hierarchy anchored to the carousel color:
+  // Elevated card (+4% lighter) -> Background canvas (harmonizedPaper)
+  // -> Recessed well (-5% deeper) -> Carousel channel bed (-8.5% deeper) -> Machined carousel
+  const surfaceLift = mixHex(harmonizedPaper, '#FFFFFF', 0.56);
+  const surface = mixHex(surfaceLift, panel.midHex, 0.03);
+  const surfaceRecessed = mixHex(harmonizedPaper, ink, 0.052);
+  const carouselBed = mixHex(mixHex(harmonizedPaper, ink, 0.088), panel.midHex, 0.06);
+  const border = mixHex(ink, harmonizedPaper, 0.83);
+  const borderStrong = mixHex(mixHex(ink, harmonizedPaper, 0.68), spec.accentHex, 0.10);
+  const accentSoft = mixHex(harmonizedPaper, spec.accentHex, 0.11);
+  const highlightSoft = mixHex(harmonizedPaper, spec.highlightHex, 0.10);
   const instrumentTop = mixHex('#181B1D', spec.dockHex, 0.34);
   const instrumentBottom = mixHex('#121517', spec.accentHex, 0.24);
   const optics = resolveThemeOptics(spec);
 
+  // Pure tonal lightness washes derived from the harmonized paper/carousel tone (never clashing yellow)
+  const [pr, pg, pb] = hexToRgb(harmonizedPaper);
+  const [dr, dg, db] = hexToRgb(mixHex(harmonizedPaper, ink, 0.42));
+  const tonalWashA = `rgba(${Math.min(255, pr + 18)}, ${Math.min(255, pg + 18)}, ${Math.min(255, pb + 18)}, 0.56)`;
+  const tonalWashB = `rgba(${dr}, ${dg}, ${db}, 0.075)`;
+  const tonalVignette = `rgba(${Math.round(dr * 0.45)}, ${Math.round(dg * 0.45)}, ${Math.round(db * 0.45)}, 0.055)`;
+
   root.style.setProperty('--rb-dock', spec.dockHex);
   root.style.setProperty('--rb-header', spec.headerHex);
-  root.style.setProperty('--rb-paper', spec.paperHex);
+  root.style.setProperty('--rb-paper', harmonizedPaper);
   root.style.setProperty('--rb-accent', spec.accentHex);
   root.style.setProperty('--rb-highlight', spec.highlightHex);
   root.style.setProperty('--rb-ink', ink);
@@ -1467,9 +1544,9 @@ export function applyThemeToDocument(spec: ThemeSpec, cameraName?: string | null
   root.style.setProperty('--rb-highlight-soft', highlightSoft);
   root.style.setProperty('--rb-instrument-top', instrumentTop);
   root.style.setProperty('--rb-instrument-bottom', instrumentBottom);
-  root.style.setProperty('--rb-bg-wash-a', optics.bgWashA);
-  root.style.setProperty('--rb-bg-wash-b', optics.bgWashB);
-  root.style.setProperty('--rb-bg-vignette', optics.bgVignette);
+  root.style.setProperty('--rb-bg-wash-a', tonalWashA);
+  root.style.setProperty('--rb-bg-wash-b', tonalWashB);
+  root.style.setProperty('--rb-bg-vignette', tonalVignette);
   root.dataset.hwProfile = optics.hardwareProfile;
   root.dataset.bgMaterial = optics.bgMaterial;
 }

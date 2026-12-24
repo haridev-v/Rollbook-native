@@ -45,6 +45,7 @@ export const AddCameraModal: React.FC<AddCameraModalProps> = ({
 
   return (
     <div
+      data-ui-menu="true"
       className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-5"
       onClick={onClose}
     >
@@ -278,6 +279,7 @@ export const AddRollModal: React.FC<AddRollModalProps> = ({ catalog, onAdd, onCl
 
   return (
     <div
+      data-ui-menu="true"
       className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-5"
       onClick={onClose}
     >
@@ -556,6 +558,7 @@ export const LoadFilmModal: React.FC<LoadFilmModalProps> = ({
 
   return (
     <div
+      data-ui-menu="true"
       className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] flex items-center justify-center p-4"
       onClick={onClose}
     >

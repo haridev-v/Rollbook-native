@@ -10,6 +10,7 @@ import {
   stepCompositionMorph,
 } from '../lib/materialEvaluator';
 import { hexToRgb, resolveCameraCovering } from '../lib/theme';
+import { FIXED_UI_LIGHT_DIR, tiltSensorHub } from '../lib/tiltSensorHub';
 import { ChamferFinish, GlassMaterial } from './DockGlass';
 
 interface HeaderGlassProps {
@@ -1087,13 +1088,6 @@ export const HeaderGlass: React.FC<HeaderGlassProps> = ({
     });
   const coveringSpec = resolveCameraCovering(theme, cameraName);
 
-  const tiltRef = useRef<{ x: number; y: number; tx: number; ty: number }>({
-    x: 0,
-    y: 0,
-    tx: 0,
-    ty: 0,
-  });
-
   const targetCompRef = useRef(targetComp);
   const tiltReflRef = useRef(tiltReflections);
   const fidelityRef = useRef(resolveEvaluationFidelity(isLightweight));
@@ -1220,34 +1214,7 @@ export const HeaderGlass: React.FC<HeaderGlassProps> = ({
     loadImgTexture('/textures/silver_metal.png', silverTex);
     loadImgTexture('/textures/oxblood_pigment.png', enamelTex);
 
-    const onPointerMove = (e: PointerEvent) => {
-      const w = Math.max(1, window.innerWidth);
-      const h = Math.max(1, window.innerHeight);
-      tiltRef.current.tx = (e.clientX / w - 0.5) * 1.4;
-      tiltRef.current.ty = (e.clientY / h - 0.5) * 1.1;
-    };
-    let refAlpha: number | null = null;
-    let refBeta: number | null = null;
-    let refGamma: number | null = null;
-    const onOrientation = (e: DeviceOrientationEvent) => {
-      if (typeof e.gamma === 'number' && typeof e.beta === 'number') {
-        const a = typeof e.alpha === 'number' ? e.alpha : 0;
-        if (refBeta === null || refGamma === null) {
-          refAlpha = a;
-          refBeta = e.beta;
-          refGamma = e.gamma;
-        }
-        let dAlpha = a - (refAlpha ?? a);
-        if (dAlpha > 180) dAlpha -= 360;
-        if (dAlpha < -180) dAlpha += 360;
-        const dGamma = e.gamma - refGamma;
-        const dBeta = e.beta - refBeta;
-        tiltRef.current.tx = Math.max(-1, Math.min(1, (dGamma + dAlpha * 0.45) / 28));
-        tiltRef.current.ty = Math.max(-1, Math.min(1, dBeta / 28));
-      }
-    };
-    window.addEventListener('pointermove', onPointerMove, { passive: true });
-    window.addEventListener('deviceorientation', onOrientation, { passive: true });
+    const releaseTilt = tiltSensorHub.acquire();
 
     let rafId = 0;
     let lastTs = performance.now();
@@ -1278,9 +1245,7 @@ export const HeaderGlass: React.FC<HeaderGlassProps> = ({
         canvas.height = targetH;
       }
 
-      const t = tiltRef.current;
-      t.x += (t.tx - t.x) * 0.14;
-      t.y += (t.ty - t.y) * 0.14;
+      const t = tiltSensorHub.read(ts, tiltReflRef.current);
 
       // Continuously morph all 7 physical material layers (~760ms physical transformation)
       currentComp = stepCompositionMorph(currentComp, targetCompRef.current, dt, 4.0);
@@ -1321,7 +1286,7 @@ export const HeaderGlass: React.FC<HeaderGlassProps> = ({
       gl.uniform1f(uLoc.topReflAmt, comp.glass.topFaceReflection);
       gl.uniform1f(uLoc.arCoatAmt, comp.glass.arCoatingAmount);
       gl.uniform3f(uLoc.lightColor, comp.lighting.color[0], comp.lighting.color[1], comp.lighting.color[2]);
-      gl.uniform3f(uLoc.lightDir, comp.lighting.direction[0], comp.lighting.direction[1], comp.lighting.direction[2]);
+      gl.uniform3f(uLoc.lightDir, FIXED_UI_LIGHT_DIR[0], FIXED_UI_LIGHT_DIR[1], FIXED_UI_LIGHT_DIR[2]);
       gl.uniform1f(uLoc.envContrast, comp.lighting.envContrast);
 
       gl.uniform3f(uLoc.optN, packed.optN[0], packed.optN[1], packed.optN[2]);
@@ -1359,8 +1324,7 @@ export const HeaderGlass: React.FC<HeaderGlassProps> = ({
     return () => {
       disposed = true;
       cancelAnimationFrame(rafId);
-      window.removeEventListener('pointermove', onPointerMove);
-      window.removeEventListener('deviceorientation', onOrientation);
+      releaseTilt();
       if (silverTex) gl.deleteTexture(silverTex);
       if (enamelTex) gl.deleteTexture(enamelTex);
       gl.deleteBuffer(buf);

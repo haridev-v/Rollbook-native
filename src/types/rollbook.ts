@@ -22,6 +22,16 @@ export const STAGE_LABELS: Record<Stage, string> = {
   [Stage.ARCHIVED]: 'Archived',
 };
 
+export interface MeteredFrameLog {
+  frame: number;
+  aperture: string;
+  shutter: string;
+  ev: string;
+  ei: number;
+  lens?: string;
+  timestamp: string;
+}
+
 export interface Roll {
   id: string;
   stock: string;
@@ -47,6 +57,7 @@ export interface Roll {
   fieldNotes: string;
   expiryDate?: string;
   storageGuidance?: string;
+  frameLogs?: MeteredFrameLog[];
 }
 
 export interface Camera {
@@ -191,6 +202,7 @@ export interface MeterSeed {
   ei: number;
   stock?: string;
   lens?: string;
+  rollId?: string;
 }
 
 export type DockTab = 'today' | 'meter' | 'rolls' | 'lab' | 'gallery';

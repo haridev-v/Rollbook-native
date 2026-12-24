@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   BookOpen,
   Check,
@@ -105,18 +105,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onClose,
 }) => {
   const fileRef = useRef<HTMLInputElement | null>(null);
-  const [advancedOpen, setAdvancedOpen] = useState(!equipmentAutoTheme);
+  const [calibrationOpen, setCalibrationOpen] = useState(false);
 
-  // Keep advanced material controls collapsed by default on automatic theming
-  // and open when the user switches to a manual theme.
-  useEffect(() => {
-    setAdvancedOpen(!equipmentAutoTheme);
-  }, [equipmentAutoTheme]);
-
-  const advancedSummary = `${GLASS_MATERIALS[glassMaterial].label} · ${chamferFinish.charAt(0).toUpperCase() + chamferFinish.slice(1)} · ${activeTactileTuning.shortLabel} feel`;
+  const calibrationSummary = `${GLASS_MATERIALS[glassMaterial].label} · ${chamferFinish.charAt(0).toUpperCase() + chamferFinish.slice(1)} · ${arCoatingEnabled ? 'MgF₂' : 'Bare'} · ${activeTactileTuning.shortLabel}`;
 
   return (
     <div
+      data-ui-menu="true"
       className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-5"
       onClick={onClose}
     >
@@ -144,13 +139,48 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         <div className="flex-1 overflow-y-auto p-5 space-y-6">
-          {/* Theme Presets */}
+          {/* Equipment-Based Automatic Material Theming + Theme Presets (Front & Centre) */}
           <section className="space-y-4">
+            <div
+              className="rb-card rounded-2xl p-4 flex items-center justify-between gap-3"
+              style={{
+                borderColor: equipmentAutoTheme ? 'var(--rb-accent)' : 'var(--rb-border)',
+              }}
+            >
+              <div className="space-y-0.5 min-w-0">
+                <h3 className="font-serif-rollbook text-base font-medium">
+                  Equipment-based automatic theming
+                </h3>
+                <p className="text-xs leading-snug" style={{ color: 'var(--rb-ink-muted)' }}>
+                  {equipmentAutoTheme && matchedCameraName
+                    ? `Active for ${matchedCameraName} · ${matchedMaterialName || 'Camera material edition'}`
+                    : 'Automatically match metals, vulcanite, glass optics & mechanical damping to your active camera.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={equipmentAutoTheme}
+                onClick={() => onToggleEquipmentAutoTheme(!equipmentAutoTheme)}
+                className="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer"
+                style={{
+                  backgroundColor: equipmentAutoTheme ? 'var(--rb-accent)' : 'var(--rb-border)',
+                }}
+              >
+                <span
+                  className="inline-block h-4 w-4 rounded-full bg-white shadow transition-transform"
+                  style={{
+                    transform: equipmentAutoTheme ? 'translateX(22px)' : 'translateX(4px)',
+                  }}
+                />
+              </button>
+            </div>
+
             <div className="space-y-3">
               <div>
-                <h3 className="rb-section-heading text-base">Colour & Texture Themes</h3>
+                <h3 className="rb-section-heading text-base">Theme Presets</h3>
                 <p className="rb-meta text-xs">
-                  Pick a classic finish manually, or let Rollbook match your chosen camera below.
+                  Pick a classic camera finish manually, or keep automatic theming on above.
                 </p>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -255,51 +285,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 })}
               </div>
             </div>
-
-            {/* Equipment-Based Automatic Material Theming Toggle */}
-            <div
-              className="rb-card rounded-2xl p-4 flex items-center justify-between gap-3"
-              style={{
-                borderColor: equipmentAutoTheme ? 'var(--rb-accent)' : 'var(--rb-border)',
-              }}
-            >
-              <div className="space-y-0.5 min-w-0">
-                <h3 className="font-serif-rollbook text-base font-medium">
-                  Equipment-based automatic theming
-                </h3>
-                <p className="text-xs leading-snug" style={{ color: 'var(--rb-ink-muted)' }}>
-                  {equipmentAutoTheme && matchedCameraName
-                    ? `Active for ${matchedCameraName} · ${matchedMaterialName || 'Camera material edition'}`
-                    : 'Automatically match metals, vulcanite, glass optics & tactile controls to your active camera.'}
-                </p>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={equipmentAutoTheme}
-                onClick={() => onToggleEquipmentAutoTheme(!equipmentAutoTheme)}
-                className="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer"
-                style={{
-                  backgroundColor: equipmentAutoTheme ? 'var(--rb-accent)' : 'var(--rb-border)',
-                }}
-              >
-                <span
-                  className="inline-block h-4 w-4 rounded-full bg-white shadow transition-transform"
-                  style={{
-                    transform: equipmentAutoTheme ? 'translateX(22px)' : 'translateX(4px)',
-                  }}
-                />
-              </button>
-            </div>
           </section>
 
-          {/* Advanced Material Controls (Collapsed by default when automatic theming is active) */}
+          {/* Optical Bench Calibration Drawer (Always collapsed by default — 1 tap deeper) */}
           <section className="rb-card rounded-2xl overflow-hidden">
             <button
               type="button"
-              onClick={() => setAdvancedOpen((o) => !o)}
+              onClick={() => setCalibrationOpen((o) => !o)}
               className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-black/[0.025] transition-colors cursor-pointer"
-              aria-expanded={advancedOpen}
+              aria-expanded={calibrationOpen}
             >
               <div className="flex items-start gap-2.5 min-w-0">
                 <SlidersHorizontal
@@ -309,7 +303,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <h3 className="font-serif-rollbook text-base font-medium">
-                      Advanced material controls
+                      Optical Bench Calibration
                     </h3>
                     {equipmentAutoTheme && (
                       <span
@@ -321,12 +315,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           color: autoMaterialOverrides ? 'var(--rb-highlight)' : 'var(--rb-accent)',
                         }}
                       >
-                        {autoMaterialOverrides ? 'Overridden' : 'Auto model'}
+                        {autoMaterialOverrides ? 'Calibrated' : 'Auto bench'}
                       </span>
                     )}
                   </div>
                   <p className="text-[11px] mt-0.5 truncate" style={{ color: 'var(--rb-ink-muted)' }}>
-                    {advancedSummary}
+                    {calibrationSummary}
                   </p>
                 </div>
               </div>
@@ -334,12 +328,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 className="w-4 h-4 shrink-0 transition-transform duration-200"
                 style={{
                   color: 'var(--rb-ink-muted)',
-                  transform: advancedOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                  transform: calibrationOpen ? 'rotate(180deg)' : 'rotate(0deg)',
                 }}
               />
             </button>
 
-            {advancedOpen && (
+            {calibrationOpen && (
               <div
                 className="px-4 pb-4 pt-3 border-t space-y-4"
                 style={{ borderColor: 'var(--rb-border)' }}

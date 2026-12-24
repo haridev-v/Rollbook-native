@@ -44,6 +44,7 @@ export const FieldGuideModal: React.FC<FieldGuideModalProps> = ({
 
   return (
     <div
+      data-ui-menu="true"
       className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-5"
       onClick={onClose}
     >

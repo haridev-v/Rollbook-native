@@ -479,6 +479,8 @@ export function runSpringAnimation(opts: {
 // ---------------------------------------------------------------------------
 let sharedAudioCtx: AudioContext | null = null;
 let lastFeedbackAt = 0;
+let cachedBankSig = '';
+let cachedAudioBank: Partial<Record<TactileEventKind, AudioBuffer>> = {};
 
 function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -499,14 +501,18 @@ function getAudioContext(): AudioContext | null {
   return sharedAudioCtx;
 }
 
-function playSubtleMechanicalTransient(tuning: TactileTuning, kind: TactileEventKind): void {
-  const ctx = getAudioContext();
-  if (!ctx) return;
-
-  const now = ctx.currentTime;
+function tuningAudioSig(tuning: TactileTuning): string {
   const a = tuning.acoustic;
+  return `${tuning.id}:${Math.round(a.primaryHz)}:${Math.round(a.bodyHz)}:${Math.round(a.decayMs)}:${a.gain.toFixed(4)}:${a.q.toFixed(2)}`;
+}
 
-  // Scale level subtly by interaction kind — calibrated, never intrusive
+function synthesizeEventBuffer(
+  ctx: AudioContext,
+  tuning: TactileTuning,
+  kind: TactileEventKind,
+): AudioBuffer {
+  const sr = ctx.sampleRate;
+  const a = tuning.acoustic;
   const kindScale =
     kind === 'advance'
       ? 1.15
@@ -526,52 +532,90 @@ function playSubtleMechanicalTransient(tuning: TactileTuning, kind: TactileEvent
           ? 0.84
           : 1.0;
 
-  const gainPeak = Math.min(0.068, a.gain * kindScale);
+  const gainPeak = Math.min(0.075, a.gain * kindScale);
   const decaySec = (a.decayMs * (kind === 'advance' ? 1.35 : 1.0)) / 1000;
+  const totalSec = Math.max(0.018, Math.min(0.085, decaySec * 2.2));
+  const len = Math.max(256, Math.floor(sr * totalSec));
+  const buf = ctx.createBuffer(1, len, sr);
+  const ch = buf.getChannelData(0);
 
-  // 1. Short bandpass-filtered micro-impulse (crisp metallic/pawl detent transient)
-  const bufLen = Math.max(64, Math.floor(ctx.sampleRate * Math.max(0.016, decaySec * 1.4)));
-  const noiseBuf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
-  const ch = noiseBuf.getChannelData(0);
-  for (let i = 0; i < bufLen; i++) {
-    const env = Math.exp(-i / (ctx.sampleRate * decaySec * 0.35));
-    ch[i] = (Math.random() * 2 - 1) * env;
+  const w1 = (2 * Math.PI * a.primaryHz * pitchMul) / sr;
+  const w2 = (2 * Math.PI * a.bodyHz * pitchMul) / sr;
+  // Deterministic micro-seed so bank impulses are crisp and consistent per camera
+  let rng =
+    ((Math.round(a.primaryHz) * 73856093) ^
+      (Math.round(a.bodyHz) * 19349663) ^
+      (kind.length * 83492791)) >>>
+    0;
+  const nextNoise = () => {
+    rng = (1664525 * rng + 1013904223) >>> 0;
+    return (rng / 0xffffffff) * 2 - 1;
+  };
+
+  let lp = 0;
+  const alphaHp = Math.min(0.85, (2 * Math.PI * a.primaryHz) / sr);
+  for (let i = 0; i < len; i++) {
+    const t = i / sr;
+    const n = nextNoise();
+    lp += alphaHp * (n - lp);
+    const hp = n - lp;
+    const attack = Math.min(1, i / Math.max(1, sr * 0.0008));
+    const clickEnv = Math.exp(-t / Math.max(0.0025, decaySec * 0.36));
+    const bodyEnv = Math.exp(-t / Math.max(0.004, decaySec * 0.68));
+    const noiseEnv = Math.exp(-t / Math.max(0.002, decaySec * 0.28));
+    const toneClick = Math.sin(w1 * i) * clickEnv * 0.52;
+    const toneBody = Math.sin(w2 * i * (1 - Math.min(0.32, t * 9))) * bodyEnv * 0.44;
+    const microNoise = hp * noiseEnv * 0.36;
+    let sample = (toneClick + toneBody + microNoise) * gainPeak * attack;
+
+    // Secondary mechanical pawl-settle transient for film advance levers
+    if (kind === 'advance' && tuning.id !== 'canon_electronic') {
+      const pawlDelay = Math.floor(sr * 0.021);
+      if (i >= pawlDelay) {
+        const tp = (i - pawlDelay) / sr;
+        sample += Math.sin(w1 * 1.18 * (i - pawlDelay)) * Math.exp(-tp / 0.0042) * gainPeak * 0.44;
+      }
+    }
+    ch[i] = Math.max(-0.95, Math.min(0.95, sample));
   }
+  return buf;
+}
 
-  const noise = ctx.createBufferSource();
-  noise.buffer = noiseBuf;
+/**
+ * Pre-renders all 5 mechanical impulse AudioBuffers once whenever the active
+ * camera's tactile tuning changes, giving sub-10ms zero-allocation trigger latency.
+ */
+export function primeTactileAudioBank(tuning: TactileTuning): void {
+  const sig = tuningAudioSig(tuning);
+  if (sig === cachedBankSig && cachedAudioBank.detent) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  const kinds: TactileEventKind[] = ['detent', 'advance', 'depress', 'release', 'carousel_settle'];
+  const next: Partial<Record<TactileEventKind, AudioBuffer>> = {};
+  for (const k of kinds) {
+    next[k] = synthesizeEventBuffer(ctx, tuning, k);
+  }
+  cachedAudioBank = next;
+  cachedBankSig = sig;
+}
 
-  const bp = ctx.createBiquadFilter();
-  bp.type = 'bandpass';
-  bp.frequency.setValueAtTime(a.primaryHz * pitchMul, now);
-  bp.Q.setValueAtTime(a.q, now);
-
-  const clickGain = ctx.createGain();
-  clickGain.gain.setValueAtTime(0.0001, now);
-  clickGain.gain.linearRampToValueAtTime(gainPeak, now + 0.0012);
-  clickGain.gain.exponentialRampToValueAtTime(0.0001, now + decaySec);
-
-  noise.connect(bp);
-  bp.connect(clickGain);
-  clickGain.connect(ctx.destination);
-  noise.start(now);
-  noise.stop(now + decaySec + 0.004);
-
-  // 2. Quiet chassis cavity resonance (subtle body weight, especially on Medium Format & Helicoid)
-  const bodyOsc = ctx.createOscillator();
-  bodyOsc.type = 'triangle';
-  bodyOsc.frequency.setValueAtTime(a.bodyHz * pitchMul, now);
-  bodyOsc.frequency.exponentialRampToValueAtTime(a.bodyHz * 0.62, now + decaySec * 1.2);
-
-  const bodyGain = ctx.createGain();
-  bodyGain.gain.setValueAtTime(0.0001, now);
-  bodyGain.gain.linearRampToValueAtTime(gainPeak * 0.48, now + 0.0018);
-  bodyGain.gain.exponentialRampToValueAtTime(0.0001, now + decaySec * 1.25);
-
-  bodyOsc.connect(bodyGain);
-  bodyGain.connect(ctx.destination);
-  bodyOsc.start(now);
-  bodyOsc.stop(now + decaySec * 1.3);
+function playSubtleMechanicalTransient(tuning: TactileTuning, kind: TactileEventKind): void {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  try {
+    const sig = tuningAudioSig(tuning);
+    if (sig !== cachedBankSig || !cachedAudioBank[kind]) {
+      primeTactileAudioBank(tuning);
+    }
+    const buf = cachedAudioBank[kind];
+    if (!buf) return;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(ctx.destination);
+    src.start(ctx.currentTime);
+  } catch {
+    // Gracefully ignore when browser audio is blocked before first gesture
+  }
 }
 
 export interface TactileFeedbackOptions {

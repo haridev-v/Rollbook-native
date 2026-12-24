@@ -15,6 +15,8 @@ import {
   resolveEvaluationFidelity,
   stepCompositionMorph,
 } from '../lib/materialEvaluator';
+import { TactileTuning, triggerTactileFeedback } from '../lib/tactileEngine';
+import { FIXED_UI_LIGHT_DIR, tiltSensorHub } from '../lib/tiltSensorHub';
 
 export type ChamferFinish = 'glossy' | 'satin' | 'matte';
 
@@ -91,6 +93,9 @@ interface DockGlassProps {
   tiltReflections: boolean;
   arCoatingEnabled: boolean;
   fullBleedBase: boolean;
+  tactileTuning?: TactileTuning;
+  hapticsEnabled?: boolean;
+  mechanicalSoundEnabled?: boolean;
   onSelect: (tab: DockTab) => void;
 }
 
@@ -1460,6 +1465,9 @@ export const DockGlass: React.FC<DockGlassProps> = ({
   tiltReflections,
   arCoatingEnabled,
   fullBleedBase,
+  tactileTuning,
+  hapticsEnabled = true,
+  mechanicalSoundEnabled = false,
   onSelect,
 }) => {
   const trayRef = useRef<HTMLElement | null>(null);
@@ -1488,12 +1496,7 @@ export const DockGlass: React.FC<DockGlassProps> = ({
   const currentPosRef = useRef<number>(activeIndex);
   const velocityRef = useRef<number>(0);
   const draggingRef = useRef<boolean>(false);
-  const tiltRef = useRef<{ x: number; y: number; tx: number; ty: number }>({
-    x: 0,
-    y: 0,
-    tx: 0,
-    ty: 0,
-  });
+  const lastCrossedTabRef = useRef<number>(activeIndex);
 
   const targetCompRef = useRef(targetComp);
   const tiltReflRef = useRef(tiltReflections);
@@ -1502,6 +1505,9 @@ export const DockGlass: React.FC<DockGlassProps> = ({
   const tactileTargetRef = useRef(tactileSurface ? 1.0 : 0.0);
   const dockFeatureRef = useRef(dockFeature);
   const lensCoatRef = useRef(lensCoat);
+  const tactileTuningRef = useRef(tactileTuning);
+  const hapticsRef = useRef(hapticsEnabled);
+  const soundRef = useRef(mechanicalSoundEnabled);
   targetCompRef.current = targetComp;
   tiltReflRef.current = tiltReflections;
   fullBleedRef.current = fullBleedBase;
@@ -1509,6 +1515,9 @@ export const DockGlass: React.FC<DockGlassProps> = ({
   tactileTargetRef.current = tactileSurface ? 1.0 : 0.0;
   dockFeatureRef.current = dockFeature;
   lensCoatRef.current = lensCoat;
+  tactileTuningRef.current = tactileTuning;
+  hapticsRef.current = hapticsEnabled;
+  soundRef.current = mechanicalSoundEnabled;
 
   useEffect(() => {
     if (!draggingRef.current) {
@@ -1694,9 +1703,13 @@ export const DockGlass: React.FC<DockGlassProps> = ({
         currentPosRef.current += diff * Math.min(1, dt * 28);
         velocityRef.current = 0;
       } else {
-        const stiffness = 260;
-        const damping = 28;
-        const accel = diff * stiffness - velocityRef.current * damping;
+        // Couple dock pill glide directly to the active camera's spring stiffness & damping
+        const activeTune = tactileTuningRef.current;
+        const stiffness = activeTune ? activeTune.stiffness : 260;
+        const dampingRatio = activeTune ? activeTune.dampingRatio : 0.88;
+        const mass = activeTune ? Math.max(0.5, activeTune.mass) : 1.0;
+        const damping = 2 * dampingRatio * Math.sqrt(Math.max(40, stiffness * mass));
+        const accel = (diff * stiffness - velocityRef.current * damping) / mass;
         velocityRef.current += accel * dt;
         currentPosRef.current += velocityRef.current * dt;
         if (Math.abs(diff) < 0.0015 && Math.abs(velocityRef.current) < 0.005) {
@@ -1705,9 +1718,7 @@ export const DockGlass: React.FC<DockGlassProps> = ({
         }
       }
 
-      const tilt = tiltRef.current;
-      tilt.x += (tilt.tx - tilt.x) * Math.min(1, dt * 10);
-      tilt.y += (tilt.ty - tilt.y) * Math.min(1, dt * 10);
+      const tilt = tiltSensorHub.read(ts, tiltReflRef.current);
 
       setDisplayPos((prev) =>
         Math.abs(prev - currentPosRef.current) > 0.004 ? currentPosRef.current : prev,
@@ -1768,7 +1779,7 @@ export const DockGlass: React.FC<DockGlassProps> = ({
       gl.uniform1f(uLoc.topReflAmt, comp.glass.topFaceReflection);
       gl.uniform1f(uLoc.arCoatAmt, comp.glass.arCoatingAmount);
       gl.uniform3f(uLoc.lightColor, comp.lighting.color[0], comp.lighting.color[1], comp.lighting.color[2]);
-      gl.uniform3f(uLoc.lightDir, comp.lighting.direction[0], comp.lighting.direction[1], comp.lighting.direction[2]);
+      gl.uniform3f(uLoc.lightDir, FIXED_UI_LIGHT_DIR[0], FIXED_UI_LIGHT_DIR[1], FIXED_UI_LIGHT_DIR[2]);
       gl.uniform1f(uLoc.envContrast, comp.lighting.envContrast);
       gl.uniform1f(uLoc.fullBleed, fullBleedRef.current ? 1.0 : 0.0);
 
@@ -1805,34 +1816,14 @@ export const DockGlass: React.FC<DockGlassProps> = ({
       raf = requestAnimationFrame(frame);
     };
 
+    const releaseTilt = tiltSensorHub.acquire();
     raf = requestAnimationFrame(frame);
-
-    let refAlpha: number | null = null;
-    let refBeta: number | null = null;
-    let refGamma: number | null = null;
-    const onOrientation = (e: DeviceOrientationEvent) => {
-      if (!tiltReflRef.current) return;
-      if (typeof e.gamma === 'number' && typeof e.beta === 'number') {
-        const a = typeof e.alpha === 'number' ? e.alpha : 0;
-        if (refBeta === null || refGamma === null) {
-          refAlpha = a;
-          refBeta = e.beta;
-          refGamma = e.gamma;
-        }
-        let dAlpha = a - (refAlpha ?? a);
-        if (dAlpha > 180) dAlpha -= 360;
-        if (dAlpha < -180) dAlpha += 360;
-        tiltRef.current.tx = Math.max(-1, Math.min(1, (e.gamma - refGamma + dAlpha * 0.45) / 28));
-        tiltRef.current.ty = Math.max(-1, Math.min(1, (e.beta - refBeta) / 28));
-      }
-    };
-    window.addEventListener('deviceorientation', onOrientation, { passive: true });
 
     return () => {
       disposed = true;
       cancelAnimationFrame(raf);
       ro.disconnect();
-      window.removeEventListener('deviceorientation', onOrientation);
+      releaseTilt();
       gl.deleteTexture(pigmentTex);
       gl.deleteTexture(silverTex);
       gl.deleteBuffer(buf);
@@ -1863,21 +1854,37 @@ export const DockGlass: React.FC<DockGlassProps> = ({
     const rect = el.getBoundingClientRect();
     const nx = ((clientX - rect.left) / Math.max(1, rect.width) - 0.5) * 2;
     const ny = ((clientY - rect.top) / Math.max(1, rect.height) - 0.5) * 2;
-    tiltRef.current.tx = Math.max(-1, Math.min(1, nx * 0.55));
-    tiltRef.current.ty = Math.max(-1, Math.min(1, ny * 0.45));
+    tiltSensorHub.nudge(nx * 0.55, ny * 0.45);
+  };
+
+  const fireDockDetent = () => {
+    const tuning = tactileTuningRef.current;
+    if (!tuning) return;
+    triggerTactileFeedback(tuning, 'detent', {
+      hapticsEnabled: hapticsRef.current,
+      soundEnabled: soundRef.current,
+    });
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     draggingRef.current = true;
     e.currentTarget.setPointerCapture(e.pointerId);
-    targetPosRef.current = posFromClientX(e.clientX);
+    const pos = posFromClientX(e.clientX);
+    targetPosRef.current = pos;
+    lastCrossedTabRef.current = Math.round(pos);
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     updateTiltFromClient(e.clientX, e.clientY);
     if (draggingRef.current) {
-      targetPosRef.current = posFromClientX(e.clientX);
+      const pos = posFromClientX(e.clientX);
+      targetPosRef.current = pos;
+      const crossedIdx = Math.max(0, Math.min(items.length - 1, Math.round(pos)));
+      if (crossedIdx !== lastCrossedTabRef.current) {
+        lastCrossedTabRef.current = crossedIdx;
+        fireDockDetent();
+      }
     }
   };
 
@@ -1887,15 +1894,17 @@ export const DockGlass: React.FC<DockGlassProps> = ({
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
-    const idx = Math.round(posFromClientX(e.clientX));
-    const chosen = items[Math.max(0, Math.min(items.length - 1, idx))];
+    const idx = Math.max(0, Math.min(items.length - 1, Math.round(posFromClientX(e.clientX))));
+    const chosen = items[idx];
     targetPosRef.current = idx;
+    if (idx !== activeIndex) {
+      fireDockDetent();
+    }
     if (chosen) onSelect(chosen.id);
   };
 
   const handlePointerLeave = () => {
-    tiltRef.current.tx = 0;
-    tiltRef.current.ty = 0;
+    tiltSensorHub.resetTarget();
   };
 
   return (
@@ -1968,6 +1977,7 @@ export const DockGlass: React.FC<DockGlassProps> = ({
                 onClick={(e) => {
                   e.stopPropagation();
                   targetPosRef.current = idx;
+                  if (idx !== activeIndex) fireDockDetent();
                   onSelect(item.id);
                 }}
                 className="flex flex-col items-center justify-center h-full cursor-pointer focus:outline-none"

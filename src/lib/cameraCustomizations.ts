@@ -220,7 +220,7 @@ const CAMERA_RULES: CameraRule[] = [
       subtitle: 'Wetzlar heavy silver-chrome, fine jewel knurl & warm tight sharkskin vulcanite',
       opticsBadge: 'Wetzlar Chrome · Fine Knurl',
       palette: {
-        headerHex: '#D3D4D1',
+        headerHex: '#D7DADF',
         dockHex: '#1C1B19',
         paperHex: '#F1EFE9',
         accentHex: '#632227',
@@ -476,10 +476,10 @@ const CAMERA_RULES: CameraRule[] = [
     match: (n) => has(n, 'eos 30', 'elan 7'),
     customization: {
       profileId: 'canon_eos_30',
-      subtitle: 'Cool titanium-champagne satin Al, whisper-drive & dense micro-grooved elastomer ribs',
-      opticsBadge: 'Cool Champagne · Micro Ribs',
+      subtitle: 'Matte anodized black aluminum deck, whisper-drive & dense micro-grooved elastomer grip',
+      opticsBadge: 'Matte Black Al · Micro Ribs',
       palette: {
-        headerHex: '#C4C5C1',
+        headerHex: '#25282C',
         dockHex: '#1A1D21',
         paperHex: '#EDEEEB',
         accentHex: '#263E57',
@@ -546,10 +546,10 @@ const CAMERA_RULES: CameraRule[] = [
     match: (n) => has(n, 'nikon f80'),
     customization: {
       profileId: 'nikon_f80',
-      subtitle: 'Matte graphite-silver chassis, deep bold 4.2mm rubber grip ribs & Nikon red stripe',
-      opticsBadge: 'Graphite Al · Bold Rubber Ribs',
+      subtitle: 'Matte black composite-alloy chassis, deep bold 4.2mm rubber grip ribs & Nikon red stripe',
+      opticsBadge: 'Matte Black · Bold Rubber Ribs',
       palette: {
-        headerHex: '#B9BCC0',
+        headerHex: '#22252A',
         dockHex: '#17191C',
         paperHex: '#ECEEF0',
         accentHex: '#243B52',
@@ -616,10 +616,10 @@ const CAMERA_RULES: CameraRule[] = [
     match: (n) => has(n, 'dynax 7', 'maxxum 7'),
     customization: {
       profileId: 'minolta_dynax_7',
-      subtitle: 'Smoked gunmetal-champagne alloy, tight cross-ribbed elastomer & amber LCD accent',
-      opticsBadge: 'Gunmetal Al · Tight Cross-Ribs',
+      subtitle: 'Matte charcoal-black pro body, tight cross-ribbed elastomer & amber LCD accent',
+      opticsBadge: 'Matte Black · Tight Cross-Ribs',
       palette: {
-        headerHex: '#B3B0A9',
+        headerHex: '#26272B',
         dockHex: '#1A1B1E',
         paperHex: '#EEEDE8',
         accentHex: '#283B54',
@@ -723,7 +723,7 @@ const CAMERA_RULES: CameraRule[] = [
       subtitle: 'Dark warm magnesium-titanium top, slate-olive leatherette & crisp manual half-frame wind',
       opticsBadge: 'Magnesium-Ti · Half-Frame',
       palette: {
-        headerHex: '#AEABA4',
+        headerHex: '#474B49',
         dockHex: '#1B201F',
         paperHex: '#EEEDE7',
         accentHex: '#1E4945',
@@ -973,7 +973,7 @@ const CAMERA_RULES: CameraRule[] = [
       subtitle: 'Weathered Al₂O₃ tumbled-cast patina, silky oxide bloom & brisk rotary shutter',
       opticsBadge: 'Cast Al₂O₃ · Rotary Shutter',
       palette: {
-        headerHex: '#B9B7AF',
+        headerHex: '#C3C1B8',
         dockHex: '#25292C',
         paperHex: '#ECEAE4',
         accentHex: '#32454B',
@@ -1073,7 +1073,7 @@ const CAMERA_RULES: CameraRule[] = [
       subtitle: 'Heavy cast Soviet SLR alloy, deep coarse vinyl wrap & emphatic mirror-slap clack',
       opticsBadge: 'Cast SLR Alloy · Heavy Clack',
       palette: {
-        headerHex: '#B4B7BA',
+        headerHex: '#C0C3C6',
         dockHex: '#1B1D1F',
         paperHex: '#ECEEEB',
         accentHex: '#283B4E',
@@ -1140,7 +1140,7 @@ const CAMERA_RULES: CameraRule[] = [
       subtitle: 'Ann Arbor cast alloy & ribbed Bakelite "Brick" with boxy corners and dry rotary click',
       opticsBadge: 'Cast Brick · Ribbed Bakelite',
       palette: {
-        headerHex: '#B8B3A7',
+        headerHex: '#C2BDB0',
         dockHex: '#231F1C',
         paperHex: '#EFECE3',
         accentHex: '#30463E',
@@ -1210,7 +1210,7 @@ const CAMERA_RULES: CameraRule[] = [
       subtitle: 'Champagne-bronze titanium body, Seiko instrument dial & ultra-fine charcoal grip',
       opticsBadge: 'Bronze Ti · Seiko Instrument',
       palette: {
-        headerHex: '#B9B0A0',
+        headerHex: '#C4BBA9',
         dockHex: '#1D1F21',
         paperHex: '#F0ECE4',
         accentHex: '#23423C',
@@ -1242,7 +1242,7 @@ const CAMERA_RULES: CameraRule[] = [
       subtitle: 'Silvery-champagne industrial titanium, spot-meter precision & matte pebble wrap',
       opticsBadge: 'Industrial Ti · Spot-Meter',
       palette: {
-        headerHex: '#B2B4B2',
+        headerHex: '#C0C2C0',
         dockHex: '#1B1E21',
         paperHex: '#EDEEEC',
         accentHex: '#274054',
@@ -1270,10 +1270,10 @@ const CAMERA_RULES: CameraRule[] = [
     match: (n) => has(n, 'hexar'),
     customization: {
       profileId: 'konica_hexar',
-      subtitle: 'Stealth gunmetal-titanium body, fine ribbed elastomer & whisper-silent shutter feel',
-      opticsBadge: 'Gunmetal Ti · Silent Shutter',
+      subtitle: 'Stealth matte-black body, fine ribbed elastomer & whisper-silent shutter feel',
+      opticsBadge: 'Stealth Black · Silent Shutter',
       palette: {
-        headerHex: '#8E9296',
+        headerHex: '#282B2E',
         dockHex: '#1A1D21',
         paperHex: '#EAECEF',
         accentHex: '#243C54',
@@ -1302,10 +1302,10 @@ const CAMERA_RULES: CameraRule[] = [
     match: (n) => has(n, 'nikonos'),
     customization: {
       profileId: 'nikonos_marine',
-      subtitle: 'Marine anodized alloy, wide-ribbed waterproof rubber grip & safety-orange index',
-      opticsBadge: 'Marine Alloy · Diving Rubber',
+      subtitle: 'Marine matte-black anodized alloy, wide-ribbed waterproof rubber grip & safety-orange index',
+      opticsBadge: 'Marine Black · Diving Rubber',
       palette: {
-        headerHex: '#9DA3A6',
+        headerHex: '#222A2D',
         dockHex: '#192226',
         paperHex: '#E9EEEF',
         accentHex: '#1D4952',
@@ -1367,7 +1367,7 @@ const CAMERA_RULES: CameraRule[] = [
       subtitle: 'Satin pearl-champagne clamshell, smooth organic shell & light capsule shutter',
       opticsBadge: 'Pearl Satin · Clamshell',
       palette: {
-        headerHex: '#B8BABE',
+        headerHex: '#C4C6CA',
         dockHex: '#1F2227',
         paperHex: '#EEF0F2',
         accentHex: '#2A4256',
@@ -1398,7 +1398,7 @@ const CAMERA_RULES: CameraRule[] = [
       subtitle: 'CNC-milled Nordic matte aluminium-titanium, sculpted rubber grip & Hassy orange',
       opticsBadge: 'Nordic CNC · Sculpted Grip',
       palette: {
-        headerHex: '#B6B9BC',
+        headerHex: '#C2C5C8',
         dockHex: '#1A1D20',
         paperHex: '#ECEEF0',
         accentHex: '#243E52',
@@ -1429,7 +1429,7 @@ const CAMERA_RULES: CameraRule[] = [
       subtitle: 'Graphite-titanium milled deck, fine Fujifilm leatherette & crisp aperture-ring detents',
       opticsBadge: 'Graphite Ti · Fine Leatherette',
       palette: {
-        headerHex: '#A6A9AC',
+        headerHex: '#C4C7CA',
         dockHex: '#1B1D20',
         paperHex: '#ECEEEB',
         accentHex: '#22463E',
@@ -1457,10 +1457,10 @@ const CAMERA_RULES: CameraRule[] = [
     match: (n) => has(n, 'leica q', 'leica sl'),
     customization: {
       profileId: 'leica_q_sl',
-      subtitle: 'Wetzlar milled matte aluminium-titanium, diamond-pattern leatherette & red index',
-      opticsBadge: 'Wetzlar CNC · Diamond Wrap',
+      subtitle: 'Wetzlar milled matte-black anodized aluminum, diamond-pattern leatherette & red index',
+      opticsBadge: 'Wetzlar Matte Black · Diamond Wrap',
       palette: {
-        headerHex: '#A8AAAD',
+        headerHex: '#242629',
         dockHex: '#181A1C',
         paperHex: '#EDEDEB',
         accentHex: '#2B353E',
