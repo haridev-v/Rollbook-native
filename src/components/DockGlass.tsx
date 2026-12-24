@@ -19,34 +19,34 @@ export const GLASS_MATERIALS: Record<GlassMaterial, GlassMaterialSpec> = {
   crown: {
     id: 'crown',
     label: 'Crown',
-    code: 'N-BK7 · n 1.52 · Vd 64',
-    summary: 'Classic low-dispersion optical lens glass with crisp, water-white clarity and soft reflections.',
-    ior: [1.513, 1.517, 1.525],
-    sigma: [0.14, 0.10, 0.13],
+    code: 'N-BK7 · n 1.517 · Vd 64.2',
+    summary: 'Schott N-BK7 optical crown glass (nC 1.5143, nd 1.5168, nF 1.5224) with water-white 99.8% transmittance.',
+    ior: [1.5143, 1.5168, 1.5224],
+    sigma: [0.020, 0.010, 0.020],
   },
   float: {
     id: 'float',
     label: 'Float',
-    code: 'Soda-Lime · n 1.52 · Fe²⁺',
-    summary: '10mm beveled architectural glass with authentic iron-tinted emerald edge absorption.',
-    ior: [1.515, 1.523, 1.536],
-    sigma: [0.42, 0.14, 0.30],
+    code: 'Soda-Lime · n 1.520 · Vd 58.6',
+    summary: '10mm architectural soda-lime float glass (Fe²⁺/Fe³⁺) with authentic measured emerald-teal edge absorption.',
+    ior: [1.5171, 1.5200, 1.5260],
+    sigma: [0.157, 0.057, 0.089],
   },
   flint: {
     id: 'flint',
     label: 'Flint',
-    code: 'SF11 · n 1.78 · Vd 26',
-    summary: 'Dense high-index optical flint crystal with vivid prismatic Cauchy dispersion and bright bevel fire.',
-    ior: [1.745, 1.785, 1.842],
-    sigma: [0.22, 0.17, 0.24],
+    code: 'N-SF11 · n 1.785 · Vd 25.7',
+    summary: 'Schott N-SF11 dense optical flint (nC 1.7760, nd 1.7847, nF 1.8065) with high-index brilliance and crisp prismatic dispersion.',
+    ior: [1.7760, 1.7847, 1.8065],
+    sigma: [0.015, 0.018, 0.048],
   },
   sapphire: {
     id: 'sapphire',
     label: 'Sapphire',
-    code: 'Al₂O₃ · n 1.77 · Vd 72',
-    summary: 'Watch-crystal corundum with blazing high-index mirror brilliance and razor-sharp apochromatic edges.',
-    ior: [1.762, 1.768, 1.778],
-    sigma: [0.12, 0.11, 0.10],
+    code: 'Al₂O₃ · n 1.768 · Vd 72.2',
+    summary: 'Synthetic corundum watch crystal (nC 1.7649, nd 1.7682, nF 1.7755) with apochromatic clarity and mirror brilliance.',
+    ior: [1.7649, 1.7682, 1.7755],
+    sigma: [0.008, 0.008, 0.010],
   },
 };
 
@@ -425,8 +425,8 @@ vec3 evalBareLacquerSrgb(vec2 canvasXy, vec2 xy, float len, float radius, float 
   float deckGrad = mix(1.02, 0.86, smoothstep(0.0, 1.0, vTray));
   float ndotl = clamp(dot(nTray, Lside), 0.0, 1.0);
   float ndotv = clamp(dot(nTray, V_tray), 0.001, 1.0);
-  float F_clear = fresnelDielectric(ndotv, 1.0, 1.49);
-  float F_clearIn = fresnelDielectric(ndotl, 1.0, 1.49);
+  float F_clear = fresnelDielectric(ndotv, 1.0, 1.50);
+  float F_clearIn = fresnelDielectric(ndotl, 1.0, 1.50);
 
   vec3 E_traySide = vec3(1.18, 1.02, 0.82) * (1.0 - F_clearIn) * (0.28 + 0.72 * ndotl) * lightShadow;
   vec3 E_tray = (E_traySide + vec3(0.76, 0.74, 0.70) * ambShadow) * deckGrad;
@@ -469,8 +469,8 @@ vec3 evalBareLacquerSrgb(vec2 canvasXy, vec2 xy, float len, float radius, float 
   vec3 flakeRad = uSparkleAmt * 0.78 * E_flakeIn
       * (sheenTint * (silkySheen * 0.28 + microSpark * 0.36) + deepTint * (deepSheen * 0.24));
 
-  // Subtle bare clearcoat satin specular + crisp top-lip catchlight + warm amber glass caustic spill
-  float clearSpec = cookTorranceGGX(nTray, V_tray, Lside, 0.28, 1.49);
+  // Subtle bare 2K polyurethane clearcoat (n = 1.50) satin specular + crisp top-lip catchlight
+  float clearSpec = cookTorranceGGX(nTray, V_tray, Lside, 0.28, 1.50);
   vec3 clearRefl = vec3(1.16, 1.06, 0.92) * clearSpec * (0.28 + 1.35 * topLipMask) * lightShadow
       + vec3(0.04, 0.038, 0.035) * F_clear * ambShadow;
   float topHairline = smoothstep(1.35, 0.0, topDp) * (1.0 - smoothstep(0.0, 0.35, topDp) * 0.25);
@@ -542,13 +542,13 @@ void main() {
   vec3 V = normalize(vec3((u - 0.5) * 0.18, (v - 0.5) * 0.10, 1.0));
   float ndotv = clamp(dot(N, V), 0.001, 1.0);
 
-  // --- 2. EXACT SPECTRAL FRESNEL & REAL ABBE-NUMBER DISPERSION (MATERIAL-DRIVEN IOR) ---
+  // --- 2. EXACT SPECTRAL FRESNEL & TRUE FRAUNHOFER ABBE-NUMBER DISPERSION (MATERIAL-DRIVEN IOR) ---
   float nR = uGlassIor.r;
   float nG = uGlassIor.g;
   float nB = uGlassIor.b;
-  float dn = max(0.004, nB - nR);
-  // Normalized optical dispersion driven by actual glass Abbe number (Flint SF11 vivid -> Sapphire apochromatic)
-  float dispScale = clamp((dn - 0.010) / 0.085, 0.14, 1.15);
+  // Exact reciprocal Abbe number: 1/Vd = (nF - nC) / (nd - 1)
+  float invAbbe = max(0.002, nB - nR) / max(0.20, nG - 1.0);
+  float dispScale = clamp(invAbbe / 0.040, 0.25, 1.0);
 
   vec3 F_enter = vec3(
     fresnelDielectric(ndotv, 1.0, nR),
@@ -574,20 +574,20 @@ void main() {
   vec2 barrelDistort = -n2 * (1.65 * bevelCurv * (0.45 + 0.55 * clamp(nG - 1.45, 0.0, 0.45)) * pxPerDp)
       + offAxis * (0.42 * r2 * inBevel * pxPerDp);
 
-  // Transverse / Lateral Chromatic Aberration (wavelength-dependent magnification increasing toward corners & bevel)
-  vec2 latCaPx = offAxis * (0.30 + 1.15 * inBevel * (0.45 + 0.55 * tBevel)) * dispScale * pxPerDp;
+  // Transverse / Lateral Chromatic Aberration scaled by true reciprocal Abbe number
+  vec2 latCaPx = offAxis * (0.08 + 0.34 * inBevel * (0.45 + 0.55 * tBevel)) * dispScale * pxPerDp;
 
   vec2 sampleAt = xy + rayG.xy + barrelDistort;
-  vec2 sampleR = sampleAt + (rayR.xy - rayG.xy) * 2.8 + latCaPx;
-  vec2 sampleB = sampleAt + (rayB.xy - rayG.xy) * 2.8 - latCaPx;
+  vec2 sampleR = sampleAt + (rayR.xy - rayG.xy) + latCaPx;
+  vec2 sampleB = sampleAt + (rayB.xy - rayG.xy) - latCaPx;
 
-  // Recessed silver selector plate geometry (inset slightly inside the flat glass pane, clear of the 6.2dp bevel)
+  // Recessed silver selector plate geometry
   float inset = radius * 0.1875;
   float cellW = (uBounds.x - 2.0 * inset) / 5.0;
   float pillCx = inset + (uShift + 0.5) * cellW;
-  float pillHalfW = max(1.0, cellW * 0.5 - radius * 0.09375);
-  float pillHalfH = max(1.0, radius - radius * 0.28125);
-  float pillR = min(pillHalfH, radius * 0.65625);
+  float pillHalfW = max(1.0, cellW * 0.5 - radius * 0.03125);
+  float pillHalfH = max(1.0, radius - inset);
+  float pillR = min(pillHalfH, radius * 0.75);
 
   vec3 subG = evalSubstrateLinear(sampleAt, pillCx, radius, pillHalfW, pillHalfH, pillR);
   vec3 subR = evalSubstrateLinear(sampleR, pillCx, radius, pillHalfW, pillHalfH, pillR);
@@ -596,17 +596,17 @@ void main() {
   vec3 dispDelta = subDisp - subG;
 
   // Shared Bevel Aberration Kernel: Astigmatism (sagittal vs tangential split) + Petzval Field Curvature
-  // + Spherical Aberration (marginal ray soft halo) + Axial / Longitudinal CA (purple/green focus plane shift)
+  // + Spherical Aberration (marginal ray soft halo) + subtle Axial / Longitudinal CA
   float surfRough = mix(0.036, mix(0.044, 0.32, uMatteAmt), inBevel);
   float frostWeight = uMatteAmt * inBevel;
   vec3 subAlbedo = subDisp;
   if (inBevel > 0.01) {
     float petzvalDefocus = inBevel * (0.22 + 0.78 * tBevel) * (0.58 + 0.42 * cornerWeight);
     // Astigmatic focus split: sagittal (radial along n2) stretches more than tangential (along rim)
-    float rSag = (0.45 + 1.55 * tBevel) * petzvalDefocus * pxPerDp;
-    float rTan = (0.16 + 0.48 * tBevel) * petzvalDefocus * pxPerDp;
+    float rSag = (0.40 + 1.35 * tBevel) * petzvalDefocus * pxPerDp;
+    float rTan = (0.14 + 0.44 * tBevel) * petzvalDefocus * pxPerDp;
     // Marginal spherical aberration softens outer bevel contrast with a subtle wide-open optical halo
-    float sphWeight = clamp(0.14 * tBevel * tBevel * inBevel * (1.0 - 0.35 * uMatteAmt), 0.0, 0.22);
+    float sphWeight = clamp(0.12 * tBevel * tBevel * inBevel * (1.0 - 0.35 * uMatteAmt), 0.0, 0.18);
 
     vec3 sSagP = evalSubstrateLinear(sampleAt + n2 * rSag, pillCx, radius, pillHalfW, pillHalfH, pillR);
     vec3 sSagM = evalSubstrateLinear(sampleAt - n2 * rSag, pillCx, radius, pillHalfW, pillHalfH, pillR);
@@ -615,11 +615,11 @@ void main() {
     vec3 astigBlur = (sSagP + sSagM) * 0.34 + (sTanP + sTanM) * 0.16;
     vec3 sphHalo = (sSagP + sSagM + sTanP + sTanM) * 0.25;
 
-    // Axial / Longitudinal CA (LoCA): green stays tight at focal plane while red & blue defocus along optical axis
-    float locaAmt = clamp(0.32 * dispScale * petzvalDefocus, 0.0, 0.38);
-    float focusG = mix(subDisp.g, astigBlur.g, 0.18 * petzvalDefocus);
-    float focusR = mix(subDisp.r, astigBlur.r, 0.18 * petzvalDefocus + locaAmt * 0.85);
-    float focusB = mix(subDisp.b, astigBlur.b, 0.18 * petzvalDefocus + locaAmt * 1.15);
+    // Subtle Axial / Longitudinal CA (balanced so high-contrast edges never turn green)
+    float locaAmt = clamp(0.09 * dispScale * petzvalDefocus, 0.0, 0.12);
+    float focusG = mix(subDisp.g, astigBlur.g, 0.16 * petzvalDefocus);
+    float focusR = mix(subDisp.r, astigBlur.r, 0.16 * petzvalDefocus + locaAmt * 0.45);
+    float focusB = mix(subDisp.b, astigBlur.b, 0.16 * petzvalDefocus + locaAmt * 0.55);
     vec3 aberrated = vec3(focusR, focusG, focusB);
     subAlbedo = mix(aberrated, sphHalo, sphWeight);
   }
@@ -709,13 +709,13 @@ void main() {
 
   vec3 baseReflectance = mix(subAlbedo * E_sub, paintBase * E_sub + candyFlopSheen, pigment);
 
-  // Anisotropic brushed silver selector plate BRDF
+  // Anisotropic brushed silver selector plate BRDF (measured Ag F0 = 0.972, 0.960, 0.915)
   float brushSpec = anisoBrushedGGX(vec3(0.0, 0.0, 1.0), V_in, L_inSide, 0.16, 0.56);
   float pillRimMask = smoothstep(-2.6 * pxPerDp, -0.9 * pxPerDp, pillDist) * (1.0 - smoothstep(-0.9 * pxPerDp, 0.2 * pxPerDp, pillDist));
   vec2 pillEdgeVec = sampleAt - vec2(clamp(sampleAt.x, pillCx - (pillHalfW - pillR), pillCx + (pillHalfW - pillR)), radius);
   float pillRimLit = clamp(dot(normalize(pillEdgeVec + vec2(0.0001, 0.0001)), sideDir2), 0.0, 1.0);
-  vec3 silverSpec = silver * (vec3(0.96, 0.92, 0.84) * brushSpec * 0.12
-      + vec3(1.00, 0.92, 0.78) * pillRimMask * (0.05 + 0.18 * pillRimLit));
+  vec3 silverSpec = silver * (vec3(0.972, 0.960, 0.915) * brushSpec * 0.12
+      + vec3(0.972, 0.960, 0.915) * pillRimMask * (0.05 + 0.18 * pillRimLit));
 
   // --- 7. ULTRA-DENSE TWO-DEPTH METALLIC MICRO-SHEEN WITH WARM AMBER INTERNAL GLINTS ---
   vec3 texAvg = (
@@ -789,22 +789,22 @@ void main() {
     float tanTtR = length(T_viewR.xy) / max(0.30, -T_viewR.z);
     float tanTtG = length(T_viewIn.xy) / max(0.30, -T_viewIn.z);
     float tanTtB = length(T_viewB.xy) / max(0.30, -T_viewB.z);
-    vec2 ghostOffR = -n2 * (2.2 * slabH * tanTtR) + latCaPx * 1.45;
+    vec2 ghostOffR = -n2 * (2.2 * slabH * tanTtR) + latCaPx * 0.65;
     vec2 ghostOffG = -n2 * (2.2 * slabH * tanTtG);
-    vec2 ghostOffB = -n2 * (2.2 * slabH * tanTtB) - latCaPx * 1.45;
+    vec2 ghostOffB = -n2 * (2.2 * slabH * tanTtB) - latCaPx * 0.65;
     vec3 ghostSub = vec3(
       evalSubstrateLinear(sampleR + ghostOffR, pillCx, radius, pillHalfW, pillHalfH, pillR).r,
       evalSubstrateLinear(sampleAt + ghostOffG, pillCx, radius, pillHalfW, pillHalfH, pillR).g,
       evalSubstrateLinear(sampleB + ghostOffB, pillCx, radius, pillHalfW, pillHalfH, pillR).b
     );
-    secondSurfaceGhost = (ghostSub * 0.26 * bevelDepthShade)
+    secondSurfaceGhost = (ghostSub * 0.24 * bevelDepthShade)
         * beerGhost * F_internal * inBevel * (1.0 - 0.45 * uMatteAmt);
   }
 
-  // Secondary TIR exit caustic: light pipes across flint crystal and disperses spectrally along the opposing lower-right exit lip
+  // Secondary TIR exit caustic: light pipes across flint crystal and disperses delicately along the opposing lower-right exit lip
   vec3 dockGlowLin = toLinear(clamp(uDockGlow * 2.4, 0.0, 1.0));
   vec3 warmAmberCaustic = vec3(1.32, 0.82, 0.30);
-  float caustShift = 0.42 * dispScale;
+  float caustShift = 0.22 * dispScale;
   float cBandR = exp(-((eDp - (1.45 - caustShift)) * (eDp - (1.45 - caustShift))) / 1.35);
   float cBandG = exp(-((eDp - 1.45) * (eDp - 1.45)) / 1.35);
   float cBandB = exp(-((eDp - (1.45 + caustShift)) * (eDp - (1.45 + caustShift))) / 1.35);
@@ -851,11 +851,11 @@ void main() {
 
   // --- 10. WAVE-OPTICAL FRESNEL EDGE DIFFRACTION & OUTER POLISHED EDGE ARRIS ---
   float coherence = exp(-surfRough * surfRough * 7.5);
-  float diffEnv = smoothstep(3.8, 0.25, eDp) * (0.12 + 0.88 * sideLit) * coherence;
-  float fR = exp(-eDp * 0.55) * cos(eDp * 1.32 - 0.55) * diffEnv;
-  float fG = exp(-eDp * 0.58) * cos(eDp * 1.47 - 0.55) * diffEnv;
-  float fB = exp(-eDp * 0.62) * cos(eDp * 1.78 - 0.55) * diffEnv;
-  vec3 diffractionRad = vec3(fR, fG, fB) * F_enter * mix(0.24, 0.12, silver);
+  float diffEnv = smoothstep(3.2, 0.25, eDp) * (0.12 + 0.88 * sideLit) * coherence;
+  float fR = max(0.0, exp(-eDp * 0.65) * cos(eDp * 1.38 - 0.55)) * diffEnv;
+  float fG = max(0.0, exp(-eDp * 0.66) * cos(eDp * 1.46 - 0.55)) * diffEnv;
+  float fB = max(0.0, exp(-eDp * 0.68) * cos(eDp * 1.56 - 0.55)) * diffEnv;
+  vec3 diffractionRad = vec3(fR, fG, fB) * F_enter * mix(0.09, 0.04, silver);
 
   // Razor-thin outer polished edge arris catchlight (crisp warm daylight primary + subtle cream rim on lower edge)
   float outerArris = smoothstep(mix(0.75, 1.15, uMatteAmt), 0.04, eDp);

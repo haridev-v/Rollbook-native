@@ -29,7 +29,7 @@ void main() {
 // Beer-Lambert glass volume, metallic lacquer velvet flop + two-depth warm-amber micro-flakes,
 // crisp warm-daylight outer crystal reflections, warm-amber internal bevel TIR exit caustic,
 // primary/secondary chromatic + monochromatic Seidel aberrations, Fresnel edge diffraction)
-// to a thinner ~4.5mm crystal slab with narrower ~4.0dp 3D beveled edges on a rounded rectangle.
+// to a thinner ~3.7mm crystal slab with narrower ~3.2dp 3D beveled edges on a rounded rectangle.
 const FRAGMENT_SHADER_SRC = `
 precision highp float;
 
@@ -135,19 +135,19 @@ float cookTorranceGGX(vec3 N, vec3 V, vec3 L, float rough, float ior) {
   return clamp((D * G * F) / max(0.001, 4.0 * ndv * ndl), 0.0, 6.0);
 }
 
-// Thinner ~4.5mm sculpted crystal profile (in dp): dead-flat interior, crisp narrow 4.0dp 3D bevel
+// Thinner ~3.7mm sculpted crystal profile (in dp): dead-flat interior, crisp narrow 3.2dp 3D bevel
 float headerGlassHeightDp(float eDp, float bevelDp) {
   float tBevel = clamp(1.0 - eDp / bevelDp, 0.0, 1.0);
-  float wall = smoothstep(0.95, 0.0, eDp);
-  float h = 4.60 - 2.35 * pow(max(0.0001, tBevel), 1.38) - 0.55 * wall;
-  return max(1.65, h);
+  float wall = smoothstep(0.76, 0.0, eDp);
+  float h = 3.68 - 1.88 * pow(max(0.0001, tBevel), 1.38) - 0.44 * wall;
+  return max(1.32, h);
 }
 
 // Sculpted curving 3D bevel slope for thin glass: dead-flat table -> crisp arris -> steep curved bevel
 float headerGlassSlope(float eDp, float bevelDp) {
   float tBevel = clamp(1.0 - eDp / bevelDp, 0.0, 1.0);
-  float bevelMask = smoothstep(bevelDp + 0.52, bevelDp - 0.48, eDp);
-  float wall = smoothstep(1.00, 0.0, eDp);
+  float bevelMask = smoothstep(bevelDp + 0.42, bevelDp - 0.38, eDp);
+  float wall = smoothstep(0.80, 0.0, eDp);
   float curvedBevel = mix(0.42, 0.94, pow(max(0.0001, tBevel), 1.32));
   return bevelMask * curvedBevel + wall * 0.58;
 }
@@ -292,11 +292,11 @@ void main() {
   float isoX = p.x / normScale;
   float isoY = p.y / normScale;
 
-  // --- 1. THINNER ~4.5MM SCULPTED 3D BEVELED CRYSTAL GEOMETRY ---
-  float bevelDp = 4.0;
-  float inBevel = smoothstep(bevelDp + 0.55, bevelDp - 0.55, eDp);
+  // --- 1. THINNER ~3.7MM SCULPTED 3D BEVELED CRYSTAL GEOMETRY ---
+  float bevelDp = 3.2;
+  float inBevel = smoothstep(bevelDp + 0.44, bevelDp - 0.44, eDp);
   float tBevel = clamp(1.0 - eDp / bevelDp, 0.0, 1.0);
-  float outerWall = smoothstep(1.05, 0.0, eDp);
+  float outerWall = smoothstep(0.84, 0.0, eDp);
   float hCenterDp = headerGlassHeightDp(eDp, bevelDp);
   float geomSlope = headerGlassSlope(eDp, bevelDp);
 
@@ -312,17 +312,17 @@ void main() {
     n2.y * geomSlope + impGrad.y,
     1.0
   ));
-  float slabH = max(1.4 * pxPerDp, (hCenterDp + impC * 28.0) * pxPerDp);
+  float slabH = max(1.12 * pxPerDp, (hCenterDp + impC * 28.0) * pxPerDp);
 
   vec3 V = normalize(vec3((u - 0.5) * 0.16, (v - 0.5) * 0.10, 1.0));
   float ndotv = clamp(dot(N, V), 0.001, 1.0);
 
-  // --- 2. EXACT SPECTRAL FRESNEL & REAL ABBE-NUMBER DISPERSION ---
+  // --- 2. EXACT SPECTRAL FRESNEL & TRUE FRAUNHOFER ABBE-NUMBER DISPERSION ---
   float nR = uGlassIor.r;
   float nG = uGlassIor.g;
   float nB = uGlassIor.b;
-  float dn = max(0.004, nB - nR);
-  float dispScale = clamp((dn - 0.010) / 0.085, 0.14, 1.15);
+  float invAbbe = max(0.002, nB - nR) / max(0.20, nG - 1.0);
+  float dispScale = clamp(invAbbe / 0.040, 0.25, 1.0);
 
   vec3 F_enter = vec3(
     fresnelDielectric(ndotv, 1.0, nR),
@@ -338,22 +338,22 @@ void main() {
   float cornerWeight = smoothstep(0.32, 1.20, r2);
   float bevelCurv = inBevel * (0.35 + 0.65 * tBevel * tBevel);
 
-  // Thinner optical depth than the 10mm dock -> tighter, crisper refraction right along the 4dp bevel
+  // Thinner optical depth than the 10mm dock -> tighter, crisper refraction right along the 3.2dp bevel
   float opticalDepth = slabH * (0.98 + 0.88 * inBevel + 0.40 * F_enter.g);
   vec3 rayR = traceSlabRay(N, V, nR, opticalDepth);
   vec3 rayG = traceSlabRay(N, V, nG, opticalDepth);
   vec3 rayB = traceSlabRay(N, V, nB, opticalDepth);
 
   // Monochromatic Distortion (proportional to thinner beveled crystal)
-  vec2 barrelDistort = -n2 * (1.12 * bevelCurv * (0.45 + 0.55 * clamp(nG - 1.45, 0.0, 0.45)) * pxPerDp)
-      + offAxis * (0.28 * r2 * inBevel * pxPerDp);
+  vec2 barrelDistort = -n2 * (0.90 * bevelCurv * (0.45 + 0.55 * clamp(nG - 1.45, 0.0, 0.45)) * pxPerDp)
+      + offAxis * (0.22 * r2 * inBevel * pxPerDp);
 
-  // Transverse / Lateral Chromatic Aberration
-  vec2 latCaPx = offAxis * (0.20 + 0.82 * inBevel * (0.45 + 0.55 * tBevel)) * dispScale * pxPerDp;
+  // Transverse / Lateral Chromatic Aberration (refined hairline optical dispersion)
+  vec2 latCaPx = offAxis * (0.048 + 0.19 * inBevel * (0.45 + 0.55 * tBevel)) * dispScale * pxPerDp;
 
   vec2 sampleAt = xy + rayG.xy + barrelDistort;
-  vec2 sampleR = sampleAt + (rayR.xy - rayG.xy) * 2.4 + latCaPx;
-  vec2 sampleB = sampleAt + (rayB.xy - rayG.xy) * 2.4 - latCaPx;
+  vec2 sampleR = sampleAt + (rayR.xy - rayG.xy) + latCaPx;
+  vec2 sampleB = sampleAt + (rayB.xy - rayG.xy) - latCaPx;
 
   vec3 subG = evalHeaderSubstrateLinear(sampleAt);
   vec3 subR = evalHeaderSubstrateLinear(sampleR);
@@ -361,15 +361,15 @@ void main() {
   vec3 subDisp = vec3(subR.r, subG.g, subB.b);
   vec3 dispDelta = subDisp - subG;
 
-  // Shared Bevel Aberration Kernel (Astigmatism + Petzval Field Curvature + Spherical Halo + Axial LoCA)
+  // Shared Bevel Aberration Kernel (Astigmatism + Petzval Field Curvature + Spherical Halo + subtle Axial LoCA)
   float surfRough = mix(0.036, mix(0.044, 0.30, uMatteAmt), inBevel);
   float frostWeight = uMatteAmt * inBevel;
   vec3 subAlbedo = subDisp;
   if (inBevel > 0.01) {
     float petzvalDefocus = inBevel * (0.20 + 0.80 * tBevel) * (0.58 + 0.42 * cornerWeight);
-    float rSag = (0.34 + 1.15 * tBevel) * petzvalDefocus * pxPerDp;
-    float rTan = (0.12 + 0.36 * tBevel) * petzvalDefocus * pxPerDp;
-    float sphWeight = clamp(0.11 * tBevel * tBevel * inBevel * (1.0 - 0.35 * uMatteAmt), 0.0, 0.18);
+    float rSag = (0.24 + 0.80 * tBevel) * petzvalDefocus * pxPerDp;
+    float rTan = (0.09 + 0.26 * tBevel) * petzvalDefocus * pxPerDp;
+    float sphWeight = clamp(0.10 * tBevel * tBevel * inBevel * (1.0 - 0.35 * uMatteAmt), 0.0, 0.16);
 
     vec3 sSagP = evalHeaderSubstrateLinear(sampleAt + n2 * rSag);
     vec3 sSagM = evalHeaderSubstrateLinear(sampleAt - n2 * rSag);
@@ -378,10 +378,10 @@ void main() {
     vec3 astigBlur = (sSagP + sSagM) * 0.34 + (sTanP + sTanM) * 0.16;
     vec3 sphHalo = (sSagP + sSagM + sTanP + sTanM) * 0.25;
 
-    float locaAmt = clamp(0.26 * dispScale * petzvalDefocus, 0.0, 0.32);
-    float focusG = mix(subDisp.g, astigBlur.g, 0.15 * petzvalDefocus);
-    float focusR = mix(subDisp.r, astigBlur.r, 0.15 * petzvalDefocus + locaAmt * 0.85);
-    float focusB = mix(subDisp.b, astigBlur.b, 0.15 * petzvalDefocus + locaAmt * 1.15);
+    float locaAmt = clamp(0.07 * dispScale * petzvalDefocus, 0.0, 0.10);
+    float focusG = mix(subDisp.g, astigBlur.g, 0.14 * petzvalDefocus);
+    float focusR = mix(subDisp.r, astigBlur.r, 0.14 * petzvalDefocus + locaAmt * 0.45);
+    float focusB = mix(subDisp.b, astigBlur.b, 0.14 * petzvalDefocus + locaAmt * 0.55);
     vec3 aberrated = vec3(focusR, focusG, focusB);
     subAlbedo = mix(aberrated, sphHalo, sphWeight);
   }
@@ -419,11 +419,11 @@ void main() {
 
   // 3D beveled edge shading: shadowed lower-right bevel slope deepens cleanly while upper-left slope stays luminous
   float bevelDepthShade = 1.0 - inBevel * (mix(0.46, 0.34, lightSub) * sideOpp + mix(0.22, 0.15, lightSub) * tBevel);
-  float shadowCreaseDrop = 1.0 - mix(0.22, 0.16, lightSub) * smoothstep(bevelDp + 0.35, bevelDp - 0.65, eDp) * sideOpp;
+  float shadowCreaseDrop = 1.0 - mix(0.22, 0.16, lightSub) * smoothstep(bevelDp + 0.28, bevelDp - 0.52, eDp) * sideOpp;
 
   vec3 E_side = vec3(1.30, 1.13, 0.91) * (1.0 - F_sideIn) * (0.20 + 0.80 * ndotlSide);
   vec3 E_bounce = creamPaperLin * (0.06 * inBevel * tBevel * smoothstep(0.25, 0.92, n2.y));
-  float wallHemisphere = (1.0 - mix(0.30, 0.22, lightSub) * smoothstep(2.4, 0.0, eDp) * (0.35 + 0.65 * sideOpp))
+  float wallHemisphere = (1.0 - mix(0.30, 0.22, lightSub) * smoothstep(1.92, 0.0, eDp) * (0.35 + 0.65 * sideOpp))
       * bevelDepthShade * shadowCreaseDrop;
   vec3 ambientFill = mix(vec3(0.64, 0.62, 0.58), vec3(0.46, 0.45, 0.43), lightSub);
   vec3 E_sub = (E_side * mix(1.0, 0.72, lightSub) + E_bounce + ambientFill) * wallHemisphere;
@@ -434,8 +434,8 @@ void main() {
   float optRef = 28.0 * pxPerDp;
   float pathOut = rayG.z / optRef;
   float pathIn = (slabH / max(0.28, -T_sideIn.z)) / optRef;
-  float bevelPathBoost = inBevel * (0.42 * tBevel + 0.68 * sideOpp * tBevel);
-  float edgeLongPath = outerWall * (2.15 + 1.35 * sideOpp) * (1.0 - 0.40 * uMatteAmt);
+  float bevelPathBoost = inBevel * (0.34 * tBevel + 0.54 * sideOpp * tBevel);
+  float edgeLongPath = outerWall * (1.72 + 1.08 * sideOpp) * (1.0 - 0.40 * uMatteAmt);
   float totalPath = (pathOut + pathIn) * 0.72 + bevelPathBoost + edgeLongPath;
   vec3 sigmaGlass = uGlassSigma;
   vec3 beerGlass = exp(-sigmaGlass * totalPath);
@@ -492,9 +492,9 @@ void main() {
   // Off-axis Coma on bevel metallic flakes
   vec3 comaFlakeRad = vec3(0.0);
   if (inBevel > 0.02) {
-    vec2 comaCell = floor((sampleAt - n2 * (1.05 * tBevel * pxPerDp)) / (0.52 * pxPerDp));
+    vec2 comaCell = floor((sampleAt - n2 * (0.84 * tBevel * pxPerDp)) / (0.52 * pxPerDp));
     float comaHead = evalFlakeGlint(comaCell, H_flake, 0.92, 0.145, 0.16);
-    vec2 comaCell2 = floor((sampleAt - n2 * (2.00 * tBevel * pxPerDp)) / (0.52 * pxPerDp));
+    vec2 comaCell2 = floor((sampleAt - n2 * (1.60 * tBevel * pxPerDp)) / (0.52 * pxPerDp));
     float comaTail = evalFlakeGlint(comaCell2, H_flake, 0.92, 0.21, 0.18);
     vec3 comaTintHead = mix(sheenTint, vec3(0.92, 0.96, 1.18), 0.30 * dispScale);
     vec3 comaTintTail = mix(sheenTint, vec3(1.34, 0.76, 0.32), 0.55 * dispScale);
@@ -502,7 +502,7 @@ void main() {
   }
 
   // Deeper suspended metallic layer (shorter parallax for thinner crystal)
-  vec2 deepParallax = T_viewIn.xy * (0.90 * pxPerDp);
+  vec2 deepParallax = T_viewIn.xy * (0.72 * pxPerDp);
   vec2 flakeCellB = floor((sampleAt + deepParallax) / (0.80 * pxPerDp) + vec2(37.2, 19.7));
   float gB0 = evalFlakeGlint(flakeCellB, H_flake, 1.18, 0.105 + 0.03 * edgeAberr, 0.18);
   float gBN = evalFlakeGlint(flakeCellB + vec2(1.0, 0.0), H_flake, 1.18, 0.138, 0.18);
@@ -528,25 +528,25 @@ void main() {
     float tanTtR = length(T_viewR.xy) / max(0.30, -T_viewR.z);
     float tanTtG = length(T_viewIn.xy) / max(0.30, -T_viewIn.z);
     float tanTtB = length(T_viewB.xy) / max(0.30, -T_viewB.z);
-    vec2 ghostOffR = -n2 * (1.75 * slabH * tanTtR) + latCaPx * 1.35;
+    vec2 ghostOffR = -n2 * (1.75 * slabH * tanTtR) + latCaPx * 0.60;
     vec2 ghostOffG = -n2 * (1.75 * slabH * tanTtG);
-    vec2 ghostOffB = -n2 * (1.75 * slabH * tanTtB) - latCaPx * 1.35;
+    vec2 ghostOffB = -n2 * (1.75 * slabH * tanTtB) - latCaPx * 0.60;
     vec3 ghostSub = vec3(
       evalHeaderSubstrateLinear(sampleR + ghostOffR).r,
       evalHeaderSubstrateLinear(sampleAt + ghostOffG).g,
       evalHeaderSubstrateLinear(sampleB + ghostOffB).b
     );
-    secondSurfaceGhost = (ghostSub * mix(0.24, 0.14, lightSub) * bevelDepthShade)
+    secondSurfaceGhost = (ghostSub * mix(0.22, 0.13, lightSub) * bevelDepthShade)
         * beerGhost * F_internal * inBevel * (1.0 - 0.45 * uMatteAmt);
   }
 
   // Secondary warm-amber chromatically dispersed TIR exit caustic along opposing lower-right beveled lip
   vec3 headerGlowLin = toLinear(clamp(uHeaderGlow * 1.8, 0.0, 1.0));
   vec3 warmAmberCaustic = vec3(1.32, 0.82, 0.30);
-  float caustShift = 0.34 * dispScale;
-  float cBandR = exp(-((eDp - (1.05 - caustShift)) * (eDp - (1.05 - caustShift))) / 0.88);
-  float cBandG = exp(-((eDp - 1.05) * (eDp - 1.05)) / 0.88);
-  float cBandB = exp(-((eDp - (1.05 + caustShift)) * (eDp - (1.05 + caustShift))) / 0.88);
+  float caustShift = 0.14 * dispScale;
+  float cBandR = exp(-((eDp - (0.84 - caustShift)) * (eDp - (0.84 - caustShift))) / 0.56);
+  float cBandG = exp(-((eDp - 0.84) * (eDp - 0.84)) / 0.56);
+  float cBandB = exp(-((eDp - (0.84 + caustShift)) * (eDp - (0.84 + caustShift))) / 0.56);
   vec3 outerCausticRgb = vec3(cBandR, cBandG, cBandB);
   float pipedTirBase = inBevel * pow(max(0.0001, sideOpp), 1.65) * (0.30 + 0.70 * F_internal) * (1.0 - 0.40 * uMatteAmt);
   vec3 pipedCaustic = mix(headerGlowLin * 1.25, warmAmberCaustic, 0.68) * outerCausticRgb * pipedTirBase * mix(0.76, 0.48, lightSub);
@@ -576,7 +576,7 @@ void main() {
 
   // Crisp directional specular catchlight along the upper-left polished 3D arris crease
   float arrisDistDp = abs(eDp - bevelDp);
-  float arrisSpecBand = exp(-(arrisDistDp * arrisDistDp) / max(0.06, 0.18 * (1.0 + 3.0 * uMatteAmt)));
+  float arrisSpecBand = exp(-(arrisDistDp * arrisDistDp) / max(0.05, 0.14 * (1.0 + 3.0 * uMatteAmt)));
   vec3 arrisCreaseGlint = vec3(2.20, 2.04, 1.76) * arrisSpecBand * pow(max(0.0001, sideLit), 1.35)
       * F_enter * (1.0 - 0.68 * uMatteAmt) * mix(1.0, 0.76, lightSub);
 
@@ -589,13 +589,13 @@ void main() {
 
   // --- 10. WAVE-OPTICAL FRESNEL EDGE DIFFRACTION & RAZOR-THIN POLISHED OUTER ARRIS ---
   float coherence = exp(-surfRough * surfRough * 7.5);
-  float diffEnv = smoothstep(2.8, 0.20, eDp) * (0.12 + 0.88 * sideLit) * coherence;
-  float fR = exp(-eDp * 0.65) * cos(eDp * 1.45 - 0.55) * diffEnv;
-  float fG = exp(-eDp * 0.68) * cos(eDp * 1.62 - 0.55) * diffEnv;
-  float fB = exp(-eDp * 0.72) * cos(eDp * 1.94 - 0.55) * diffEnv;
-  vec3 diffractionRad = vec3(fR, fG, fB) * F_enter * mix(0.22, 0.14, lightSub);
+  float diffEnv = smoothstep(2.1, 0.16, eDp) * (0.12 + 0.88 * sideLit) * coherence;
+  float fR = max(0.0, exp(-eDp * 0.72) * cos(eDp * 1.48 - 0.55)) * diffEnv;
+  float fG = max(0.0, exp(-eDp * 0.73) * cos(eDp * 1.56 - 0.55)) * diffEnv;
+  float fB = max(0.0, exp(-eDp * 0.75) * cos(eDp * 1.66 - 0.55)) * diffEnv;
+  vec3 diffractionRad = vec3(fR, fG, fB) * F_enter * mix(0.08, 0.04, lightSub);
 
-  float outerArris = smoothstep(mix(0.68, 1.05, uMatteAmt), 0.04, eDp);
+  float outerArris = smoothstep(mix(0.56, 0.86, uMatteAmt), 0.04, eDp);
   float arrisDir = clamp((0.96 * pow(max(0.0001, sideLit), 1.25) + 0.06) * edgeTravel, 0.0, 1.35);
   float lowerArrisBounce = smoothstep(0.35, 0.96, n2.y) * 0.14;
   vec3 outerArrisRad = (vec3(1.58, 1.44, 1.22) * arrisDir + creamPaperLin * lowerArrisBounce)
@@ -801,7 +801,8 @@ export const HeaderGlass: React.FC<HeaderGlassProps> = ({
 
       const curTheme = themeRef.current;
       const [hr, hg, hb] = hexToRgb01(curTheme.headerHex);
-      const isSilver = curTheme.id === 'vintage_silver';
+      const isSilver =
+        curTheme.id === 'vintage_silver' || curTheme.id === 'material_honesty';
       const glowR = Math.min(1, hr * 0.72 + 0.24);
       const glowG = Math.min(1, hg * 0.62 + 0.16);
       const glowB = Math.min(1, hb * 0.45 + 0.08);

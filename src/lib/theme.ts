@@ -61,9 +61,20 @@ export const THEME_PRESETS: ThemeSpec[] = [
     accentHex: '#28615F',
     highlightHex: '#502832',
   },
+  {
+    id: 'material_honesty',
+    name: 'Material Honesty',
+    subtitle: 'Raw satin chrome top plate, vulcanite chassis, unbleached cotton rag & blued steel',
+    dockHex: '#1F2123',
+    headerHex: '#C8CCD0',
+    paperHex: '#F4F1EA',
+    accentHex: '#3F4347',
+    highlightHex: '#7D3F2A',
+  },
 ];
 
-export const DEFAULT_THEME: ThemeSpec = THEME_PRESETS[THEME_PRESETS.length - 1];
+export const DEFAULT_THEME: ThemeSpec =
+  THEME_PRESETS.find((t) => t.id === 'vintage_silver') ?? THEME_PRESETS[0];
 
 function hexToRgb(hex: string): [number, number, number] {
   const clean = hex.replace('#', '');

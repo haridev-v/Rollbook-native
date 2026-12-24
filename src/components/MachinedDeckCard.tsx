@@ -15,7 +15,7 @@ interface MachinedDeckCardProps {
  */
 export const ENGRAVED_TITLE_STYLE: React.CSSProperties = {
   color: '#181C1B',
-  textShadow: '0.5px 0.85px 0px rgba(253, 251, 246, 0.80)',
+  textShadow: '0.5px 0.85px 0px rgba(242, 246, 250, 0.80)',
 };
 
 const VERTEX_SHADER_SRC = `
@@ -27,10 +27,9 @@ void main() {
 }
 `;
 
-// Exact WebGL port of MachinedBody.kt: Authentic 1950s-60s German satin-chrome over brass
-// camera top-plate finish (Kodak Retina Reflex III, Voigtlander Vitessa/Bessamatic, Leica M3).
-// Features bead-blasted velvety satin-chrome pearl interior, warm nickel-brass grazing undertone,
-// and gleaming lower-roughness turned chrome stepped bevel under the unified upper-left daylight.
+// Exact WebGL port of MachinedBody.kt: Authentic 1960s Kodak Retina Reflex III (Stuttgart-Wangen)
+// heavy German electroplated satin-chrome body finish. Uses pure measured Chromium F0 reflectance,
+// bead-blasted cool-silver pearl satin interior, and gleaming bright-turned chrome stepped bevel.
 const FRAGMENT_SHADER_SRC = `
 precision highp float;
 
@@ -96,19 +95,19 @@ float ggxSpec(vec3 N, vec3 V, vec3 L, float rough) {
   return clamp((D * G) / max(0.001, 4.0 * ndv * ndl), 0.0, 3.2);
 }
 
-// Studio environment bounce for the gleaming bright-chrome perimeter bevel & satin pearl wrap
+// Studio environment bounce for Kodak Retina Reflex III gleaming chrome bevel & cool satin pearl wrap
 vec3 sampleChromeEnv(vec3 R, float rough) {
   float blur = 0.06 + rough * 0.45;
-  // Soft overhead + upper-left daylight softbox (gives authentic German silver-chrome wrap)
+  // Crisp overhead + upper-left daylight softbox (cool-neutral German satin-chrome wrap)
   float keyBox = smoothstep(-1.15 - blur, -0.55 + blur, R.x + 0.25 * R.y)
       * smoothstep(0.35 + blur, -0.45 - blur, R.y);
-  // Subtle dark camera-room horizon band (what makes chrome look metallic instead of white paper!)
+  // Crisp dark camera-room horizon band (gives bright-turned chrome unmistakable metallic contrast)
   float horizonBand = exp(-((R.y - 0.12) * (R.y - 0.12)) / (0.045 + rough * 0.22));
-  vec3 skyCol = vec3(1.12, 1.07, 0.99);
-  vec3 midSilver = vec3(0.76, 0.75, 0.72);
-  vec3 darkRoom = vec3(0.28, 0.27, 0.26);
-  vec3 env = mix(midSilver, darkRoom, horizonBand * mix(0.68, 0.16, rough));
-  env += skyCol * keyBox * mix(0.62, 0.20, rough);
+  vec3 skyCol = vec3(1.00, 1.02, 1.05);
+  vec3 midSilver = vec3(0.62, 0.64, 0.67);
+  vec3 darkRoom = vec3(0.18, 0.20, 0.22);
+  vec3 env = mix(midSilver, darkRoom, horizonBand * mix(0.74, 0.20, rough));
+  env += skyCol * keyBox * mix(0.66, 0.22, rough);
   return env;
 }
 
@@ -178,18 +177,17 @@ void main() {
   float sideLit = clamp(dot(n2, sideDir2), 0.0, 1.0);
   float sideOpp = clamp(-dot(n2, sideDir2), 0.0, 1.0);
 
-  // --- 3. ELECTROPLATED SATIN SILVER-CHROME OVER BRASS (TWO-LOBE CONDUCTOR BRDF) ---
-  // Cool-warm platinum-nickel satin chrome base (Leica/Retina tone: slightly warmer & creamier than raw aluminum)
-  vec3 chromeAlloySrgb = mix(vec3(0.858, 0.852, 0.832), clamp(uPaperTint * 0.92, 0.0, 1.0), 0.14);
-  // Subtle champagne-nickel brass underplate whisper at grazing bevel angles & micro-pearl variation
-  float pearlVar = (beadFine - 0.5) * 0.022 + (beadMed - 0.5) * 0.014;
-  vec3 F0_chrome = toLinear(clamp(chromeAlloySrgb * (1.0 + pearlVar * satinMask), vec3(0.05), vec3(0.97)));
-  vec3 brassWhisper = toLinear(vec3(0.90, 0.84, 0.72));
-  vec3 F0 = mix(F0_chrome, brassWhisper, (1.0 - ndotv) * 0.18 + inBevel * 0.08);
+  // --- 3. KODAK RETINA REFLEX III HEAVY ELECTROPLATED SATIN CHROMIUM (Cr) ---
+  // Actual measured normal-incidence linear reflectance F0 of pure Chromium (Johnson & Christy / Rakic):
+  // Cr at Fraunhofer C/d/F: (0.635, 0.642, 0.656) -> naturally cool, steely German satin-silver chrome.
+  vec3 F0_cr = vec3(0.635, 0.642, 0.656);
+  float pearlVar = (beadFine - 0.5) * 0.024 + (beadMed - 0.5) * 0.015;
+  vec3 F0_plate = F0_cr * (1.0 + pearlVar * satinMask);
+  vec3 F0 = mix(F0_plate, F0_cr * 1.04, inBevel * 0.45);
   vec3 F_view = fresnelSchlickConductor(ndotv, F0);
 
-  // Signature German camera contrast: gleaming bright-chrome bevel (rough 0.16) vs velvety satin-pearl deck (rough 0.42)
-  float surfRough = mix(0.42, 0.16, inBevel);
+  // Signature Retina Reflex III contrast: gleaming bright-chrome bevel (rough 0.15) vs velvety satin-pearl deck (rough 0.42)
+  float surfRough = mix(0.42, 0.15, inBevel);
   float ndotlSide = clamp(dot(N, Lside), 0.0, 1.0);
   float ndotlKey = clamp(dot(N, Lkey), 0.0, 1.0);
   float ndotlBounce = clamp(dot(N, Lbounce), 0.0, 1.0);
@@ -200,42 +198,42 @@ void main() {
   vec3 nBead = normalize(vec3((bh.x - 0.5) * 0.85, (bh.y - 0.5) * 0.85, 1.0));
   vec3 H_key = normalize(Lkey + V);
   float beadAlign = clamp(dot(nBead, H_key), 0.0, 1.0);
-  float pearlGlint = pow(max(0.0001, beadAlign), 18.0) * smoothstep(0.55, 0.96, bh.z) * satinMask * 0.045;
+  float pearlGlint = pow(max(0.0001, beadAlign), 18.0) * smoothstep(0.55, 0.96, bh.z) * satinMask * 0.048;
 
-  // Soft silky studio metallic reflection wrap
+  // Crisp studio metallic reflection wrap
   vec3 R = reflect(-V, N);
   vec3 envChrome = sampleChromeEnv(R, surfRough);
 
   // Broad velvety satin-chrome specular + tight bright-chrome bevel highlight
   float specSide = ggxSpec(N, V, Lside, surfRough);
-  float specKey = ggxSpec(N, V, Lkey, mix(0.46, 0.20, inBevel));
+  float specKey = ggxSpec(N, V, Lkey, mix(0.46, 0.19, inBevel));
 
   // Crisp machined step-groove occlusion (dark micro-shadow inside the recessed channel, bright catchlight on its lit wall)
-  float stepShadow = 1.0 - stepGroove * 0.11;
-  float bevelContrast = 1.0 + inBevel * (0.14 * sideLit - 0.28 * sideOpp - 0.04 * tBevel);
+  float stepShadow = 1.0 - stepGroove * 0.14;
+  float bevelContrast = 1.0 + inBevel * (0.18 * sideLit - 0.34 * sideOpp - 0.05 * tBevel);
 
-  vec3 warmDaylight = vec3(1.10, 1.04, 0.94);
-  vec3 studioFill = vec3(0.97, 0.96, 0.95);
+  vec3 keyDaylight = vec3(1.03, 1.02, 1.00);
+  vec3 studioFill = vec3(0.94, 0.96, 1.00);
   vec3 paperBounce = toLinear(clamp(uPaperTint, vec3(0.2), vec3(0.98)));
 
-  // Calm, velvety pearl interior luminance (dark engraved ink stays > 10:1 readable across every pixel)
+  // Authentic Retina Reflex III satin-chrome body luminance (~#C6CACE-#CFD3D7): unmistakably cool German metal, >10:1 ink legibility
   vec3 velvetBase = F0 * (
-    warmDaylight * (0.18 + 0.22 * ndotlSide)
-    + studioFill * (0.34 + 0.16 * ndotlKey)
-    + envChrome * mix(0.32, 0.52, inBevel)
-    + paperBounce * (0.06 * inBevel * ndotlBounce * smoothstep(0.2, 0.9, n2.y))
+    keyDaylight * (0.14 + 0.20 * ndotlSide)
+    + studioFill * (0.28 + 0.16 * ndotlKey)
+    + envChrome * mix(0.42, 0.64, inBevel)
+    + paperBounce * (0.03 * inBevel * ndotlBounce * smoothstep(0.2, 0.9, n2.y))
   ) * bevelContrast * stepShadow;
 
   vec3 chromeSpec = F_view * (
-    warmDaylight * specSide * (0.032 + 0.42 * inBevel * sideLit)
-    + studioFill * specKey * (0.040 + 0.14 * inBevel)
-    + warmDaylight * pearlGlint
+    keyDaylight * specSide * (0.034 + 0.46 * inBevel * sideLit)
+    + studioFill * specKey * (0.042 + 0.16 * inBevel)
+    + keyDaylight * pearlGlint
   );
 
   // Razor-crisp bright-chrome outer arris highlight (upper-left) & deep machined undercut (lower-right)
   float outerRim = smoothstep(0.80, 0.04, eDp);
-  vec3 rimHighlight = F_view * warmDaylight * outerRim * pow(max(0.0001, sideLit), 1.30) * 0.36;
-  float outerUndercut = 1.0 - outerRim * sideOpp * 0.30;
+  vec3 rimHighlight = F_view * keyDaylight * outerRim * pow(max(0.0001, sideLit), 1.30) * 0.40;
+  float outerUndercut = 1.0 - outerRim * sideOpp * 0.34;
 
   vec3 totalLin = max(vec3(0.0), (velvetBase + chromeSpec + rimHighlight) * outerUndercut);
   // Smooth satin highlight roll-off so highlights never bleach behind text
@@ -410,7 +408,7 @@ export const MachinedDeckCard: React.FC<MachinedDeckCardProps> = ({
           '0 6px 18px -10px rgba(24, 18, 16, 0.24), 0 1px 4px -1px rgba(24, 18, 16, 0.12)',
         background: webglReady
           ? 'transparent'
-          : 'linear-gradient(135deg, #EAE8E1 0%, #DFDCD4 52%, #D4D1C8 100%)',
+          : 'linear-gradient(135deg, #D5D9DD 0%, #C7CBCF 52%, #B8BDC3 100%)',
       }}
     >
       <canvas
