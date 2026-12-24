@@ -46,6 +46,7 @@ export interface Roll {
   loaded: string;
   fieldNotes: string;
   expiryDate?: string;
+  storageGuidance?: string;
 }
 
 export interface Camera {
@@ -125,6 +126,46 @@ export interface ShipmentRecord {
   status: 'in_transit' | 'delivered' | 'returned';
 }
 
+export type HeaderSubstrateKind =
+  | 'enamel'
+  | 'chrome'
+  | 'brass'
+  | 'titanium'
+  | 'brassed_lacquer'
+  | 'anodized'
+  | 'selenium_cell'
+  | 'knurled_dial'
+  | 'oxidized_aluminium'
+  | 'brushed_champagne';
+
+export type DockSubstrateKind =
+  | 'metallic_paint'
+  | 'vulcanite'
+  | 'anodized'
+  | 'piano_lacquer'
+  | 'bakelite'
+  | 'knurled_metal'
+  | 'oxidized_alloy'
+  | 'usm_ribbed_grip';
+
+export type StudioLightKind =
+  | 'daylight'
+  | 'northlight'
+  | 'meter_dim'
+  | 'bench_lamp'
+  | 'overcast'
+  | 'golden'
+  | 'cool_studio';
+
+export type HardwareUiProfile =
+  | 'classic_chrome'
+  | 'eos_electronic'
+  | 'retina_meter'
+  | 'mercury_rotary'
+  | 'knurled_knobs'
+  | 'brassed_rangefinder'
+  | 'titanium_precision';
+
 export interface ThemeSpec {
   id: string;
   name: string;
@@ -134,6 +175,14 @@ export interface ThemeSpec {
   paperHex: string;
   accentHex: string;
   highlightHex: string;
+  headerSubstrate?: HeaderSubstrateKind;
+  dockSubstrate?: DockSubstrateKind;
+  defaultGlass?: 'crown' | 'float' | 'flint' | 'sapphire';
+  defaultChamfer?: 'glossy' | 'satin' | 'matte';
+  defaultArCoating?: boolean;
+  studioLight?: StudioLightKind;
+  hardwareProfile?: HardwareUiProfile;
+  opticsBadge?: string;
 }
 
 export interface MeterSeed {

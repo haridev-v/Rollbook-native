@@ -7,6 +7,8 @@ import {
   Info,
   Plus,
   Search,
+  Snowflake,
+  Thermometer,
   Trash2,
 } from 'lucide-react';
 import {
@@ -17,12 +19,14 @@ import {
   Stage,
 } from '../types/rollbook';
 import { findFilmArt, findFilmProfile } from '../lib/catalog';
+import { getFilmStorageGuidance } from '../lib/filmStorage';
 import { isCompatible, isRollAvailable } from '../lib/shelfStore';
 
 interface RollsWorkspaceProps {
   subTab: 'unused' | 'all';
   rolls: Roll[];
   cameras: Camera[];
+  activeCameraId?: string | null;
   catalog: CatalogBundle;
   onOpenAddRoll: () => void;
   onLoadRollIntoCamera: (rollId: string, cameraId: string) => void;
@@ -32,10 +36,25 @@ interface RollsWorkspaceProps {
   onDeleteRoll: (rollId: string) => void;
 }
 
+function rollOrderRank(roll: Roll, activeCameraId?: string | null): number {
+  if (roll.stage === Stage.LOADED) {
+    return activeCameraId && roll.cameraId === activeCameraId ? 0 : 2;
+  }
+  if (roll.stage === Stage.STANDBY) return 1;
+  if (roll.stage === Stage.PARTLY_REWOUND) return 3;
+  if (roll.stage === Stage.UNUSED) return 4;
+  if (roll.stage === Stage.FINISHED) return 5;
+  if (roll.stage === Stage.AT_LAB) return 6;
+  if (roll.stage === Stage.DEVELOPED) return 7;
+  if (roll.stage === Stage.SCANNED) return 8;
+  return 9;
+}
+
 export const RollsWorkspace: React.FC<RollsWorkspaceProps> = ({
   subTab,
   rolls,
   cameras,
+  activeCameraId,
   catalog,
   onOpenAddRoll,
   onLoadRollIntoCamera,
@@ -51,7 +70,7 @@ export const RollsWorkspace: React.FC<RollsWorkspaceProps> = ({
 
   const filteredRolls = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return rolls.filter((r) => {
+    const matched = rolls.filter((r) => {
       if (subTab === 'unused' && !isRollAvailable(r)) return false;
       if (processFilter !== 'ALL' && r.process !== processFilter) return false;
       if (!q) return true;
@@ -63,7 +82,12 @@ export const RollsWorkspace: React.FC<RollsWorkspaceProps> = ({
         String(r.serial).includes(q)
       );
     });
-  }, [rolls, subTab, processFilter, query]);
+    return [...matched].sort((a, b) => {
+      const diff = rollOrderRank(a, activeCameraId) - rollOrderRank(b, activeCameraId);
+      if (diff !== 0) return diff;
+      return b.serial - a.serial;
+    });
+  }, [rolls, subTab, processFilter, query, activeCameraId]);
 
   const analogCameras = useMemo(() => cameras.filter((c) => !c.digital), [cameras]);
 
@@ -72,10 +96,10 @@ export const RollsWorkspace: React.FC<RollsWorkspaceProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="rb-section-heading text-xl tracking-tight">
-            {subTab === 'unused' ? 'Film shelf (Unused & Standby)' : 'All rolls archive'}
+            {subTab === 'unused' ? 'Film shelf (Standby & Unused)' : 'All rolls archive'}
           </h2>
           <p className="rb-meta text-[11px] mt-0.5 tabular-nums">
-            {filteredRolls.length} roll{filteredRolls.length === 1 ? '' : 's'} shown
+            {filteredRolls.length} roll{filteredRolls.length === 1 ? '' : 's'} shown · ordered loaded, standby, shelf
           </p>
         </div>
         <button
@@ -91,16 +115,13 @@ export const RollsWorkspace: React.FC<RollsWorkspaceProps> = ({
       {/* Search + Process filter */}
       <div className="flex flex-col sm:flex-row gap-2.5">
         <div className="relative flex-1">
-          <Search
-            className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 opacity-50"
-          />
+          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 opacity-50" />
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Filter by stock, camera, serial #, or note..."
-            className="w-full pl-9 pr-3 py-2 rounded-xl text-sm border bg-white focus:outline-none"
-            style={{ borderColor: 'var(--rb-border)' }}
+            className="rb-input w-full pl-9 pr-3 py-2 rounded-xl text-sm"
           />
         </div>
         <div className="flex items-center gap-1.5 flex-wrap">
@@ -109,7 +130,7 @@ export const RollsWorkspace: React.FC<RollsWorkspaceProps> = ({
               key={proc}
               type="button"
               onClick={() => setProcessFilter(proc)}
-              className="px-3 py-2 rounded-xl text-xs font-bold border cursor-pointer"
+              className="px-3 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer"
               style={{
                 backgroundColor: processFilter === proc ? 'var(--rb-accent)' : 'var(--rb-surface)',
                 color: processFilter === proc ? '#FFFFFF' : 'var(--rb-ink-muted)',
@@ -149,6 +170,12 @@ export const RollsWorkspace: React.FC<RollsWorkspaceProps> = ({
             const filmArt = findFilmArt(roll.stock, catalog.films);
             const profile = findFilmProfile(roll.stock, catalog.profiles);
             const available = isRollAvailable(roll);
+            const storageInfo = available
+              ? getFilmStorageGuidance(roll.stock, roll.process, roll.iso)
+              : null;
+            const storageLine = available
+              ? roll.storageGuidance || storageInfo?.summary || ''
+              : '';
             const compatibleCameras = analogCameras.filter((c) => isCompatible(roll, c));
             const isExpanded = expandedProfileId === roll.id;
 
@@ -156,13 +183,7 @@ export const RollsWorkspace: React.FC<RollsWorkspaceProps> = ({
               <div key={roll.id} className="rb-card rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-3">
                 <div className="space-y-3">
                   <div className="flex items-start gap-3.5">
-                    <div
-                      className="w-14 h-14 rounded-xl border flex items-center justify-center shrink-0 p-1.5"
-                      style={{
-                        backgroundColor: 'var(--rb-paper)',
-                        borderColor: 'var(--rb-border)',
-                      }}
-                    >
+                    <div className="rb-well w-14 h-14 rounded-xl flex items-center justify-center shrink-0 p-1.5">
                       {filmArt ? (
                         <img
                           src={filmArt}
@@ -197,21 +218,14 @@ export const RollsWorkspace: React.FC<RollsWorkspaceProps> = ({
                         </div>
 
                         <span
-                          className="text-[11px] font-medium px-2 py-0.5 rounded-md border shrink-0"
+                          className="text-[11px] font-semibold shrink-0"
                           style={{
-                            backgroundColor:
-                              roll.stage === Stage.LOADED
-                                ? 'color-mix(in srgb, var(--rb-accent) 12%, white)'
-                                : roll.stage === Stage.AT_LAB
-                                ? 'color-mix(in srgb, var(--rb-highlight) 12%, white)'
-                                : 'var(--rb-paper)',
-                            borderColor: 'var(--rb-border)',
                             color:
                               roll.stage === Stage.LOADED
                                 ? 'var(--rb-accent)'
-                                : roll.stage === Stage.AT_LAB
+                                : roll.stage === Stage.AT_LAB || roll.stage === Stage.STANDBY
                                 ? 'var(--rb-highlight)'
-                                : 'var(--rb-ink)',
+                                : 'var(--rb-ink-muted)',
                           }}
                         >
                           {STAGE_LABELS[roll.stage]}
@@ -227,14 +241,38 @@ export const RollsWorkspace: React.FC<RollsWorkspaceProps> = ({
                     </div>
                   </div>
 
+                  {/* Manufacturer film storage instructions — shown ONLY for rolls on the shelf */}
+                  {available && storageInfo && (
+                    <div className="rb-well rounded-xl px-3 py-2 flex items-start gap-2 text-xs">
+                      {storageInfo.tier === 'cool_dry' ? (
+                        <Thermometer
+                          className="w-3.5 h-3.5 shrink-0 mt-0.5"
+                          style={{ color: 'var(--rb-accent)' }}
+                        />
+                      ) : (
+                        <Snowflake
+                          className="w-3.5 h-3.5 shrink-0 mt-0.5"
+                          style={{ color: 'var(--rb-accent)' }}
+                        />
+                      )}
+                      <div className="min-w-0 leading-snug">
+                        <span
+                          className="font-semibold"
+                          style={{ color: 'var(--rb-ink)' }}
+                        >
+                          {storageInfo.manufacturer} storage:
+                        </span>{' '}
+                        <span style={{ color: 'var(--rb-ink-muted)' }}>
+                          {storageLine}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
                   {roll.fieldNotes && (
                     <p
-                      className="text-xs rounded-lg px-3 py-2 border"
-                      style={{
-                        backgroundColor: 'var(--rb-paper)',
-                        borderColor: 'var(--rb-border)',
-                        color: 'var(--rb-ink-muted)',
-                      }}
+                      className="rb-well text-xs rounded-xl px-3 py-2"
+                      style={{ color: 'var(--rb-ink-muted)' }}
                     >
                       {roll.fieldNotes}
                     </p>
@@ -303,6 +341,11 @@ export const RollsWorkspace: React.FC<RollsWorkspaceProps> = ({
                       <div>
                         <span className="font-bold">Tip:</span> {profile.tip}
                       </div>
+                      {available && storageInfo && (
+                        <div className="pt-1 border-t" style={{ borderColor: 'var(--rb-border)' }}>
+                          <span className="font-bold">Datasheet storage:</span> {storageInfo.detail}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>

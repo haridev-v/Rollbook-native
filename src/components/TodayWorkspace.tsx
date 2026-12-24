@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   Camera as CameraIcon,
@@ -12,6 +12,8 @@ import {
   Minus,
   Plus,
   RefreshCw,
+  Snowflake,
+  Thermometer,
   Trash2,
   Upload,
   X,
@@ -22,8 +24,16 @@ import {
   GuideArticle,
   Roll,
   Stage,
+  ThemeSpec,
 } from '../types/rollbook';
 import { findCameraArt, findFilmArt, findFilmProfile } from '../lib/catalog';
+import { getFilmStorageGuidance } from '../lib/filmStorage';
+import { resolveThemeOptics } from '../lib/theme';
+import {
+  TactileTuning,
+  runSpringAnimation,
+  triggerTactileFeedback,
+} from '../lib/tactileEngine';
 import { filmInCamera, isCompatible, isRollAvailable, PhotoNeed } from '../lib/shelfStore';
 import { ENGRAVED_TITLE_STYLE, MachinedDeckCard } from './MachinedDeckCard';
 
@@ -33,6 +43,7 @@ interface TodayWorkspaceProps {
   rolls: Roll[];
   catalog: CatalogBundle;
   photoNeed: PhotoNeed | null;
+  theme: ThemeSpec;
   paperHex: string;
   headerHex: string;
   tiltReflections: boolean;
@@ -51,7 +62,545 @@ interface TodayWorkspaceProps {
   onOpenArticle: (article: GuideArticle) => void;
   onGoLab: () => void;
   onGoGallery: () => void;
+  activeThemeCameraId?: string | null;
+  equipmentAutoTheme?: boolean;
+  onUseCameraTheme?: (camera: Camera) => void;
+  tactileTuning: TactileTuning;
+  hapticsEnabled: boolean;
+  mechanicalSoundEnabled: boolean;
 }
+
+const CAROUSEL_GAP_PX = 12;
+
+interface InfiniteMachinedCarouselProps {
+  slides: Array<{ key: string; content: React.ReactNode }>;
+  activeIndex: number;
+  onActiveIndexChange: (index: number) => void;
+  jumpToken?: { index: number; seq: number } | null;
+  theme: ThemeSpec;
+  paperHex: string;
+  headerHex: string;
+  tiltReflections: boolean;
+  lightweight: boolean;
+  continuousParallax: boolean;
+  minHeightClass: string;
+  ariaLabelPrefix: string;
+  leftMeta?: React.ReactNode;
+  animateReorder?: boolean;
+  tactileTuning: TactileTuning;
+  hapticsEnabled: boolean;
+  mechanicalSoundEnabled: boolean;
+}
+
+/**
+ * Distinct-card machined carousel with:
+ * 1. Visible 12px card separation inside a recessed channel bed (.rb-carousel-bed)
+ * 2. Bi-directional infinite wrap-around scrolling (swipe, wheel, desktop drag, & never-disabled chevrons)
+ * 3. Seamless continuous underlying material parallax across distinct cards (or per-card locked texture on segmented themes)
+ * 4. Strict WebGL context budgeting (only the visible card & immediate +/-1 neighbors run live WebGL shaders)
+ */
+const InfiniteMachinedCarousel: React.FC<InfiniteMachinedCarouselProps> = ({
+  slides,
+  activeIndex,
+  onActiveIndexChange,
+  jumpToken,
+  theme,
+  paperHex,
+  headerHex,
+  tiltReflections,
+  lightweight,
+  continuousParallax,
+  minHeightClass,
+  ariaLabelPrefix,
+  leftMeta,
+  animateReorder = false,
+  tactileTuning,
+  hapticsEnabled,
+  mechanicalSoundEnabled,
+}) => {
+  const total = slides.length;
+  const loopEnabled = total > 1;
+  const copies = loopEnabled ? 3 : 1;
+
+  const railRef = useRef<HTMLDivElement | null>(null);
+  const [stridePx, setStridePx] = useState(420);
+  const [railScrollLeft, setRailScrollLeft] = useState(0);
+  const [cumulativeScrollPx, setCumulativeScrollPx] = useState(0);
+  const [scrollParallax, setScrollParallax] = useState(0);
+  const [centerSlot, setCenterSlot] = useState(loopEnabled ? total + activeIndex : 0);
+
+  const lastScrollLeftRef = useRef(0);
+  const cumulativeRef = useRef(0);
+  const isRecenteringRef = useRef(false);
+  const cancelSpringRef = useRef<(() => void) | null>(null);
+  const [springActive, setSpringActive] = useState(false);
+  const dragStateRef = useRef<{
+    active: boolean;
+    pointerId: number;
+    startX: number;
+    startScroll: number;
+    lastX: number;
+    lastTime: number;
+    velocityPxPerSec: number;
+    moved: boolean;
+  }>({
+    active: false,
+    pointerId: -1,
+    startX: 0,
+    startScroll: 0,
+    lastX: 0,
+    lastTime: 0,
+    velocityPxPerSec: 0,
+    moved: false,
+  });
+
+  // Spatial FLIP reorder state when roll ordering changes on camera switch
+  const [reorderAnim, setReorderAnim] = useState<{
+    phase: 'prepare' | 'play';
+    slots: Record<number, { startX: number; zIndex: number; departing: boolean }>;
+  } | null>(null);
+  const prevKeysRef = useRef<string[]>(slides.map((s) => s.key));
+  const prevActiveIndexRef = useRef<number>(activeIndex);
+  const reorderTimersRef = useRef<{ raf1?: number; raf2?: number; timeout?: number }>({});
+
+  // Track exact card stride (card width + 12px gap) on mount & resize
+  useEffect(() => {
+    const el = railRef.current;
+    if (!el) return;
+    const measure = () => {
+      const w = Math.max(200, el.clientWidth);
+      setStridePx(w + CAROUSEL_GAP_PX);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // Position scroll rail onto the middle loop copy when initialized or when total changes
+  useEffect(() => {
+    const el = railRef.current;
+    if (!el) return;
+    const targetIdx = Math.max(0, Math.min(total - 1, activeIndex));
+    const slot = loopEnabled ? total + targetIdx : targetIdx;
+    const targetLeft = slot * stridePx;
+    isRecenteringRef.current = true;
+    el.scrollLeft = targetLeft;
+    lastScrollLeftRef.current = targetLeft;
+    setRailScrollLeft(targetLeft);
+    setCenterSlot(slot);
+    requestAnimationFrame(() => {
+      isRecenteringRef.current = false;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [total, loopEnabled, stridePx]);
+
+  // Keep latest active index accessible before layout reorder calculations
+  useEffect(() => {
+    prevActiveIndexRef.current = activeIndex;
+  }, [activeIndex]);
+
+  // Animate card reordering spatially (FLIP glide) when camera switch reorders rolls
+  const orderSignature = useMemo(() => slides.map((s) => s.key).join('|'), [slides]);
+  useLayoutEffect(() => {
+    const currentKeys = slides.map((s) => s.key);
+    const prevKeys = prevKeysRef.current;
+    prevKeysRef.current = currentKeys;
+
+    if (!animateReorder || total <= 1 || prevKeys.length <= 1) return;
+
+    const orderChanged =
+      prevKeys.length === currentKeys.length &&
+      prevKeys.some((k, idx) => currentKeys[idx] !== k);
+    if (!orderChanged) return;
+
+    const el = railRef.current;
+    const prevCenterIdx = Math.max(0, Math.min(prevKeys.length - 1, prevActiveIndexRef.current));
+    const prevFocusedKey = prevKeys[prevCenterIdx];
+    const targetSlot = loopEnabled ? total : 0;
+
+    // Synchronously anchor rail to slot 0 (newly prioritized roll) before browser paint
+    if (el) {
+      const targetLeft = targetSlot * stridePx;
+      isRecenteringRef.current = true;
+      el.scrollLeft = targetLeft;
+      lastScrollLeftRef.current = targetLeft;
+      setRailScrollLeft(targetLeft);
+      setCenterSlot(targetSlot);
+      requestAnimationFrame(() => {
+        isRecenteringRef.current = false;
+      });
+    }
+    if (activeIndex !== 0) {
+      onActiveIndexChange(0);
+    }
+    prevActiveIndexRef.current = 0;
+
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reducedMotion) return;
+
+    // Cancel any in-flight reorder animation timers
+    const timers = reorderTimersRef.current;
+    if (timers.raf1) cancelAnimationFrame(timers.raf1);
+    if (timers.raf2) cancelAnimationFrame(timers.raf2);
+    if (timers.timeout) window.clearTimeout(timers.timeout);
+
+    // Compute exact FLIP starting offsets for the middle copy (and immediate neighbors)
+    const middleCopy = loopEnabled ? 1 : 0;
+    const slotMap: Record<number, { startX: number; zIndex: number; departing: boolean }> = {};
+    for (let i = 0; i < total; i++) {
+      const key = currentKeys[i];
+      const oldIdx = prevKeys.indexOf(key);
+      if (oldIdx === -1) continue;
+      const slotIdx = middleCopy * total + i;
+
+      if (key === prevFocusedKey && i !== 0) {
+        // Departing card: start dead-center (pixel-identical to prior frame) and glide to new slot i
+        slotMap[slotIdx] = {
+          startX: -i * stridePx,
+          zIndex: 1,
+          departing: true,
+        };
+      } else if (i === 0 && key !== prevFocusedKey) {
+        // Incoming newly prioritized card: glide in from the deck side where it previously lived
+        const dir = oldIdx >= prevCenterIdx ? 1 : -1;
+        slotMap[slotIdx] = {
+          startX: dir * stridePx * 1.04,
+          zIndex: 3,
+          departing: false,
+        };
+      } else if (oldIdx !== i) {
+        // Other reordered neighbor cards glide smoothly from their prior relative slot
+        const relDelta = Math.max(-2, Math.min(2, oldIdx - prevCenterIdx - i));
+        if (relDelta !== 0) {
+          slotMap[slotIdx] = {
+            startX: relDelta * stridePx,
+            zIndex: 2,
+            departing: false,
+          };
+        }
+      }
+    }
+
+    if (Object.keys(slotMap).length === 0) return;
+
+    setReorderAnim({ phase: 'prepare', slots: slotMap });
+    timers.raf1 = requestAnimationFrame(() => {
+      timers.raf2 = requestAnimationFrame(() => {
+        setReorderAnim((curr) => (curr ? { ...curr, phase: 'play' } : null));
+        timers.timeout = window.setTimeout(() => {
+          setReorderAnim(null);
+        }, tactileTuning.glideDurationMs + 30);
+      });
+    });
+
+    return () => {
+      if (timers.raf1) cancelAnimationFrame(timers.raf1);
+      if (timers.raf2) cancelAnimationFrame(timers.raf2);
+      if (timers.timeout) window.clearTimeout(timers.timeout);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orderSignature, animateReorder, total, loopEnabled, stridePx]);
+
+  // Calibrated damped-harmonic-oscillator spring scroll driven by active camera tactile engine
+  const springToSlot = useCallback(
+    (targetSlot: number, initialVelocityPxPerSec = 0) => {
+      const el = railRef.current;
+      if (!el || total <= 1 || stridePx <= 0) return;
+      cancelSpringRef.current?.();
+      setSpringActive(true);
+      const targetLeft = targetSlot * stridePx;
+      cancelSpringRef.current = runSpringAnimation({
+        from: el.scrollLeft,
+        to: targetLeft,
+        initialVelocity: initialVelocityPxPerSec,
+        tuning: tactileTuning,
+        onUpdate: (x) => {
+          if (railRef.current) {
+            railRef.current.scrollLeft = x;
+          }
+        },
+        onComplete: () => {
+          cancelSpringRef.current = null;
+          setSpringActive(false);
+          triggerTactileFeedback(tactileTuning, 'carousel_settle', {
+            hapticsEnabled,
+            soundEnabled: mechanicalSoundEnabled,
+          });
+        },
+      });
+    },
+    [total, stridePx, tactileTuning, hapticsEnabled, mechanicalSoundEnabled],
+  );
+
+  useEffect(() => () => cancelSpringRef.current?.(), []);
+
+  // Support explicit programmatic jumps (e.g. "Show roll" or camera switch when order is unchanged)
+  useEffect(() => {
+    if (!jumpToken) return;
+    if (total === 0) return;
+    const clamped = ((jumpToken.index % total) + total) % total;
+    onActiveIndexChange(clamped);
+    const slot = loopEnabled ? total + clamped : clamped;
+    springToSlot(slot, 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jumpToken?.seq]);
+
+  const handleScroll = useCallback(() => {
+    const el = railRef.current;
+    if (!el || total <= 1 || stridePx <= 0) return;
+    if (isRecenteringRef.current) return;
+
+    let current = el.scrollLeft;
+    const delta = current - lastScrollLeftRef.current;
+    cumulativeRef.current += delta;
+
+    // Seamless infinite re-centering when crossing into outer clone bands
+    const loopSpan = total * stridePx;
+    if (current < loopSpan * 0.5) {
+      isRecenteringRef.current = true;
+      current += loopSpan;
+      el.scrollLeft = current;
+      requestAnimationFrame(() => {
+        isRecenteringRef.current = false;
+      });
+    } else if (current >= loopSpan * 1.5) {
+      isRecenteringRef.current = true;
+      current -= loopSpan;
+      el.scrollLeft = current;
+      requestAnimationFrame(() => {
+        isRecenteringRef.current = false;
+      });
+    }
+
+    lastScrollLeftRef.current = current;
+    const rawSlot = Math.round(current / stridePx);
+    const wrappedIdx = ((rawSlot % total) + total) % total;
+
+    setRailScrollLeft(current);
+    setCumulativeScrollPx(cumulativeRef.current);
+    setCenterSlot(rawSlot);
+    setScrollParallax(Math.sin((cumulativeRef.current / Math.max(1, stridePx)) * 0.9) * 0.75);
+    if (wrappedIdx !== activeIndex) {
+      onActiveIndexChange(wrappedIdx);
+    }
+  }, [total, stridePx, activeIndex, onActiveIndexChange]);
+
+  const stepBy = (delta: number) => {
+    const el = railRef.current;
+    if (!el || total <= 1) return;
+    const currentSlot = Math.round(el.scrollLeft / Math.max(1, stridePx));
+    const nextSlot = currentSlot + delta;
+    const wrapped = ((nextSlot % total) + total) % total;
+    onActiveIndexChange(wrapped);
+    triggerTactileFeedback(tactileTuning, 'detent', {
+      hapticsEnabled,
+      soundEnabled: mechanicalSoundEnabled,
+    });
+    springToSlot(nextSlot, delta * 240);
+  };
+
+  const jumpToDot = (idx: number) => {
+    const el = railRef.current;
+    if (!el || total <= 1) return;
+    onActiveIndexChange(idx);
+    const targetSlot = loopEnabled ? total + idx : idx;
+    triggerTactileFeedback(tactileTuning, 'detent', {
+      hapticsEnabled,
+      soundEnabled: mechanicalSoundEnabled,
+    });
+    springToSlot(targetSlot, 0);
+  };
+
+  // Desktop mouse drag-to-scroll with calibrated mechanical drag resistance & spring-back
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'touch' || e.button !== 0 || total <= 1) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('button, a, input, textarea, select')) return;
+    const el = railRef.current;
+    if (!el) return;
+    cancelSpringRef.current?.();
+    cancelSpringRef.current = null;
+    setSpringActive(false);
+    const now = performance.now();
+    dragStateRef.current = {
+      active: true,
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startScroll: el.scrollLeft,
+      lastX: e.clientX,
+      lastTime: now,
+      velocityPxPerSec: 0,
+      moved: false,
+    };
+  };
+
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = dragStateRef.current;
+    if (!d.active) return;
+    const dx = e.clientX - d.startX;
+    if (!d.moved && Math.abs(dx) > 6) {
+      d.moved = true;
+      railRef.current?.setPointerCapture?.(d.pointerId);
+    }
+    if (d.moved && railRef.current) {
+      const now = performance.now();
+      const dtSec = Math.max(0.004, (now - d.lastTime) / 1000);
+      const instVel = ((e.clientX - d.lastX) * tactileTuning.dragResistance) / dtSec;
+      d.velocityPxPerSec = d.velocityPxPerSec * 0.55 + instVel * 0.45;
+      d.lastX = e.clientX;
+      d.lastTime = now;
+      railRef.current.scrollLeft = d.startScroll - dx * tactileTuning.dragResistance;
+    }
+  };
+
+  const endPointerDrag = () => {
+    const d = dragStateRef.current;
+    if (!d.active) return;
+    if (d.moved && railRef.current) {
+      railRef.current.releasePointerCapture?.(d.pointerId);
+      const startSlot = Math.round(d.startScroll / Math.max(1, stridePx));
+      const projectedScroll =
+        railRef.current.scrollLeft - d.velocityPxPerSec * tactileTuning.velocityLookahead;
+      const rawTargetSlot = Math.round(projectedScroll / Math.max(1, stridePx));
+      const clampedSlot = Math.max(startSlot - 1, Math.min(startSlot + 1, rawTargetSlot));
+      springToSlot(clampedSlot, -d.velocityPxPerSec);
+    }
+    d.active = false;
+    d.moved = false;
+  };
+
+  const renderedSlots = useMemo(() => {
+    const out: Array<{ slotIdx: number; copy: number; slideIdx: number; key: string; content: React.ReactNode }> = [];
+    let slotIdx = 0;
+    for (let copy = 0; copy < copies; copy++) {
+      for (let i = 0; i < total; i++) {
+        out.push({
+          slotIdx,
+          copy,
+          slideIdx: i,
+          key: `${copy}_${slides[i].key}`,
+          content: slides[i].content,
+        });
+        slotIdx++;
+      }
+    }
+    return out;
+  }, [copies, slides, total]);
+
+  return (
+    <div className="space-y-2">
+      {/* Recessed channel bed framing distinct machined cards */}
+      <div className="rb-carousel-bed rounded-[22px] p-1.5">
+        <div
+          ref={railRef}
+          onScroll={handleScroll}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={endPointerDrag}
+          onPointerCancel={endPointerDrag}
+          className={`flex gap-3 overflow-x-auto ${springActive ? 'snap-none' : 'snap-x snap-mandatory'} select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden cursor-grab active:cursor-grabbing`}
+        >
+          {renderedSlots.map((slot) => {
+            const flipInfo = reorderAnim?.slots[slot.slotIdx];
+            const isNearActive = Math.abs(slot.slotIdx - centerSlot) <= 1 || Boolean(flipInfo?.departing);
+            const continuousCardOffset =
+              slot.slotIdx * stridePx - railScrollLeft + cumulativeScrollPx;
+
+            const flipStyle: React.CSSProperties | undefined = flipInfo
+              ? reorderAnim?.phase === 'prepare'
+                ? {
+                    transform: `translate3d(${flipInfo.startX}px, 0, 0) scale(1)`,
+                    transition: 'none',
+                    position: 'relative',
+                    zIndex: flipInfo.zIndex,
+                    willChange: 'transform, opacity',
+                  }
+                : {
+                    transform: flipInfo.departing
+                      ? 'translate3d(0px, 0, 0) scale(0.96)'
+                      : 'translate3d(0px, 0, 0) scale(1)',
+                    opacity: flipInfo.departing ? 0.72 : 1,
+                    transition: `transform ${tactileTuning.glideDurationMs}ms ${tactileTuning.glideCurve}, opacity ${Math.round(tactileTuning.glideDurationMs * 0.9)}ms ease-out`,
+                    position: 'relative',
+                    zIndex: flipInfo.zIndex,
+                    willChange: 'transform, opacity',
+                  }
+              : undefined;
+
+            return (
+              <div key={slot.key} className="w-full shrink-0 snap-center" style={flipStyle}>
+                <MachinedDeckCard
+                  theme={theme}
+                  paperHex={paperHex}
+                  headerHex={headerHex}
+                  tiltReflections={tiltReflections}
+                  lightweight={lightweight || !isNearActive}
+                  continuousParallax={continuousParallax}
+                  cardOffsetPx={continuousCardOffset}
+                  scrollPx={cumulativeScrollPx}
+                  scrollParallax={scrollParallax}
+                  className={minHeightClass}
+                >
+                  {slot.content}
+                </MachinedDeckCard>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Carousel Controls — wrap-around from both sides whenever total > 1 */}
+      <div className="flex items-center justify-between px-1 h-6">
+        <div className="min-w-[68px] flex items-center">{leftMeta}</div>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => stepBy(-1)}
+            disabled={total <= 1}
+            className="p-1 rounded-lg hover:bg-black/5 disabled:opacity-25 cursor-pointer transition-colors"
+            aria-label={`Previous ${ariaLabelPrefix}`}
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+          <div className="flex items-center gap-1.5">
+            {slides.map((s, i) => (
+              <button
+                key={s.key}
+                type="button"
+                onClick={() => jumpToDot(i)}
+                className="h-1.5 rounded-full transition-all cursor-pointer"
+                style={{
+                  width: i === activeIndex ? 16 : 6,
+                  backgroundColor:
+                    i === activeIndex ? 'var(--rb-accent)' : 'var(--rb-border-strong)',
+                }}
+                aria-label={`${ariaLabelPrefix} slide ${i + 1}`}
+              />
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => stepBy(1)}
+            disabled={total <= 1}
+            className="p-1 rounded-lg hover:bg-black/5 disabled:opacity-25 cursor-pointer transition-colors"
+            aria-label={`Next ${ariaLabelPrefix}`}
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+        <div
+          className="min-w-[68px] text-right text-[11px] tabular-nums"
+          style={{ color: 'var(--rb-ink-muted)' }}
+        >
+          {activeIndex + 1} / {total}
+        </div>
+      </div>
+    </div>
+  );
+};
 
 export const TodayWorkspace: React.FC<TodayWorkspaceProps> = ({
   mode,
@@ -59,6 +608,7 @@ export const TodayWorkspace: React.FC<TodayWorkspaceProps> = ({
   rolls,
   catalog,
   photoNeed,
+  theme,
   paperHex,
   headerHex,
   tiltReflections,
@@ -77,31 +627,92 @@ export const TodayWorkspace: React.FC<TodayWorkspaceProps> = ({
   onOpenArticle,
   onGoLab,
   onGoGallery,
+  activeThemeCameraId,
+  equipmentAutoTheme,
+  onUseCameraTheme,
+  tactileTuning,
+  hapticsEnabled,
+  mechanicalSoundEnabled,
 }) => {
+  const optics = useMemo(() => resolveThemeOptics(theme), [theme]);
+  const isContinuousCarousel = optics.carouselSurface === 'continuous';
+
   const [walkIndex, setWalkIndex] = useState(0);
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState('');
   const [rollSlide, setRollSlide] = useState(0);
-  const [cameraSlide, setCameraSlide] = useState(0);
-  const rollRailRef = useRef<HTMLDivElement | null>(null);
-  const cameraRailRef = useRef<HTMLDivElement | null>(null);
+  const [rollJumpToken, setRollJumpToken] = useState<{ index: number; seq: number } | null>(null);
 
   const visibleCameras = useMemo(
     () => cameras.filter((c) => (mode === 'digital' ? c.digital : !c.digital)),
     [cameras, mode],
   );
 
-  const activeRolls = useMemo(
-    () =>
-      rolls.filter(
+  const initialCameraIndex = useMemo(() => {
+    const idx = visibleCameras.findIndex((c) => Boolean(filmInCamera(rolls, c.id)));
+    return idx >= 0 ? idx : 0;
+  }, [visibleCameras, rolls]);
+
+  const [cameraSlide, setCameraSlide] = useState(initialCameraIndex);
+
+  useEffect(() => {
+    setCameraSlide((prev) => {
+      if (prev >= visibleCameras.length) return Math.max(0, visibleCameras.length - 1);
+      return prev;
+    });
+  }, [visibleCameras.length, mode]);
+
+  const activeCamera = visibleCameras[cameraSlide] ?? visibleCameras[0] ?? null;
+  const activeCameraId = activeCamera?.id ?? null;
+
+  /**
+   * Ordered relative to the currently viewed camera:
+   * 1. Roll LOADED in the current camera
+   * 2. All STANDBY rolls
+   * 3. Rolls LOADED in other cameras
+   * 4. Shelf rolls (PARTLY_REWOUND, then UNUSED)
+   */
+  const activeRolls = useMemo(() => {
+    const rank = (r: Roll): number => {
+      if (r.stage === Stage.LOADED) {
+        return activeCameraId && r.cameraId === activeCameraId ? 0 : 2;
+      }
+      if (r.stage === Stage.STANDBY) return 1;
+      if (r.stage === Stage.PARTLY_REWOUND) return 3;
+      return 4;
+    };
+    return rolls
+      .filter(
         (r) =>
           r.stage === Stage.LOADED ||
+          r.stage === Stage.STANDBY ||
           r.stage === Stage.PARTLY_REWOUND ||
-          r.stage === Stage.UNUSED ||
-          r.stage === Stage.STANDBY,
-      ),
-    [rolls],
-  );
+          r.stage === Stage.UNUSED,
+      )
+      .sort((a, b) => {
+        const diff = rank(a) - rank(b);
+        if (diff !== 0) return diff;
+        return b.serial - a.serial;
+      });
+  }, [rolls, activeCameraId]);
+
+  // When switching cameras, let InfiniteMachinedCarousel animate any roll reordering;
+  // only issue a programmatic smooth scroll if the order stayed identical while scrolled away from slot 0.
+  const rollOrderKey = useMemo(() => activeRolls.map((r) => r.id).join('|'), [activeRolls]);
+  const prevCameraIdRef = useRef<string | null>(activeCameraId);
+  const prevRollOrderKeyRef = useRef<string>(rollOrderKey);
+  useEffect(() => {
+    const camChanged = prevCameraIdRef.current !== activeCameraId;
+    const orderChanged = prevRollOrderKeyRef.current !== rollOrderKey;
+    prevCameraIdRef.current = activeCameraId;
+    prevRollOrderKeyRef.current = rollOrderKey;
+    if (camChanged) {
+      setRollSlide(0);
+      if (!orderChanged) {
+        setRollJumpToken((prev) => ({ index: 0, seq: (prev?.seq ?? 0) + 1 }));
+      }
+    }
+  }, [activeCameraId, rollOrderKey]);
 
   const labReadyCount = useMemo(
     () => rolls.filter((r) => r.stage === Stage.FINISHED || r.stage === Stage.AT_LAB).length,
@@ -111,36 +722,7 @@ export const TodayWorkspace: React.FC<TodayWorkspaceProps> = ({
   const currentWalk = catalog.walks.length > 0 ? catalog.walks[walkIndex % catalog.walks.length] : null;
   const featuredGuides = useMemo(() => catalog.guide.slice(0, 4), [catalog.guide]);
 
-  const scrollRailTo = (
-    ref: React.RefObject<HTMLDivElement | null>,
-    index: number,
-    setIndex: (i: number) => void,
-    total: number,
-  ) => {
-    const clamped = Math.max(0, Math.min(total - 1, index));
-    setIndex(clamped);
-    const el = ref.current;
-    if (!el) return;
-    const card = el.children[clamped] as HTMLElement | undefined;
-    if (card) {
-      el.scrollTo({ left: card.offsetLeft, behavior: 'smooth' });
-    }
-  };
-
-  const syncRailIndex = (
-    ref: React.RefObject<HTMLDivElement | null>,
-    setIndex: (i: number) => void,
-    total: number,
-  ) => {
-    const el = ref.current;
-    if (!el || total <= 1) return;
-    const width = Math.max(1, el.clientWidth);
-    const idx = Math.round(el.scrollLeft / width);
-    setIndex(Math.max(0, Math.min(total - 1, idx)));
-  };
-
   const activeRoll = activeRolls[rollSlide] ?? null;
-  const activeCamera = visibleCameras[cameraSlide] ?? null;
   const isPairMatched =
     mode === 'analog' &&
     activeRoll !== null &&
@@ -148,21 +730,475 @@ export const TodayWorkspace: React.FC<TodayWorkspaceProps> = ({
     activeRoll.stage === Stage.LOADED &&
     activeRoll.cameraId === activeCamera.id;
 
-  const totalRollSlides = activeRolls.length + 1;
-  const totalCameraSlides = visibleCameras.length + 1;
+  // Unified, rock-steady control layout across all themes (materials & color shift; geometry never mutates)
+  const renderRollSlideBody = (roll: Roll) => {
+    const filmArt = findFilmArt(roll.stock, catalog.films);
+    const profile = findFilmProfile(roll.stock, catalog.profiles);
+    const loadedCamera = cameras.find((c) => c.id === roll.cameraId);
+    const progressPct = Math.min(
+      100,
+      Math.round((roll.count / Math.max(1, roll.total)) * 100),
+    );
+    const isLoaded = roll.stage === Stage.LOADED;
+    const onShelf = !isLoaded && isRollAvailable(roll);
+    const shelfStorage = onShelf
+      ? getFilmStorageGuidance(roll.stock, roll.process, roll.iso)
+      : null;
+    const shelfStorageLine = onShelf
+      ? roll.storageGuidance || shelfStorage?.summary || ''
+      : '';
+
+    const stageLabel = isLoaded
+      ? activeCameraId && roll.cameraId === activeCameraId
+        ? 'Loaded · Current camera'
+        : 'Loaded · Other camera'
+      : roll.stage === Stage.STANDBY
+        ? 'Standby'
+        : roll.stage === Stage.PARTLY_REWOUND
+          ? 'Partly rewound'
+          : 'On shelf';
+
+    return (
+      <div className="p-4 sm:p-5 flex flex-col justify-between gap-3 h-full min-h-[184px]">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <div className="text-[11px] font-normal tracking-normal text-[#2B3130] truncate tabular-nums">
+              F{String(roll.serial).padStart(3, '0')} · {roll.format} · {stageLabel}
+            </div>
+            <h3
+              className="rb-item-name text-lg leading-snug truncate"
+              style={ENGRAVED_TITLE_STYLE}
+            >
+              {roll.stock}
+            </h3>
+            <div className="text-[11px] font-normal text-[#2B3130] flex items-center flex-wrap gap-x-1.5">
+              {loadedCamera && <span className="font-semibold text-[#1C2120]">{loadedCamera.name}</span>}
+              {loadedCamera && <span>·</span>}
+              <span>{roll.process}</span>
+              <span>·</span>
+              <span className="tabular-nums">EI {roll.ei}</span>
+              {roll.ei !== roll.iso && (
+                <span className="font-medium" style={{ color: 'var(--rb-highlight)' }}>
+                  ({roll.ei > roll.iso ? 'Push' : 'Pull'})
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="w-14 h-16 shrink-0 flex items-center justify-center">
+            {filmArt ? (
+              <img
+                src={filmArt}
+                alt={roll.stock}
+                className="w-full h-full object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.22)]"
+              />
+            ) : (
+              <Film className="w-8 h-8 text-[#3A413F] opacity-60" />
+            )}
+          </div>
+        </div>
+
+        {/* Continuous, Stable Exposure Controls across every theme */}
+        <div className="space-y-2">
+          {isLoaded ? (
+            <div className="flex items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  triggerTactileFeedback(tactileTuning, 'advance', {
+                    hapticsEnabled,
+                    soundEnabled: mechanicalSoundEnabled,
+                  });
+                  onStepFrame(roll.id, -1);
+                }}
+                disabled={roll.count <= 0}
+                className="rb-machined-key w-11 h-9 rounded-xl flex items-center justify-center text-[#181C1B] disabled:opacity-30 cursor-pointer shrink-0"
+                aria-label="Previous frame"
+                title="Rewind one frame"
+              >
+                <Minus className="w-3.5 h-3.5" />
+              </button>
+
+              <div key={`${roll.id}_${roll.count}`} className="rb-detent-tick flex items-baseline gap-1 tabular-nums">
+                <span
+                  className="text-2xl font-medium tracking-tight tabular-nums"
+                  style={ENGRAVED_TITLE_STYLE}
+                >
+                  {roll.count}
+                </span>
+                <span
+                  className="text-base font-light opacity-75 tabular-nums"
+                  style={ENGRAVED_TITLE_STYLE}
+                >
+                  / {roll.total}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  triggerTactileFeedback(tactileTuning, 'advance', {
+                    hapticsEnabled,
+                    soundEnabled: mechanicalSoundEnabled,
+                  });
+                  onStepFrame(roll.id, 1);
+                }}
+                disabled={roll.count >= roll.total}
+                className="rb-machined-key-accent w-11 h-9 rounded-xl flex items-center justify-center text-white disabled:opacity-30 hover:opacity-90 cursor-pointer shrink-0"
+                style={{ backgroundColor: 'var(--rb-accent)' }}
+                aria-label="Next frame"
+                title="Advance one frame"
+              >
+                <Plus className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              <div className="rb-machined-well flex items-center justify-between rounded-xl px-3 py-1.5 bg-white/45 border border-black/15 text-xs">
+                <span className="text-[#3B4240] font-medium">
+                  {roll.stage === Stage.PARTLY_REWOUND
+                    ? `Partly rewound (${roll.count}/${roll.total})`
+                    : roll.stage === Stage.STANDBY
+                      ? 'On standby'
+                      : 'Ready to load'}
+                </span>
+                <span className="font-semibold text-[#181C1B] tabular-nums">
+                  {roll.total - roll.count} frames left
+                </span>
+              </div>
+              {onShelf && shelfStorage && (
+                <div
+                  className="flex items-start gap-1.5 rounded-lg px-2.5 py-1.5 bg-black/[0.05] border border-black/10 text-[11px] leading-snug text-[#232827]"
+                  title={shelfStorage.detail}
+                >
+                  {shelfStorage.tier === 'cool_dry' ? (
+                    <Thermometer className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[#343C3A]" />
+                  ) : (
+                    <Snowflake className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[#343C3A]" />
+                  )}
+                  <span className="line-clamp-2">
+                    <strong className="font-semibold">{shelfStorage.manufacturer}:</strong>{' '}
+                    {shelfStorageLine}
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Recessed machined exposure frame bar */}
+          <div className="rb-machined-well h-1.5 rounded-full bg-black/18 overflow-hidden">
+            <div
+              className="h-full rounded-full transition-all duration-300"
+              style={{
+                width: `${progressPct}%`,
+                backgroundColor:
+                  roll.count >= roll.total ? 'var(--rb-highlight)' : 'var(--rb-accent)',
+              }}
+            />
+          </div>
+
+          {/* Field notes / quick actions row */}
+          <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px]">
+            <span className="font-normal text-[#2D3332] truncate">
+              {roll.fieldNotes || (profile ? `Tip: ${profile.tip}` : 'Swipe either side to browse rolls')}
+            </span>
+            {isLoaded && (
+              <div className="flex items-center gap-2.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingNoteId(editingNoteId === roll.id ? null : roll.id);
+                    setNoteDraft(roll.fieldNotes);
+                  }}
+                  className="font-bold hover:underline cursor-pointer"
+                  style={{ color: 'var(--rb-accent)' }}
+                >
+                  {roll.fieldNotes ? 'Edit note' : 'Add note'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onFinishRoll(roll.id, roll.count)}
+                  className="font-bold hover:underline cursor-pointer"
+                  style={{ color: 'var(--rb-highlight)' }}
+                >
+                  Finish
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onUnloadRoll(roll.id, roll.count)}
+                  className="text-[#424947] hover:underline cursor-pointer"
+                >
+                  Unload
+                </button>
+              </div>
+            )}
+          </div>
+
+          {editingNoteId === roll.id && (
+            <div className="space-y-2 pt-1">
+              <textarea
+                value={noteDraft}
+                onChange={(e) => setNoteDraft(e.target.value)}
+                rows={2}
+                placeholder="Location, filter, push/pull notes..."
+                className="rb-input w-full rounded-lg px-2.5 py-1.5 text-xs"
+              />
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingNoteId(null)}
+                  className="text-xs px-2.5 py-1 rounded-md hover:bg-black/5 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onUpdateFieldNotes(roll.id, noteDraft);
+                    setEditingNoteId(null);
+                  }}
+                  className="text-xs px-2.5 py-1 rounded-md text-white font-bold cursor-pointer"
+                  style={{ backgroundColor: 'var(--rb-accent)' }}
+                >
+                  Save note
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  const renderAddRollBody = () => (
+    <button
+      type="button"
+      onClick={onOpenAddRoll}
+      className="w-full h-full min-h-[184px] flex flex-col items-center justify-center gap-1.5 hover:bg-black/[0.03] transition-colors cursor-pointer"
+    >
+      <span
+        className="text-3xl font-light leading-none"
+        style={{
+          color: 'var(--rb-accent)',
+          textShadow: '0.6px 0.9px 0px rgba(253,251,246,0.85)',
+        }}
+      >
+        +
+      </span>
+      <span
+        className="text-xs font-bold tracking-wide"
+        style={{
+          color: 'var(--rb-accent)',
+          textShadow: '0.5px 0.8px 0px rgba(253,251,246,0.8)',
+        }}
+      >
+        Add film
+      </span>
+    </button>
+  );
+
+  const renderCameraSlideBody = (camera: Camera) => {
+    const loadedRoll = filmInCamera(rolls, camera.id);
+    const camArt = camera.art || findCameraArt(camera.name, catalog.cameras);
+    const compatibleAvailableCount = rolls.filter(
+      (r) => isRollAvailable(r) && isCompatible(r, camera),
+    ).length;
+
+    return (
+      <div className="p-4 sm:p-5 flex flex-col justify-between gap-3 h-full min-h-[184px]">
+        <div className="flex items-center justify-between gap-4">
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="text-[11px] font-normal text-[#2B3130] tabular-nums">
+              {camera.format}
+              {camera.lensKit.length > 1 ? ` · ${camera.lensKit.length} lenses` : ''}
+            </div>
+            <h3
+              className="rb-item-name text-lg leading-snug truncate"
+              style={ENGRAVED_TITLE_STYLE}
+            >
+              {camera.name}
+            </h3>
+            <p className="text-[11px] font-normal text-[#2B3130] truncate">
+              {camera.lens || 'Body only'}
+            </p>
+
+            {/* Continuous, unified action button geometry across all themes */}
+            <div className="flex items-center gap-2 pt-2 flex-wrap">
+              <button
+                type="button"
+                onClick={() => onOpenMeter(camera, loadedRoll)}
+                className="rb-machined-key inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl cursor-pointer whitespace-nowrap"
+                style={{ color: 'var(--rb-accent)' }}
+              >
+                <Gauge className="w-3.5 h-3.5" /> Meter
+              </button>
+
+              {!camera.digital ? (
+                loadedRoll ? (
+                  <button
+                    type="button"
+                    onClick={() => onFinishRoll(loadedRoll.id, loadedRoll.count)}
+                    className="rb-machined-key inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-xl cursor-pointer whitespace-nowrap"
+                    style={{ color: 'var(--rb-highlight)' }}
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" /> Finish roll
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onOpenLoadModal(camera)}
+                    className="rb-machined-key-accent inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-xl text-white hover:opacity-90 cursor-pointer whitespace-nowrap"
+                    style={{ backgroundColor: 'var(--rb-accent)' }}
+                  >
+                    <Film className="w-3.5 h-3.5" /> Load film
+                  </button>
+                )
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onImportPhotos(camera.id, camera.name)}
+                  className="rb-machined-key-accent inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-xl text-white hover:opacity-90 cursor-pointer whitespace-nowrap"
+                  style={{ backgroundColor: 'var(--rb-accent)' }}
+                >
+                  <Upload className="w-3.5 h-3.5" /> Import
+                </button>
+              )}
+
+              {!loadedRoll && (
+                <button
+                  type="button"
+                  onClick={() => onDeleteCamera(camera.id)}
+                  className="p-1.5 rounded-xl hover:bg-black/10 text-[#424947] transition-colors cursor-pointer"
+                  aria-label={`Remove ${camera.name}`}
+                  title="Remove camera"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="w-24 h-20 sm:w-28 sm:h-22 shrink-0 flex items-center justify-center">
+            {camArt ? (
+              <img
+                src={camArt}
+                alt={camera.name}
+                className="w-full h-full object-contain drop-shadow-[0_3px_6px_rgba(0,0,0,0.22)]"
+              />
+            ) : (
+              <CameraIcon className="w-10 h-10 text-[#3A413F] opacity-55" />
+            )}
+          </div>
+        </div>
+
+        {/* Loaded film summary & explicit "Use this" camera theme link */}
+        <div className="pt-1.5 border-t border-black/10 flex items-center justify-between gap-2 text-[11px]">
+          <span className="font-normal text-[#2B3130] truncate tabular-nums">
+            {!camera.digital
+              ? loadedRoll
+                ? `${loadedRoll.stock} · EI ${loadedRoll.ei} · ${loadedRoll.count}/${loadedRoll.total}`
+                : `No film loaded · ${compatibleAvailableCount} compatible spare${compatibleAvailableCount === 1 ? '' : 's'}`
+              : camera.lens || 'Digital body'}
+          </span>
+          <div className="flex items-center gap-3 shrink-0">
+            {onUseCameraTheme &&
+              !(equipmentAutoTheme && activeThemeCameraId === camera.id) && (
+                <button
+                  type="button"
+                  onClick={() => onUseCameraTheme(camera)}
+                  className="text-[11px] font-bold hover:underline cursor-pointer whitespace-nowrap"
+                  style={{ color: 'var(--rb-highlight)' }}
+                >
+                  Use this
+                </button>
+              )}
+            {!camera.digital && loadedRoll && (
+              <button
+                type="button"
+                onClick={() => {
+                  const idx = activeRolls.findIndex((r) => r.id === loadedRoll.id);
+                  if (idx >= 0) {
+                    setRollJumpToken((prev) => ({ index: idx, seq: (prev?.seq ?? 0) + 1 }));
+                  }
+                }}
+                className="text-[11px] font-bold hover:underline cursor-pointer whitespace-nowrap"
+                style={{ color: 'var(--rb-accent)' }}
+              >
+                Show roll
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const renderAddCameraBody = () => (
+    <button
+      type="button"
+      onClick={() => onOpenAddCamera(mode === 'digital')}
+      className="w-full h-full min-h-[184px] flex flex-col items-center justify-center gap-1.5 hover:bg-black/[0.03] transition-colors cursor-pointer"
+    >
+      <span
+        className="text-3xl font-light leading-none"
+        style={{
+          color: 'var(--rb-accent)',
+          textShadow: '0.6px 0.9px 0px rgba(253,251,246,0.85)',
+        }}
+      >
+        +
+      </span>
+      <span
+        className="text-xs font-bold tracking-wide"
+        style={{
+          color: 'var(--rb-accent)',
+          textShadow: '0.5px 0.8px 0px rgba(253,251,246,0.8)',
+        }}
+      >
+        Add {mode === 'digital' ? 'digital ' : ''}camera
+      </span>
+    </button>
+  );
+
+  const rollSlides = useMemo(
+    () => [
+      ...activeRolls.map((roll) => ({
+        key: roll.id,
+        content: renderRollSlideBody(roll),
+      })),
+      { key: 'add_roll', content: renderAddRollBody() },
+    ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [activeRolls, cameras, catalog, editingNoteId, noteDraft, activeCameraId],
+  );
+
+  const cameraSlides = useMemo(
+    () => [
+      ...visibleCameras.map((cam) => ({
+        key: cam.id,
+        content: renderCameraSlideBody(cam),
+      })),
+      { key: 'add_camera', content: renderAddCameraBody() },
+    ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [visibleCameras, rolls, catalog, mode, equipmentAutoTheme, activeThemeCameraId, activeRolls],
+  );
 
   return (
     <div className="space-y-6 pb-8">
-      {/* Contextual recommendation card (RecommendationEngine.kt) */}
+      {/* Contextual recommendation notice (hairline framed, tinted surface — no border-l-4 cliché) */}
       {mode === 'analog' && photoNeed && (
         <div
-          className="rb-card rounded-2xl p-4 sm:p-5 border-l-4"
-          style={{ borderLeftColor: 'var(--rb-highlight)' }}
+          className="rounded-2xl p-4 sm:p-5 border"
+          style={{
+            backgroundColor: 'var(--rb-highlight-soft)',
+            borderColor: 'var(--rb-border-strong)',
+          }}
         >
           <div className="flex items-start justify-between gap-3">
             <div className="space-y-1">
               <div
-                className="text-xs font-bold uppercase tracking-wider"
+                className="text-xs font-semibold tracking-wide"
                 style={{ color: 'var(--rb-highlight)' }}
               >
                 {photoNeed.title}
@@ -171,14 +1207,14 @@ export const TodayWorkspace: React.FC<TodayWorkspaceProps> = ({
               <p className="text-xs leading-relaxed" style={{ color: 'var(--rb-ink-muted)' }}>
                 {photoNeed.nonPurchaseAlternative}
               </p>
-              <p className="text-[11px] opacity-75" style={{ color: 'var(--rb-ink-muted)' }}>
+              <p className="text-[11px] opacity-80" style={{ color: 'var(--rb-ink-muted)' }}>
                 {photoNeed.evidence}
               </p>
             </div>
             <button
               type="button"
               onClick={() => onSnoozeNeed(photoNeed.kind)}
-              className="p-1.5 rounded-lg hover:bg-black/5 transition-colors cursor-pointer"
+              className="p-1.5 rounded-lg hover:bg-black/5 transition-colors cursor-pointer shrink-0"
               aria-label="Dismiss reminder"
               title="Snooze reminder"
             >
@@ -188,16 +1224,16 @@ export const TodayWorkspace: React.FC<TodayWorkspaceProps> = ({
         </div>
       )}
 
-      {/* Your Shooting Setup Header */}
-      <div className="flex items-center justify-between gap-3 flex-wrap">
+      {/* Workbench Header */}
+      <div className="flex items-end justify-between gap-3 flex-wrap">
         <div>
-          <h2 className="rb-section-heading text-xl tracking-tight">
+          <h2 className="rb-section-heading text-xl sm:text-2xl tracking-tight">
             {mode === 'analog' ? 'Your shooting setup' : 'Digital cameras'}
           </h2>
-          <p className="rb-meta text-[11px] mt-0.5">
+          <p className="rb-meta text-xs mt-0.5">
             {mode === 'analog'
-              ? 'Swipe your film and camera decks, step frame counts, and jump straight to the light meter.'
-              : 'Manage digital bodies, lenses, and imported selects.'}
+              ? `${theme.name} · Loaded, standby, and shelf rolls aligned to your active body.`
+              : `${theme.name} · Manage digital bodies, lenses, and imported selects.`}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -205,8 +1241,12 @@ export const TodayWorkspace: React.FC<TodayWorkspaceProps> = ({
             <button
               type="button"
               onClick={onOpenAddRoll}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-colors hover:bg-black/5 cursor-pointer"
-              style={{ borderColor: 'var(--rb-border)', color: 'var(--rb-accent)' }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors hover:bg-black/5 cursor-pointer whitespace-nowrap"
+              style={{
+                backgroundColor: 'var(--rb-surface)',
+                borderColor: 'var(--rb-border)',
+                color: 'var(--rb-accent)',
+              }}
             >
               <Plus className="w-3.5 h-3.5" />
               Add roll
@@ -215,7 +1255,7 @@ export const TodayWorkspace: React.FC<TodayWorkspaceProps> = ({
           <button
             type="button"
             onClick={() => onOpenAddCamera(mode === 'digital')}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white shadow-sm transition-opacity hover:opacity-90 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white shadow-sm transition-opacity hover:opacity-90 cursor-pointer whitespace-nowrap"
             style={{ backgroundColor: 'var(--rb-accent)' }}
           >
             <Plus className="w-3.5 h-3.5" />
@@ -224,549 +1264,91 @@ export const TodayWorkspace: React.FC<TodayWorkspaceProps> = ({
         </div>
       </div>
 
-      {/* Film Roll Machined Carousel (Analog Mode) */}
-      {mode === 'analog' && (
-        <section className="space-y-2">
-          <div className="relative">
-            <div
-              ref={rollRailRef}
-              onScroll={() => syncRailIndex(rollRailRef, setRollSlide, totalRollSlides)}
-              className="flex gap-3 overflow-x-auto snap-x snap-mandatory scroll-smooth pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-            >
-              {activeRolls.map((roll) => {
-                const filmArt = findFilmArt(roll.stock, catalog.films);
-                const profile = findFilmProfile(roll.stock, catalog.profiles);
-                const loadedCamera = cameras.find((c) => c.id === roll.cameraId);
-                const progressPct = Math.min(
-                  100,
-                  Math.round((roll.count / Math.max(1, roll.total)) * 100),
-                );
-                const isLoaded = roll.stage === Stage.LOADED;
-
-                return (
-                  <div key={roll.id} className="w-full shrink-0 snap-center">
-                    <MachinedDeckCard
-                      paperHex={paperHex}
-                      headerHex={headerHex}
-                      tiltReflections={tiltReflections}
-                      lightweight={lightweight}
-                      className="min-h-[168px]"
-                    >
-                      <div className="p-4 sm:p-5 flex flex-col justify-between gap-3 h-full">
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0 flex-1 space-y-0.5">
-                            <div className="text-[11px] font-normal tracking-normal text-[#2B3130] truncate tabular-nums">
-                              F{String(roll.serial).padStart(3, '0')} · {roll.format} ·{' '}
-                              {isLoaded ? 'Loaded' : roll.stage === Stage.PARTLY_REWOUND ? 'Partly rewound' : 'On shelf'}
-                            </div>
-                            <h3
-                              className="rb-item-name text-lg leading-snug truncate"
-                              style={ENGRAVED_TITLE_STYLE}
-                            >
-                              {roll.stock}
-                            </h3>
-                            <div className="text-[11px] font-normal text-[#2B3130] flex items-center flex-wrap gap-x-1.5">
-                              {loadedCamera && <span className="font-semibold text-[#1C2120]">{loadedCamera.name}</span>}
-                              {loadedCamera && <span>·</span>}
-                              <span>{roll.process}</span>
-                              <span>·</span>
-                              <span className="tabular-nums">EI {roll.ei}</span>
-                              {roll.ei !== roll.iso && (
-                                <span
-                                  className="font-medium"
-                                  style={{ color: 'var(--rb-highlight)' }}
-                                >
-                                  ({roll.ei > roll.iso ? 'Push' : 'Pull'})
-                                </span>
-                              )}
-                            </div>
-                          </div>
-
-                          <div className="w-14 h-16 shrink-0 flex items-center justify-center">
-                            {filmArt ? (
-                              <img
-                                src={filmArt}
-                                alt={roll.stock}
-                                className="w-full h-full object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.22)]"
-                              />
-                            ) : (
-                              <Film className="w-8 h-8 text-[#3A413F] opacity-60" />
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Exposure Counter & Mechanical Film Strip */}
-                        <div className="space-y-2">
-                          {isLoaded ? (
-                            <div className="flex items-center justify-between gap-3">
-                              <button
-                                type="button"
-                                onClick={() => onStepFrame(roll.id, -1)}
-                                disabled={roll.count <= 0}
-                                className="w-11 h-8 rounded-xl flex items-center justify-center bg-black/[0.07] hover:bg-black/[0.12] text-[#181C1B] disabled:opacity-30 transition-colors cursor-pointer"
-                                aria-label="Previous frame"
-                              >
-                                <Minus className="w-3.5 h-3.5" />
-                              </button>
-                              <div className="flex items-baseline gap-1 tabular-nums">
-                                <span
-                                  className="text-2xl font-medium tracking-tight tabular-nums"
-                                  style={ENGRAVED_TITLE_STYLE}
-                                >
-                                  {roll.count}
-                                </span>
-                                <span
-                                  className="text-lg font-light opacity-80 tabular-nums"
-                                  style={ENGRAVED_TITLE_STYLE}
-                                >
-                                  / {roll.total}
-                                </span>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => onStepFrame(roll.id, 1)}
-                                disabled={roll.count >= roll.total}
-                                className="w-11 h-8 rounded-xl flex items-center justify-center text-white disabled:opacity-30 transition-opacity hover:opacity-90 cursor-pointer"
-                                style={{ backgroundColor: 'var(--rb-accent)' }}
-                                aria-label="Next frame"
-                              >
-                                <Plus className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          ) : (
-                            <div className="flex items-center justify-between rounded-xl px-3 py-1.5 bg-white/45 border border-black/10 text-xs">
-                              <span className="inline-flex items-center gap-1.5 text-[#3B4240] font-medium">
-                                <span
-                                  className="w-1.5 h-1.5 rounded-full"
-                                  style={{ backgroundColor: 'var(--rb-accent)' }}
-                                />
-                                Ready to load
-                              </span>
-                              <span className="font-bold text-[#181C1B] tabular-nums">
-                                {roll.total} frames
-                              </span>
-                            </div>
-                          )}
-
-                          {/* Continuous exposure frame bar */}
-                          <div className="h-1.5 rounded-full bg-black/15 overflow-hidden">
-                            <div
-                              className="h-full rounded-full transition-all duration-300"
-                              style={{
-                                width: `${progressPct}%`,
-                                backgroundColor:
-                                  roll.count >= roll.total
-                                    ? 'var(--rb-highlight)'
-                                    : 'var(--rb-accent)',
-                              }}
-                            />
-                          </div>
-
-                          {/* Optional field notes / tip row */}
-                          <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px]">
-                            <span className="font-normal text-[#2D3332] truncate">
-                              {roll.fieldNotes || (profile ? `Tip: ${profile.tip}` : 'Swipe to browse rolls')}
-                            </span>
-                            {isLoaded && (
-                              <div className="flex items-center gap-2 shrink-0">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setEditingNoteId(editingNoteId === roll.id ? null : roll.id);
-                                    setNoteDraft(roll.fieldNotes);
-                                  }}
-                                  className="font-bold hover:underline cursor-pointer"
-                                  style={{ color: 'var(--rb-accent)' }}
-                                >
-                                  {roll.fieldNotes ? 'Edit note' : 'Add note'}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => onFinishRoll(roll.id, roll.count)}
-                                  className="font-bold hover:underline cursor-pointer"
-                                  style={{ color: 'var(--rb-highlight)' }}
-                                >
-                                  Finish
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => onUnloadRoll(roll.id, roll.count)}
-                                  className="text-[#424947] hover:underline cursor-pointer"
-                                >
-                                  Unload
-                                </button>
-                              </div>
-                            )}
-                          </div>
-
-                          {editingNoteId === roll.id && (
-                            <div className="space-y-2 pt-1">
-                              <textarea
-                                value={noteDraft}
-                                onChange={(e) => setNoteDraft(e.target.value)}
-                                rows={2}
-                                placeholder="Location, filter, push/pull notes..."
-                                className="w-full rounded-lg border border-black/15 bg-white/85 px-2.5 py-1.5 text-xs text-[#181C1B] focus:outline-none"
-                              />
-                              <div className="flex justify-end gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => setEditingNoteId(null)}
-                                  className="text-xs px-2.5 py-1 rounded-md hover:bg-black/5 cursor-pointer"
-                                >
-                                  Cancel
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    onUpdateFieldNotes(roll.id, noteDraft);
-                                    setEditingNoteId(null);
-                                  }}
-                                  className="text-xs px-2.5 py-1 rounded-md text-white font-bold cursor-pointer"
-                                  style={{ backgroundColor: 'var(--rb-accent)' }}
-                                >
-                                  Save note
-                                </button>
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </MachinedDeckCard>
-                  </div>
-                );
-              })}
-
-              {/* Engraved Add Film Card */}
-              <div className="w-full shrink-0 snap-center">
-                <MachinedDeckCard
-                  paperHex={paperHex}
-                  headerHex={headerHex}
-                  tiltReflections={tiltReflections}
-                  lightweight={lightweight}
-                  className="min-h-[168px]"
-                >
-                  <button
-                    type="button"
-                    onClick={onOpenAddRoll}
-                    className="w-full h-full min-h-[168px] flex flex-col items-center justify-center gap-1.5 hover:bg-black/[0.03] transition-colors cursor-pointer"
-                  >
-                    <span
-                      className="text-3xl font-light leading-none"
-                      style={{
-                        color: 'var(--rb-accent)',
-                        textShadow: '0.6px 0.9px 0px rgba(253,251,246,0.85)',
-                      }}
-                    >
-                      +
-                    </span>
-                    <span
-                      className="text-xs font-bold tracking-wide"
-                      style={{
-                        color: 'var(--rb-accent)',
-                        textShadow: '0.5px 0.8px 0px rgba(253,251,246,0.8)',
-                      }}
-                    >
-                      Add film
-                    </span>
-                  </button>
-                </MachinedDeckCard>
-              </div>
+      {/* Paired Machined Workbench Decks (2-col on desktop for true camera-plate proportions; stacked on mobile) */}
+      <div
+        className={
+          mode === 'analog'
+            ? 'grid grid-cols-1 lg:grid-cols-2 gap-5 items-start'
+            : 'max-w-2xl'
+        }
+      >
+        {mode === 'analog' && (
+          <section className="space-y-1.5">
+            <div className="flex items-center justify-between px-1">
+              <span className="rb-meta text-xs font-medium">Film deck</span>
+              <span className="rb-meta text-[11px]">Loaded · Standby · Shelf</span>
             </div>
-          </div>
-
-          {/* Roll Carousel Controls & Link Indicator */}
-          <div className="flex items-center justify-between px-1 h-6">
-            <div className="w-16 flex items-center">
-              {isPairMatched && (
-                <span
-                  className="inline-flex items-center gap-1 text-[11px] font-bold"
-                  style={{ color: 'var(--rb-accent)' }}
-                  title="Loaded roll matches active camera below"
-                >
-                  <Link2 className="w-3.5 h-3.5" /> Linked
-                </span>
-              )}
-            </div>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => scrollRailTo(rollRailRef, rollSlide - 1, setRollSlide, totalRollSlides)}
-                disabled={rollSlide <= 0}
-                className="p-0.5 rounded hover:bg-black/5 disabled:opacity-25 cursor-pointer"
-                aria-label="Previous film roll"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <div className="flex items-center gap-1.5">
-                {Array.from({ length: totalRollSlides }).map((_, i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    onClick={() => scrollRailTo(rollRailRef, i, setRollSlide, totalRollSlides)}
-                    className="h-1.5 rounded-full transition-all cursor-pointer"
-                    style={{
-                      width: i === rollSlide ? 16 : 6,
-                      backgroundColor:
-                        i === rollSlide ? 'var(--rb-accent)' : 'rgba(24, 28, 27, 0.25)',
-                    }}
-                    aria-label={`Film slide ${i + 1}`}
-                  />
-                ))}
-              </div>
-              <button
-                type="button"
-                onClick={() => scrollRailTo(rollRailRef, rollSlide + 1, setRollSlide, totalRollSlides)}
-                disabled={rollSlide >= totalRollSlides - 1}
-                className="p-0.5 rounded hover:bg-black/5 disabled:opacity-25 cursor-pointer"
-                aria-label="Next film roll"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="w-16 text-right text-[11px] tabular-nums" style={{ color: 'var(--rb-ink-muted)' }}>
-              {rollSlide + 1} / {totalRollSlides}
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* Camera Machined Body Carousel */}
-      <section className="space-y-2">
-        <div
-          ref={cameraRailRef}
-          onScroll={() => syncRailIndex(cameraRailRef, setCameraSlide, totalCameraSlides)}
-          className="flex gap-3 overflow-x-auto snap-x snap-mandatory scroll-smooth pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-        >
-          {visibleCameras.map((camera) => {
-            const loadedRoll = filmInCamera(rolls, camera.id);
-            const camArt = camera.art || findCameraArt(camera.name, catalog.cameras);
-            const compatibleAvailableCount = rolls.filter(
-              (r) => isRollAvailable(r) && isCompatible(r, camera),
-            ).length;
-
-            return (
-              <div key={camera.id} className="w-full shrink-0 snap-center">
-                <MachinedDeckCard
-                  paperHex={paperHex}
-                  headerHex={headerHex}
-                  tiltReflections={tiltReflections}
-                  lightweight={lightweight}
-                  className="min-h-[164px]"
-                >
-                  <div className="p-4 sm:p-5 flex flex-col justify-between gap-3 h-full">
-                    <div className="flex items-center justify-between gap-4">
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <div className="text-[11px] font-normal text-[#2B3130] tabular-nums">
-                          {camera.format}
-                          {camera.lensKit.length > 1 ? ` · ${camera.lensKit.length} lenses` : ''}
-                        </div>
-                        <h3
-                          className="rb-item-name text-lg leading-snug truncate"
-                          style={ENGRAVED_TITLE_STYLE}
-                        >
-                          {camera.name}
-                        </h3>
-                        <p
-                          className="text-[11px] font-normal text-[#2B3130] truncate"
-                        >
-                          {camera.lens || 'Body only'}
-                        </p>
-
-                        <div className="flex items-center gap-2 pt-1.5 flex-wrap">
-                          <button
-                            type="button"
-                            onClick={() => onOpenMeter(camera, loadedRoll)}
-                            className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full bg-white/55 hover:bg-white/80 border border-black/10 transition-colors cursor-pointer"
-                            style={{ color: 'var(--rb-accent)' }}
-                          >
-                            <Gauge className="w-3.5 h-3.5" /> Meter
-                          </button>
-
-                          {!camera.digital ? (
-                            loadedRoll ? (
-                              <button
-                                type="button"
-                                onClick={() => onFinishRoll(loadedRoll.id, loadedRoll.count)}
-                                className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1.5 rounded-full bg-black/[0.06] hover:bg-black/[0.11] transition-colors cursor-pointer"
-                                style={{ color: 'var(--rb-highlight)' }}
-                              >
-                                <CheckCircle2 className="w-3.5 h-3.5" /> Finish roll
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => onOpenLoadModal(camera)}
-                                className="inline-flex items-center gap-1 text-xs font-bold px-3 py-1.5 rounded-full text-white transition-opacity hover:opacity-90 cursor-pointer"
-                                style={{ backgroundColor: 'var(--rb-accent)' }}
-                              >
-                                <Film className="w-3.5 h-3.5" /> Load film
-                              </button>
-                            )
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => onImportPhotos(camera.id, camera.name)}
-                              className="inline-flex items-center gap-1 text-xs font-bold px-3 py-1.5 rounded-full text-white transition-opacity hover:opacity-90 cursor-pointer"
-                              style={{ backgroundColor: 'var(--rb-accent)' }}
-                            >
-                              <Upload className="w-3.5 h-3.5" /> Import
-                            </button>
-                          )}
-
-                          {!loadedRoll && (
-                            <button
-                              type="button"
-                              onClick={() => onDeleteCamera(camera.id)}
-                              className="p-1.5 rounded-lg hover:bg-black/10 text-[#424947] transition-colors cursor-pointer"
-                              aria-label={`Remove ${camera.name}`}
-                              title="Remove camera"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="w-24 h-20 sm:w-28 sm:h-22 shrink-0 flex items-center justify-center">
-                        {camArt ? (
-                          <img
-                            src={camArt}
-                            alt={camera.name}
-                            className="w-full h-full object-contain drop-shadow-[0_3px_6px_rgba(0,0,0,0.22)]"
-                          />
-                        ) : (
-                          <CameraIcon className="w-10 h-10 text-[#3A413F] opacity-55" />
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Loaded film summary bar */}
-                    {!camera.digital && (
-                      <div className="pt-1 border-t border-black/10 flex items-center justify-between gap-2 text-[11px]">
-                        <span className="font-normal text-[#2B3130] truncate tabular-nums">
-                          {loadedRoll
-                            ? `${loadedRoll.stock} · EI ${loadedRoll.ei} · ${loadedRoll.count}/${loadedRoll.total}`
-                            : `No film loaded · ${compatibleAvailableCount} compatible spare${compatibleAvailableCount === 1 ? '' : 's'}`}
-                        </span>
-                        {loadedRoll && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const idx = activeRolls.findIndex((r) => r.id === loadedRoll.id);
-                              if (idx >= 0) {
-                                scrollRailTo(rollRailRef, idx, setRollSlide, totalRollSlides);
-                              }
-                            }}
-                            className="text-[11px] font-bold shrink-0 hover:underline cursor-pointer"
-                            style={{ color: 'var(--rb-accent)' }}
-                          >
-                            Show roll
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </MachinedDeckCard>
-              </div>
-            );
-          })}
-
-          {/* Engraved Add Camera Card */}
-          <div className="w-full shrink-0 snap-center">
-            <MachinedDeckCard
+            <InfiniteMachinedCarousel
+              slides={rollSlides}
+              activeIndex={Math.min(rollSlide, Math.max(0, rollSlides.length - 1))}
+              onActiveIndexChange={setRollSlide}
+              jumpToken={rollJumpToken}
+              theme={theme}
               paperHex={paperHex}
               headerHex={headerHex}
               tiltReflections={tiltReflections}
               lightweight={lightweight}
-              className="min-h-[164px]"
-            >
-              <button
-                type="button"
-                onClick={() => onOpenAddCamera(mode === 'digital')}
-                className="w-full h-full min-h-[164px] flex flex-col items-center justify-center gap-1.5 hover:bg-black/[0.03] transition-colors cursor-pointer"
-              >
-                <span
-                  className="text-3xl font-light leading-none"
-                  style={{
-                    color: 'var(--rb-accent)',
-                    textShadow: '0.6px 0.9px 0px rgba(253,251,246,0.85)',
-                  }}
-                >
-                  +
-                </span>
-                <span
-                  className="text-xs font-bold tracking-wide"
-                  style={{
-                    color: 'var(--rb-accent)',
-                    textShadow: '0.5px 0.8px 0px rgba(253,251,246,0.8)',
-                  }}
-                >
-                  Add {mode === 'digital' ? 'digital ' : ''}camera
-                </span>
-              </button>
-            </MachinedDeckCard>
-          </div>
-        </div>
-
-        {/* Camera Carousel Controls */}
-        <div className="flex items-center justify-between px-1 h-6">
-          <div className="w-16" />
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() =>
-                scrollRailTo(cameraRailRef, cameraSlide - 1, setCameraSlide, totalCameraSlides)
+              continuousParallax={isContinuousCarousel}
+              minHeightClass="min-h-[184px]"
+              ariaLabelPrefix="film roll"
+              animateReorder={true}
+              tactileTuning={tactileTuning}
+              hapticsEnabled={hapticsEnabled}
+              mechanicalSoundEnabled={mechanicalSoundEnabled}
+              leftMeta={
+                isPairMatched ? (
+                  <span
+                    className="inline-flex items-center gap-1 text-[11px] font-bold"
+                    style={{ color: 'var(--rb-accent)' }}
+                    title="Loaded roll matches active camera"
+                  >
+                    <Link2 className="w-3.5 h-3.5" /> Linked
+                  </span>
+                ) : null
               }
-              disabled={cameraSlide <= 0}
-              className="p-0.5 rounded hover:bg-black/5 disabled:opacity-25 cursor-pointer"
-              aria-label="Previous camera"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <div className="flex items-center gap-1.5">
-              {Array.from({ length: totalCameraSlides }).map((_, i) => (
-                <button
-                  key={i}
-                  type="button"
-                  onClick={() =>
-                    scrollRailTo(cameraRailRef, i, setCameraSlide, totalCameraSlides)
-                  }
-                  className="h-1.5 rounded-full transition-all cursor-pointer"
-                  style={{
-                    width: i === cameraSlide ? 16 : 6,
-                    backgroundColor:
-                      i === cameraSlide ? 'var(--rb-accent)' : 'rgba(24, 28, 27, 0.25)',
-                  }}
-                  aria-label={`Camera slide ${i + 1}`}
-                />
-              ))}
-            </div>
-            <button
-              type="button"
-              onClick={() =>
-                scrollRailTo(cameraRailRef, cameraSlide + 1, setCameraSlide, totalCameraSlides)
-              }
-              disabled={cameraSlide >= totalCameraSlides - 1}
-              className="p-0.5 rounded hover:bg-black/5 disabled:opacity-25 cursor-pointer"
-              aria-label="Next camera"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-          <div className="w-16 text-right text-[11px] tabular-nums" style={{ color: 'var(--rb-ink-muted)' }}>
-            {cameraSlide + 1} / {totalCameraSlides}
-          </div>
-        </div>
-      </section>
+            />
+          </section>
+        )}
 
-      {/* Photo Walk & Quick Jumps */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <section className="space-y-1.5">
+          <div className="flex items-center justify-between px-1">
+            <span className="rb-meta text-xs font-medium">
+              {mode === 'analog' ? 'Camera body' : 'Digital body'}
+            </span>
+            {activeCamera && (
+              <span className="rb-meta text-[11px] truncate max-w-[65%]">
+                {equipmentAutoTheme && activeThemeCameraId === activeCamera.id
+                  ? 'Active theme source'
+                  : 'Select “Use this” to match theme'}
+              </span>
+            )}
+          </div>
+          <InfiniteMachinedCarousel
+            slides={cameraSlides}
+            activeIndex={Math.min(cameraSlide, Math.max(0, cameraSlides.length - 1))}
+            onActiveIndexChange={setCameraSlide}
+            theme={theme}
+            paperHex={paperHex}
+            headerHex={headerHex}
+            tiltReflections={tiltReflections}
+            lightweight={lightweight}
+            continuousParallax={isContinuousCarousel}
+            minHeightClass="min-h-[184px]"
+            ariaLabelPrefix="camera"
+            tactileTuning={tactileTuning}
+            hapticsEnabled={hapticsEnabled}
+            mechanicalSoundEnabled={mechanicalSoundEnabled}
+          />
+        </section>
+      </div>
+
+      {/* Editorial Lower Band: Photo Walk & Workflow Shortcuts */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
         {currentWalk && (
-          <div className="rb-card rounded-2xl p-4 sm:p-5 md:col-span-2 flex flex-col justify-between gap-3">
+          <div className="rb-card rounded-2xl p-5 lg:col-span-2 flex flex-col justify-between gap-4">
             <div className="flex items-center justify-between gap-2">
               <div
-                className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold"
                 style={{ color: 'var(--rb-accent)' }}
               >
                 <Compass className="w-3.5 h-3.5" /> Photo walk prompt
@@ -774,7 +1356,7 @@ export const TodayWorkspace: React.FC<TodayWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={() => setWalkIndex((i) => i + 1)}
-                className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-lg hover:bg-black/5 cursor-pointer"
+                className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-lg hover:bg-black/5 cursor-pointer"
                 style={{ color: 'var(--rb-ink-muted)' }}
               >
                 <RefreshCw className="w-3 h-3" /> Next prompt
@@ -782,44 +1364,37 @@ export const TodayWorkspace: React.FC<TodayWorkspaceProps> = ({
             </div>
             <div>
               <h3 className="rb-section-heading text-base">{currentWalk[0]}</h3>
-              <p className="rb-meta text-xs mt-1 leading-relaxed">
+              <p className="rb-meta text-xs mt-1.5 leading-relaxed max-w-2xl">
                 {currentWalk[1]}
               </p>
             </div>
           </div>
         )}
 
-        <div className="rb-card rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-3">
-          <div
-            className="rb-section-heading text-xs uppercase tracking-wider"
-            style={{ color: 'var(--rb-ink-muted)' }}
-          >
-            Workflow shortcuts
-          </div>
-          <div className="space-y-2">
+        <div className="rb-card rounded-2xl p-5 flex flex-col justify-between gap-3">
+          <div className="rb-meta text-xs font-semibold">Workflow shortcuts</div>
+          <div className="divide-y" style={{ borderColor: 'var(--rb-border)' }}>
             <button
               type="button"
               onClick={onGoLab}
-              className="w-full text-left px-3 py-2.5 rounded-xl border flex items-center justify-between hover:bg-black/[0.03] transition-colors cursor-pointer"
-              style={{ borderColor: 'var(--rb-border)' }}
+              className="w-full text-left py-2.5 flex items-center justify-between hover:opacity-80 transition-opacity cursor-pointer"
             >
               <span className="text-xs font-medium">Lab & Darkroom Queue</span>
               <span
-                className="text-xs font-medium tabular-nums px-2 py-0.5 rounded-md text-white"
-                style={{ backgroundColor: 'var(--rb-highlight)' }}
+                className="text-xs font-semibold tabular-nums"
+                style={{ color: 'var(--rb-highlight)' }}
               >
-                {labReadyCount}
+                {labReadyCount} ready →
               </span>
             </button>
             <button
               type="button"
               onClick={onGoGallery}
-              className="w-full text-left px-3 py-2.5 rounded-xl border flex items-center justify-between hover:bg-black/[0.03] transition-colors cursor-pointer"
-              style={{ borderColor: 'var(--rb-border)' }}
+              className="w-full text-left py-2.5 flex items-center justify-between hover:opacity-80 transition-opacity cursor-pointer"
             >
-              <span className="text-xs font-medium">Open Roll Gallery</span>
-              <span className="text-xs" style={{ color: 'var(--rb-accent)' }}>
-                View →
+              <span className="text-xs font-medium">Roll Contact Sheets</span>
+              <span className="text-xs font-semibold" style={{ color: 'var(--rb-accent)' }}>
+                Open →
               </span>
             </button>
           </div>
@@ -828,7 +1403,7 @@ export const TodayWorkspace: React.FC<TodayWorkspaceProps> = ({
 
       {/* Field Guide Quick Access */}
       {featuredGuides.length > 0 && (
-        <div className="space-y-3">
+        <div className="space-y-3 pt-1">
           <div className="flex items-center justify-between">
             <h3 className="rb-section-heading text-lg flex items-center gap-2">
               <BookOpen className="w-4 h-4" style={{ color: 'var(--rb-accent)' }} />
@@ -836,18 +1411,26 @@ export const TodayWorkspace: React.FC<TodayWorkspaceProps> = ({
             </h3>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {featuredGuides.map((article) => (
+            {featuredGuides.map((article, idx) => (
               <button
                 key={article.id}
                 type="button"
                 onClick={() => onOpenArticle(article)}
-                className="rb-card rounded-xl p-3.5 text-left hover:shadow-md transition-shadow flex flex-col justify-between gap-2 cursor-pointer"
+                className="rb-card rounded-xl p-4 text-left hover:shadow-md transition-shadow flex flex-col justify-between gap-2 cursor-pointer"
               >
-                <span className="rb-section-heading text-sm leading-snug">
-                  {article.title}
-                </span>
+                <div className="space-y-1">
+                  <span
+                    className="text-[11px] font-semibold tabular-nums"
+                    style={{ color: 'var(--rb-accent)' }}
+                  >
+                    {String(idx + 1).padStart(2, '0')}.
+                  </span>
+                  <div className="rb-section-heading text-sm leading-snug">
+                    {article.title}
+                  </div>
+                </div>
                 <span
-                  className="text-[11px] line-clamp-2"
+                  className="text-[11px] line-clamp-2 leading-relaxed"
                   style={{ color: 'var(--rb-ink-muted)' }}
                 >
                   {article.lines[0]?.replace(/^[>#!]+/, '')}

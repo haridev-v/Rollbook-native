@@ -23,7 +23,19 @@ import {
   ThemeSpec,
 } from './types/rollbook';
 import { loadCatalogBundle } from './lib/catalog';
-import { applyThemeToDocument } from './lib/theme';
+import { getFilmStorageGuidance } from './lib/filmStorage';
+import {
+  DEFAULT_THEME,
+  LIGHTWEIGHT_THEME_ID,
+  THEME_PRESETS,
+  applyThemeToDocument,
+  resolveCameraMaterialTheme,
+  resolveThemeOptics,
+} from './lib/theme';
+import {
+  applyTactileTuningToDocument,
+  resolveTactileTuning,
+} from './lib/tactileEngine';
 import {
   RollbookState,
   assessPhotoNeed,
@@ -90,17 +102,62 @@ export default function App() {
     loadCatalogBundle().then(setCatalog);
   }, []);
 
-  const activeTheme = useMemo(() => resolveActiveTheme(state), [state]);
-  const lightweightMode = activeTheme.id === 'field_draft';
+  const matchedCamera = useMemo(() => {
+    if (state.activeThemeCameraId) {
+      const chosen = state.cameras.find((c) => c.id === state.activeThemeCameraId);
+      if (chosen) return chosen;
+    }
+    const loadedCam = state.cameras.find(
+      (c) => !c.digital && Boolean(filmInCamera(state.rolls, c.id)),
+    );
+    if (loadedCam) return loadedCam;
+    return state.cameras.find((c) => !c.digital) ?? state.cameras[0] ?? null;
+  }, [state.cameras, state.rolls, state.activeThemeCameraId]);
+
+  const manualTheme = useMemo(() => resolveActiveTheme(state), [state]);
+  const autoThemeActive = state.equipmentAutoTheme;
+  const activeTheme = useMemo(
+    () => (autoThemeActive ? resolveCameraMaterialTheme(matchedCamera) : manualTheme),
+    [autoThemeActive, matchedCamera, manualTheme],
+  );
+  const activeOptics = useMemo(() => resolveThemeOptics(activeTheme), [activeTheme]);
+  const useAutoOpticalModel = autoThemeActive && !state.autoMaterialOverrides;
+
+  const effectiveGlassMaterial = useAutoOpticalModel
+    ? activeOptics.defaultGlass
+    : state.glassMaterial;
+  const effectiveChamferFinish = useAutoOpticalModel
+    ? activeOptics.defaultChamfer
+    : state.chamferFinish;
+  const effectiveArCoating = useAutoOpticalModel
+    ? activeOptics.defaultArCoating
+    : state.arCoatingEnabled;
+  const effectiveTopFaceReflection = useAutoOpticalModel
+    ? activeOptics.defaultTopFaceReflection
+    : state.topFaceReflection;
+  const effectiveArchivalPaper = useAutoOpticalModel
+    ? activeOptics.defaultArchivalPaper
+    : state.archivalPaperEnabled;
+  const effectiveTactileEngine = useAutoOpticalModel ? 'auto' : state.tactileEngine;
+  const activeTactileTuning = useMemo(
+    () => resolveTactileTuning(effectiveTactileEngine, autoThemeActive ? matchedCamera : null, activeTheme),
+    [effectiveTactileEngine, autoThemeActive, matchedCamera, activeTheme],
+  );
+
+  const lightweightMode = activeTheme.id === LIGHTWEIGHT_THEME_ID;
 
   useEffect(() => {
     applyThemeToDocument(activeTheme);
   }, [activeTheme]);
 
   useEffect(() => {
+    applyTactileTuningToDocument(activeTactileTuning);
+  }, [activeTactileTuning]);
+
+  useEffect(() => {
     document.documentElement.dataset.archivalPaper =
-      state.archivalPaperEnabled && !lightweightMode ? 'on' : 'off';
-  }, [state.archivalPaperEnabled, lightweightMode]);
+      effectiveArchivalPaper && !lightweightMode ? 'on' : 'off';
+  }, [effectiveArchivalPaper, lightweightMode]);
 
   useEffect(() => {
     saveState(state);
@@ -171,6 +228,7 @@ export default function App() {
         loaded: '',
         fieldNotes: input.fieldNotes,
         expiryDate: input.expiryDate,
+        storageGuidance: getFilmStorageGuidance(input.stock, input.process, input.iso).summary,
       };
       return {
         ...prev,
@@ -207,7 +265,11 @@ export default function App() {
         }
         return r;
       });
-      return { ...prev, rolls: nextRolls };
+      return {
+        ...prev,
+        rolls: nextRolls,
+        activeThemeCameraId: prev.equipmentAutoTheme ? cameraId : prev.activeThemeCameraId,
+      };
     });
     notify('Film loaded');
   };
@@ -513,11 +575,11 @@ export default function App() {
       {/* Thinner Sculpted Beveled Optical Glass Top Panel (mirrors HeaderGlass.kt) */}
       <HeaderGlass
         theme={activeTheme}
-        chamferFinish={state.chamferFinish}
-        glassMaterial={state.glassMaterial}
-        topFaceReflection={state.topFaceReflection}
+        chamferFinish={effectiveChamferFinish}
+        glassMaterial={effectiveGlassMaterial}
+        topFaceReflection={effectiveTopFaceReflection}
         tiltReflections={state.tiltReflections}
-        arCoatingEnabled={state.arCoatingEnabled}
+        arCoatingEnabled={effectiveArCoating}
       >
         <div className="px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -597,7 +659,7 @@ export default function App() {
       </HeaderGlass>
 
       {/* Main Workspace */}
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 pt-5 pb-28">
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-5 pb-28">
         {activeTab === 'today' && (
           <TodayWorkspace
             mode={todayMode}
@@ -605,6 +667,7 @@ export default function App() {
             rolls={state.rolls}
             catalog={catalog}
             photoNeed={photoNeed}
+            theme={activeTheme}
             paperHex={activeTheme.paperHex}
             headerHex={activeTheme.headerHex}
             tiltReflections={state.tiltReflections}
@@ -643,16 +706,39 @@ export default function App() {
               setActiveTab('gallery');
               setGallerySubTab('rolls');
             }}
+            activeThemeCameraId={matchedCamera?.id ?? null}
+            equipmentAutoTheme={autoThemeActive}
+            tactileTuning={activeTactileTuning}
+            hapticsEnabled={state.hapticsEnabled}
+            mechanicalSoundEnabled={state.mechanicalSoundEnabled}
+            onUseCameraTheme={(cam) => {
+              setState((prev) => ({
+                ...prev,
+                equipmentAutoTheme: true,
+                autoMaterialOverrides: false,
+                activeThemeCameraId: cam.id,
+              }));
+              notify(`Matched theme to ${cam.name}`);
+            }}
           />
         )}
 
-        {activeTab === 'meter' && <MeterWorkspace seed={meterSeed} catalog={catalog} />}
+        {activeTab === 'meter' && (
+          <MeterWorkspace
+            seed={meterSeed}
+            catalog={catalog}
+            tactileTuning={activeTactileTuning}
+            hapticsEnabled={state.hapticsEnabled}
+            mechanicalSoundEnabled={state.mechanicalSoundEnabled}
+          />
+        )}
 
         {activeTab === 'rolls' && (
           <RollsWorkspace
             subTab={rollsSubTab}
             rolls={state.rolls}
             cameras={state.cameras}
+            activeCameraId={matchedCamera?.id ?? null}
             catalog={catalog}
             onOpenAddRoll={() => setAddRollOpen(true)}
             onLoadRollIntoCamera={handleLoadRollIntoCamera}
@@ -718,11 +804,11 @@ export default function App() {
         items={DOCK_ITEMS}
         activeTab={activeTab}
         theme={activeTheme}
-        chamferFinish={state.chamferFinish}
-        glassMaterial={state.glassMaterial}
-        topFaceReflection={state.topFaceReflection}
+        chamferFinish={effectiveChamferFinish}
+        glassMaterial={effectiveGlassMaterial}
+        topFaceReflection={effectiveTopFaceReflection}
         tiltReflections={state.tiltReflections}
-        arCoatingEnabled={state.arCoatingEnabled}
+        arCoatingEnabled={effectiveArCoating}
         fullBleedBase={state.fullBleedBase}
         onSelect={setActiveTab}
       />
@@ -759,39 +845,235 @@ export default function App() {
       {settingsOpen && (
         <SettingsModal
           activeThemeId={state.activeThemeId}
+          equipmentAutoTheme={autoThemeActive}
+          autoMaterialOverrides={state.autoMaterialOverrides}
+          matchedCameraName={matchedCamera?.name}
+          matchedMaterialName={activeTheme.name}
           customTheme={state.customTheme}
-          chamferFinish={state.chamferFinish}
-          glassMaterial={state.glassMaterial}
-          topFaceReflection={state.topFaceReflection}
+          chamferFinish={effectiveChamferFinish}
+          glassMaterial={effectiveGlassMaterial}
+          topFaceReflection={effectiveTopFaceReflection}
           tiltReflections={state.tiltReflections}
-          arCoatingEnabled={state.arCoatingEnabled}
-          archivalPaperEnabled={state.archivalPaperEnabled}
+          arCoatingEnabled={effectiveArCoating}
+          archivalPaperEnabled={effectiveArchivalPaper}
           fullBleedBase={state.fullBleedBase}
-          onSelectTheme={(id) => setState((prev) => ({ ...prev, activeThemeId: id }))}
+          tactileEngine={effectiveTactileEngine}
+          activeTactileTuning={activeTactileTuning}
+          hapticsEnabled={state.hapticsEnabled}
+          mechanicalSoundEnabled={state.mechanicalSoundEnabled}
+          onSelectTheme={(id) =>
+            setState((prev) => {
+              const preset = THEME_PRESETS.find((t) => t.id === id);
+              if (!preset) {
+                const nextMaterials = {
+                  chamferFinish: prev.chamferFinish,
+                  glassMaterial: prev.glassMaterial,
+                  topFaceReflection: prev.topFaceReflection,
+                  tiltReflections: prev.tiltReflections,
+                  arCoatingEnabled: prev.arCoatingEnabled,
+                  archivalPaperEnabled: prev.archivalPaperEnabled,
+                  fullBleedBase: prev.fullBleedBase,
+                  tactileEngine: prev.tactileEngine,
+                  hapticsEnabled: prev.hapticsEnabled,
+                  mechanicalSoundEnabled: prev.mechanicalSoundEnabled,
+                };
+                return {
+                  ...prev,
+                  activeThemeId: id,
+                  lastManualThemeId: id,
+                  lastManualMaterials: nextMaterials,
+                  equipmentAutoTheme: false,
+                  autoMaterialOverrides: false,
+                };
+              }
+              const presetOptics = resolveThemeOptics(preset);
+              const nextMaterials = {
+                chamferFinish: presetOptics.defaultChamfer,
+                glassMaterial: presetOptics.defaultGlass,
+                topFaceReflection: presetOptics.defaultTopFaceReflection,
+                tiltReflections: prev.tiltReflections,
+                arCoatingEnabled: presetOptics.defaultArCoating,
+                archivalPaperEnabled: presetOptics.defaultArchivalPaper,
+                fullBleedBase: prev.fullBleedBase,
+                tactileEngine: prev.tactileEngine,
+                hapticsEnabled: prev.hapticsEnabled,
+                mechanicalSoundEnabled: prev.mechanicalSoundEnabled,
+              };
+              return {
+                ...prev,
+                activeThemeId: id,
+                lastManualThemeId: id,
+                lastManualMaterials: nextMaterials,
+                equipmentAutoTheme: false,
+                autoMaterialOverrides: false,
+                glassMaterial: nextMaterials.glassMaterial,
+                chamferFinish: nextMaterials.chamferFinish,
+                arCoatingEnabled: nextMaterials.arCoatingEnabled,
+                topFaceReflection: nextMaterials.topFaceReflection,
+                archivalPaperEnabled: nextMaterials.archivalPaperEnabled,
+              };
+            })
+          }
+          onToggleEquipmentAutoTheme={(enabled) =>
+            setState((prev) => {
+              if (enabled) {
+                return {
+                  ...prev,
+                  equipmentAutoTheme: true,
+                  autoMaterialOverrides: false,
+                };
+              }
+              const restoredId = prev.lastManualThemeId || prev.activeThemeId || DEFAULT_THEME.id;
+              const restoredMat = prev.lastManualMaterials;
+              return {
+                ...prev,
+                equipmentAutoTheme: false,
+                autoMaterialOverrides: false,
+                activeThemeId: restoredId,
+                chamferFinish: restoredMat.chamferFinish,
+                glassMaterial: restoredMat.glassMaterial,
+                topFaceReflection: restoredMat.topFaceReflection,
+                tiltReflections: restoredMat.tiltReflections,
+                arCoatingEnabled: restoredMat.arCoatingEnabled,
+                archivalPaperEnabled: restoredMat.archivalPaperEnabled,
+                fullBleedBase: restoredMat.fullBleedBase,
+                tactileEngine: restoredMat.tactileEngine,
+                hapticsEnabled: restoredMat.hapticsEnabled,
+                mechanicalSoundEnabled: restoredMat.mechanicalSoundEnabled,
+              };
+            })
+          }
+          onResetAutoMaterialOverrides={() =>
+            setState((prev) => ({
+              ...prev,
+              autoMaterialOverrides: false,
+              tactileEngine: 'auto',
+            }))
+          }
           onSelectChamferFinish={(chamferFinish) =>
-            setState((prev) => ({ ...prev, chamferFinish }))
+            setState((prev) => ({
+              ...prev,
+              glassMaterial: effectiveGlassMaterial,
+              arCoatingEnabled: effectiveArCoating,
+              topFaceReflection: effectiveTopFaceReflection,
+              archivalPaperEnabled: effectiveArchivalPaper,
+              chamferFinish,
+              autoMaterialOverrides: autoThemeActive ? true : prev.autoMaterialOverrides,
+              lastManualMaterials: autoThemeActive
+                ? prev.lastManualMaterials
+                : { ...prev.lastManualMaterials, chamferFinish },
+            }))
           }
           onSelectGlassMaterial={(glassMaterial) =>
-            setState((prev) => ({ ...prev, glassMaterial }))
+            setState((prev) => ({
+              ...prev,
+              chamferFinish: effectiveChamferFinish,
+              arCoatingEnabled: effectiveArCoating,
+              topFaceReflection: effectiveTopFaceReflection,
+              archivalPaperEnabled: effectiveArchivalPaper,
+              glassMaterial,
+              autoMaterialOverrides: autoThemeActive ? true : prev.autoMaterialOverrides,
+              lastManualMaterials: autoThemeActive
+                ? prev.lastManualMaterials
+                : { ...prev.lastManualMaterials, glassMaterial },
+            }))
           }
           onToggleTopFaceReflection={(topFaceReflection) =>
-            setState((prev) => ({ ...prev, topFaceReflection }))
+            setState((prev) => ({
+              ...prev,
+              chamferFinish: effectiveChamferFinish,
+              glassMaterial: effectiveGlassMaterial,
+              arCoatingEnabled: effectiveArCoating,
+              archivalPaperEnabled: effectiveArchivalPaper,
+              topFaceReflection,
+              autoMaterialOverrides: autoThemeActive ? true : prev.autoMaterialOverrides,
+              lastManualMaterials: autoThemeActive
+                ? prev.lastManualMaterials
+                : { ...prev.lastManualMaterials, topFaceReflection },
+            }))
           }
           onToggleTiltReflections={(tiltReflections) =>
-            setState((prev) => ({ ...prev, tiltReflections }))
+            setState((prev) => ({
+              ...prev,
+              tiltReflections,
+              lastManualMaterials: autoThemeActive
+                ? prev.lastManualMaterials
+                : { ...prev.lastManualMaterials, tiltReflections },
+            }))
           }
           onToggleArCoating={(arCoatingEnabled) =>
-            setState((prev) => ({ ...prev, arCoatingEnabled }))
+            setState((prev) => ({
+              ...prev,
+              chamferFinish: effectiveChamferFinish,
+              glassMaterial: effectiveGlassMaterial,
+              topFaceReflection: effectiveTopFaceReflection,
+              archivalPaperEnabled: effectiveArchivalPaper,
+              arCoatingEnabled,
+              autoMaterialOverrides: autoThemeActive ? true : prev.autoMaterialOverrides,
+              lastManualMaterials: autoThemeActive
+                ? prev.lastManualMaterials
+                : { ...prev.lastManualMaterials, arCoatingEnabled },
+            }))
           }
           onToggleArchivalPaper={(archivalPaperEnabled) =>
-            setState((prev) => ({ ...prev, archivalPaperEnabled }))
+            setState((prev) => ({
+              ...prev,
+              chamferFinish: effectiveChamferFinish,
+              glassMaterial: effectiveGlassMaterial,
+              arCoatingEnabled: effectiveArCoating,
+              topFaceReflection: effectiveTopFaceReflection,
+              archivalPaperEnabled,
+              autoMaterialOverrides: autoThemeActive ? true : prev.autoMaterialOverrides,
+              lastManualMaterials: autoThemeActive
+                ? prev.lastManualMaterials
+                : { ...prev.lastManualMaterials, archivalPaperEnabled },
+            }))
           }
           onToggleFullBleedBase={(fullBleedBase) =>
-            setState((prev) => ({ ...prev, fullBleedBase }))
+            setState((prev) => ({
+              ...prev,
+              fullBleedBase,
+              lastManualMaterials: autoThemeActive
+                ? prev.lastManualMaterials
+                : { ...prev.lastManualMaterials, fullBleedBase },
+            }))
+          }
+          onSelectTactileEngine={(tactileEngine) =>
+            setState((prev) => ({
+              ...prev,
+              tactileEngine,
+              autoMaterialOverrides:
+                autoThemeActive && tactileEngine !== 'auto' ? true : prev.autoMaterialOverrides,
+              lastManualMaterials: autoThemeActive
+                ? prev.lastManualMaterials
+                : { ...prev.lastManualMaterials, tactileEngine },
+            }))
+          }
+          onToggleHaptics={(hapticsEnabled) =>
+            setState((prev) => ({
+              ...prev,
+              hapticsEnabled,
+              lastManualMaterials: autoThemeActive
+                ? prev.lastManualMaterials
+                : { ...prev.lastManualMaterials, hapticsEnabled },
+            }))
+          }
+          onToggleMechanicalSound={(mechanicalSoundEnabled) =>
+            setState((prev) => ({
+              ...prev,
+              mechanicalSoundEnabled,
+              lastManualMaterials: autoThemeActive
+                ? prev.lastManualMaterials
+                : { ...prev.lastManualMaterials, mechanicalSoundEnabled },
+            }))
           }
           onUpdateCustomTheme={(patch: Partial<ThemeSpec>) =>
             setState((prev) => ({
               ...prev,
+              activeThemeId: 'custom',
+              lastManualThemeId: 'custom',
+              equipmentAutoTheme: false,
+              autoMaterialOverrides: false,
               customTheme: { ...prev.customTheme, ...patch },
             }))
           }

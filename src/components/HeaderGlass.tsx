@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ThemeSpec } from '../types/rollbook';
+import { resolveThemeOptics } from '../lib/theme';
 import {
   ChamferFinish,
   GlassMaterial,
@@ -51,8 +52,14 @@ uniform vec3 uGlassIor;
 uniform vec3 uGlassSigma;
 uniform float uTopReflAmt;
 uniform float uArCoatAmt;
+uniform float uHeaderSubMode;
+uniform vec3 uLightColor;
+uniform vec3 uLightDir;
+uniform float uEnvContrast;
 
 const float PI = 3.14159265;
+const mat2 OCT_ROT = mat2(0.80, -0.60, 0.60, 0.80);
+const mat2 OCT_ROT_T = mat2(0.80, 0.60, -0.60, 0.80);
 
 vec3 hash32(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
@@ -60,15 +67,59 @@ vec3 hash32(vec2 p) {
   return fract((p3.xxy + p3.yzz) * p3.zyx);
 }
 
-float valueNoise(vec2 p) {
+vec2 hash22(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+  p3 += dot(p3, p3.yzx + 33.33);
+  vec2 g = fract((p3.xx + p3.yz) * p3.zy) * 2.0 - 1.0;
+  return normalize(g + vec2(0.0001));
+}
+
+// Analytical C2 quintic 2D gradient noise: returns vec3(val_01, dVal/dx, dVal/dy)
+vec3 gradNoiseD(vec2 p) {
   vec2 i = floor(p);
   vec2 f = fract(p);
-  vec2 u = f * f * (3.0 - 2.0 * f);
-  float a = hash32(i).x;
-  float b = hash32(i + vec2(1.0, 0.0)).x;
-  float c = hash32(i + vec2(0.0, 1.0)).x;
-  float d = hash32(i + vec2(1.0, 1.0)).x;
-  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+  vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  vec2 du = 30.0 * f * f * (f * (f - 2.0) + 1.0);
+
+  vec2 ga = hash22(i);
+  vec2 gb = hash22(i + vec2(1.0, 0.0));
+  vec2 gc = hash22(i + vec2(0.0, 1.0));
+  vec2 gd = hash22(i + vec2(1.0, 1.0));
+
+  float va = dot(ga, f);
+  float vb = dot(gb, f - vec2(1.0, 0.0));
+  float vc = dot(gc, f - vec2(0.0, 1.0));
+  float vd = dot(gd, f - vec2(1.0, 1.0));
+
+  float k0 = va;
+  float k1 = vb - va;
+  float k2 = vc - va;
+  float k3 = va - vb - vc + vd;
+  float val = k0 + k1 * u.x + k2 * u.y + k3 * u.x * u.y;
+  vec2 grad = ga + (gb - ga) * u.x + (gc - ga) * u.y + (ga - gb - gc + gd) * u.x * u.y
+      + du * vec2(k1 + k3 * u.y, k2 + k3 * u.x);
+  return vec3(val * 0.5 + 0.5, grad * 0.5);
+}
+
+float valueNoise(vec2 p) {
+  return gradNoiseD(p).x;
+}
+
+float fbmRot(vec2 p) {
+  float s = 0.0;
+  float a = 0.54;
+  vec2 q = p;
+  for (int i = 0; i < 3; i++) {
+    s += a * gradNoiseD(q).x;
+    q = OCT_ROT * q * 2.03 + vec2(17.1, 31.7);
+    a *= 0.48;
+  }
+  return clamp(s / 0.924, 0.0, 1.0);
+}
+
+float nyquistAtten(float freqPerDp, float pxPerDp) {
+  float cyclesPerPx = freqPerDp / max(1.0, pxPerDp);
+  return smoothstep(0.62, 0.16, cyclesPerPx);
 }
 
 vec3 toLinear(vec3 c) {
@@ -188,17 +239,16 @@ float surfaceImperfection(vec2 dpXy, float inBevel, float matteAmt) {
   return wave + grind;
 }
 
-// Tint base fine-grain pigment texture to match the active theme header colour while preserving metallic grain
+// Tint base fine-grain pigment texture to match the active theme header colour cleanly (zero scanline stepping)
 vec3 evalHeaderSubstrateLinear(vec2 sampleXy) {
   vec2 uv = clamp(sampleXy / max(vec2(1.0), uBounds), vec2(0.005), vec2(0.995));
   vec3 texRgb = texture2D(uPigmentTex, uv).rgb;
   float lum = dot(texRgb, vec3(0.299, 0.587, 0.114));
-  // Subtle brushed / fine-enamel micro-texture variation around 1.0
-  float grainDev = (lum - 0.55) * mix(0.30, 0.22, uIsSilverPlate);
-  // Subtle fine horizontal brushed grain on vintage silver / anodized top-plate
-  float brushY = floor(sampleXy.y / max(0.5, uPxPerDp * 0.65));
-  float brushLine = (hash32(vec2(brushY, 7.0)).x - 0.5) * mix(0.014, 0.026, uIsSilverPlate);
-  vec3 tinted = clamp(uHeaderRgb * (1.0 + grainDev + brushLine), vec3(0.01), vec3(0.99));
+  // Subtle micro-texture variation around 1.0; kept whisper-quiet on bare/cast metals so procedural metallurgy leads
+  float grainDev = (lum - 0.55) * mix(0.26, 0.08, uIsSilverPlate);
+  vec2 sDp = sampleXy / max(0.5, uPxPerDp);
+  float microGrain = (gradNoiseD(sDp * 0.72 + vec2(4.1, 2.7)).x - 0.5) * mix(0.012, 0.018, uIsSilverPlate);
+  vec3 tinted = clamp(uHeaderRgb * (1.0 + grainDev + microGrain), vec3(0.01), vec3(0.99));
   return toLinear(tinted);
 }
 
@@ -449,8 +499,12 @@ void main() {
   float subLum = dot(subG, vec3(0.2126, 0.7152, 0.0722));
   float lightSub = smoothstep(0.14, 0.54, subLum);
 
-  // --- 4. LIGHTING: EXACT SAME UPPER-LEFT ~19 DEG WARM DAYLIGHT + 3D BEVEL DEPTH SHADING ---
-  vec3 Lside = normalize(vec3(-0.88 + uTilt.x * 0.26 * uSparkleAmt * uReflMoveAmt, -0.34 + uTilt.y * 0.22 * uSparkleAmt * uReflMoveAmt, 0.33));
+  // --- 4. THEME-COUPLED STUDIO LIGHTING (DIRECTION, COLOR TEMPERATURE & ENVIRONMENT CONTRAST) ---
+  vec3 Lside = normalize(vec3(
+    uLightDir.x + uTilt.x * 0.26 * uSparkleAmt * uReflMoveAmt,
+    uLightDir.y + uTilt.y * 0.22 * uSparkleAmt * uReflMoveAmt,
+    uLightDir.z
+  ));
   vec3 Lbounce = normalize(vec3(0.12, 0.92, 0.37));
   vec3 creamPaperLin = vec3(0.925, 0.900, 0.836);
   vec2 sideDir2 = normalize(Lside.xy);
@@ -461,15 +515,14 @@ void main() {
   float ndotlSide = clamp(dot(N, Lside), 0.0, 1.0);
   float F_sideIn = fresnelDielectric(ndotlSide, 1.0, nG);
 
-  // 3D beveled edge shading: shadowed lower-right bevel slope deepens cleanly while upper-left slope stays luminous
   float bevelDepthShade = 1.0 - inBevel * (mix(0.46, 0.34, lightSub) * sideOpp + mix(0.22, 0.15, lightSub) * tBevel);
   float shadowCreaseDrop = 1.0 - mix(0.22, 0.16, lightSub) * smoothstep(bevelDp + 0.28, bevelDp - 0.52, eDp) * sideOpp;
 
-  vec3 E_side = vec3(1.30, 1.13, 0.91) * (1.0 - F_sideIn) * (0.20 + 0.80 * ndotlSide);
+  vec3 E_side = (vec3(1.22, 1.12, 0.98) * uLightColor) * (1.0 - F_sideIn) * (0.20 + 0.80 * ndotlSide);
   vec3 E_bounce = creamPaperLin * (0.06 * inBevel * tBevel * smoothstep(0.25, 0.92, n2.y));
   float wallHemisphere = (1.0 - mix(0.30, 0.22, lightSub) * smoothstep(1.92, 0.0, eDp) * (0.35 + 0.65 * sideOpp))
       * bevelDepthShade * shadowCreaseDrop;
-  vec3 ambientFill = mix(vec3(0.64, 0.62, 0.58), vec3(0.46, 0.45, 0.43), lightSub);
+  vec3 ambientFill = mix(vec3(0.62, 0.61, 0.59), vec3(0.45, 0.45, 0.44), lightSub) * mix(vec3(1.0), uLightColor, 0.22);
   vec3 E_sub = (E_side * mix(1.0, 0.72, lightSub) + E_bounce + ambientFill) * wallHemisphere;
 
   // --- 5. THINNER-GLASS BEER-LAMBERT OPTICAL VOLUME ---
@@ -484,11 +537,21 @@ void main() {
   vec3 sigmaGlass = uGlassSigma;
   vec3 beerGlass = exp(-sigmaGlass * totalPath);
 
-  // --- 6. HONEST SUBSTRATE BRDF: ENAMEL METALLIC PAINT vs BARE COMPLEX-IOR SATIN CHROME TOP PLATE ---
+  // --- 6. HONEST HEADER SUBSTRATE BRDF (9 CAMERA-AUTHENTIC MATERIALS) ---
   vec3 V_in = -T_viewIn;
   vec3 L_inSide = -T_sideIn;
   vec3 H_in = normalize(L_inSide + V_in);
-  float isEnamel = 1.0 - uIsSilverPlate;
+  float isEnamel = step(uHeaderSubMode, 0.5);
+  float isChrome = step(0.5, uHeaderSubMode) * step(uHeaderSubMode, 1.5);
+  float isBrass = step(1.5, uHeaderSubMode) * step(uHeaderSubMode, 2.5);
+  float isTitanium = step(2.5, uHeaderSubMode) * step(uHeaderSubMode, 3.5);
+  float isBrassedLacquer = step(3.5, uHeaderSubMode) * step(uHeaderSubMode, 4.5);
+  float isAnodizedHdr = step(4.5, uHeaderSubMode) * step(uHeaderSubMode, 5.5);
+  float isSeleniumCell = step(5.5, uHeaderSubMode) * step(uHeaderSubMode, 6.5);
+  float isKnurledDial = step(6.5, uHeaderSubMode) * step(uHeaderSubMode, 7.5);
+  float isOxidizedAl = step(7.5, uHeaderSubMode) * step(uHeaderSubMode, 8.5);
+  float isBrushedChampagne = step(8.5, uHeaderSubMode);
+  float isBareMetal = clamp(isChrome + isBrass + isTitanium, 0.0, 1.0);
 
   vec3 nPaint = normalize(vec3(isoX * 0.016, isoY * 0.028, 1.0));
   float ndhPaint = clamp(dot(nPaint, H_in), 0.0, 1.0);
@@ -505,11 +568,232 @@ void main() {
   float metallicContinuum = clamp(aFlop2 / max(0.001, PI * flopDen * flopDen), 0.0, 1.8);
   vec3 candyFlopSheen = isEnamel * candyDye * vec3(1.14, 0.86, 0.56) * metallicContinuum * mix(0.064, 0.032, lightSub) * bevelDepthShade;
 
-  // Bare satin Chromium (Cr) top plate: exact complex-IOR conductor Fresnel (n + ik) + multi-scatter brushed sheen, zero paint glitter
-  vec3 F_crSub = fresnelConductorNK(clamp(dot(nPaint, V_in), 0.001, 1.0), vec3(3.11, 3.21, 2.55), vec3(4.35, 4.46, 4.18));
-  vec3 bareMetalSheen = uIsSilverPlate * F_crSub * (metallicContinuum * 0.055 + F_crSub * 0.045 * clamp(dot(nPaint, L_inSide), 0.0, 1.0)) * bevelDepthShade;
+  // 6a. Bare machined metals: exact complex-IOR conductor Fresnel (Satin Cr / Aged Turned Brass / Bead-Blasted Ti-6Al-4V)
+  vec3 bareMetalRad = vec3(0.0);
+  if (isBareMetal > 0.5) {
+    vec3 nMet = isChrome * vec3(3.11, 3.21, 2.55)
+        + isBrass * vec3(0.44, 0.56, 1.18)
+        + isTitanium * vec3(2.75, 2.54, 2.28);
+    vec3 kMet = isChrome * vec3(4.35, 4.46, 4.18)
+        + isBrass * vec3(3.55, 2.55, 1.92)
+        + isTitanium * vec3(3.78, 3.45, 3.16);
+    float aaM1 = nyquistAtten(0.74, pxPerDp);
+    float aaM2 = nyquistAtten(1.42, pxPerDp);
+    vec3 bA = gradNoiseD(dpXy * 0.74 + vec2(3.1, 7.7));
+    vec3 bB = gradNoiseD(OCT_ROT * (dpXy * 1.42) + vec2(11.3, 4.9));
+    vec2 beadGrad = bA.yz * (0.60 * aaM1) + (OCT_ROT_T * bB.yz) * (0.40 * aaM2);
+    float beadVal = (mix(0.5, bA.x, aaM1) * 0.62 + mix(0.5, bB.x, aaM2) * 0.38 - 0.5);
+    // Brass gets gentle fine satin polish trace; Chrome & Titanium stay true glass-bead isotropic satin
+    vec3 brTrace = gradNoiseD(vec2(dpXy.x * 0.055, dpXy.y * 1.65) + vec2(2.1, 5.4));
+    float grainMix = isBrass * ((mix(0.5, brTrace.x, nyquistAtten(1.65, pxPerDp)) - 0.5) * 0.036 + beadVal * 0.018)
+        + isChrome * (beadVal * 0.026)
+        + isTitanium * (beadVal * 0.036);
+    vec3 nMetS = normalize(vec3(
+      nPaint.x + beadGrad.x * mix(0.08, 0.12, isTitanium),
+      nPaint.y + beadGrad.y * mix(0.08, 0.12, isTitanium) + brTrace.z * (0.04 * isBrass * nyquistAtten(1.65, pxPerDp)),
+      1.0
+    ));
+    float ax = isBrass > 0.5 ? 0.14 : (isChrome > 0.5 ? 0.24 : 0.32);
+    float ay = isBrass > 0.5 ? 0.38 : (isChrome > 0.5 ? 0.28 : 0.32);
+    float hx = H_in.x / ax;
+    float hy = H_in.y / ay;
+    float hz = max(0.001, H_in.z);
+    float aDen = hx * hx + hy * hy + hz * hz;
+    float anisoD = clamp(1.0 / max(0.01, PI * ax * ay * aDen * aDen), 0.0, 2.8);
+    float bandPhase = isoX * 1.38 - uTilt.x * 0.85 * uReflMoveAmt + isoY * 0.32;
+    float darkHorizon = exp(-pow(sin(bandPhase) + 0.15, 2.0) / 0.24);
+    float bandWrap = mix(1.08, 0.80, darkHorizon * mix(0.84, 0.42, isTitanium));
+    float ndvMet = clamp(dot(nMetS, V_in), 0.001, 1.0);
+    vec3 F_met = fresnelConductorNK(ndvMet, nMet, kMet);
+    vec3 F_avgMet = (20.0 * F_met + vec3(1.0)) / 21.0;
+    float rMet = isTitanium > 0.5 ? 0.34 : (isBrass > 0.5 ? 0.26 : 0.27);
+    vec3 kcGain = vec3(1.0) + F_avgMet * (rMet * rMet * (0.32 + 0.48 * (1.0 - ndvMet)));
+    vec3 metalTint = mix(subAlbedo, F_met * 0.90, 0.34);
+    bareMetalRad = metalTint * kcGain * (1.0 + grainMix) * bandWrap * E_sub
+        + F_met * kcGain * uLightColor * (anisoD * 0.105 + F_met * 0.048 * clamp(dot(nMetS, L_inSide), 0.0, 1.0)) * bevelDepthShade;
+  }
 
-  vec3 baseReflectance = paintBase * E_sub + candyFlopSheen + bareMetalSheen;
+  // 6b. Hand-painted black lacquer worn organically to bare CuZn37 brass along machined bevel shoulders ("brassing")
+  vec3 brassedLacquerRad = vec3(0.0);
+  if (isBrassedLacquer > 0.5) {
+    vec2 wearWarp = vec2(
+      gradNoiseD(dpXy * 0.032 + vec2(1.9, 6.4)).x - 0.5,
+      gradNoiseD(dpXy * 0.032 + vec2(8.7, 2.1)).x - 0.5
+    ) * 6.0;
+    float wearNoise = fbmRot((dpXy + wearWarp) * 0.048 + vec2(2.4, 5.1));
+    float edgeWear = smoothstep(4.6, 0.35, eDp) * smoothstep(0.36, 0.78, wearNoise + 0.28 * cornerWeight);
+    float wearLip = exp(-pow((edgeWear - 0.48) / 0.10, 2.0)) * (0.35 + 0.65 * sideLit);
+    vec3 buffN = gradNoiseD(vec2(dpXy.x * 0.14, dpXy.y * 0.85) + vec2(4.2, 1.3));
+    float fineSwirl = (buffN.x - 0.5) * 0.018;
+    vec3 nLac = normalize(vec3(nPaint.x + buffN.y * 0.018, nPaint.y + buffN.z * 0.018, 1.0));
+    vec3 F_brass = fresnelConductorNK(clamp(dot(nLac, V_in), 0.001, 1.0), vec3(0.44, 0.56, 1.18), vec3(3.55, 2.55, 1.92));
+    float brassSpec = cookTorranceGGX(nLac, V_in, L_inSide, 0.22, 1.85);
+    float lacquerSpec = cookTorranceGGX(nLac, V_in, L_inSide, 0.11, 1.54);
+    vec3 lacquerBody = subAlbedo * (0.86 + fineSwirl) * E_sub
+        + vec3(0.062, 0.058, 0.054) * uLightColor * lacquerSpec * 0.34 * bevelDepthShade;
+    vec3 wornBrass = F_brass * vec3(0.62, 0.48, 0.23) * E_sub
+        + F_brass * uLightColor * brassSpec * 0.34 * (0.40 + 0.60 * sideLit);
+    brassedLacquerRad = mix(lacquerBody, wornBrass, clamp(edgeWear * 0.90, 0.0, 0.90))
+        + vec3(0.18, 0.14, 0.08) * uLightColor * wearLip * 0.24;
+  }
+
+  // 6c. Type-III fine bead-blasted hard-anodized dark aluminium/magnesium
+  vec3 anodizedHdrRad = vec3(0.0);
+  if (isAnodizedHdr > 0.5) {
+    float aaAn1 = nyquistAtten(0.76, pxPerDp);
+    float aaAn2 = nyquistAtten(1.48, pxPerDp);
+    vec3 anA = gradNoiseD(dpXy * 0.76 + vec2(4.1, 6.2));
+    vec3 anB = gradNoiseD(OCT_ROT * (dpXy * 1.48) + vec2(12.3, 8.7));
+    vec2 anGrad = anA.yz * (0.58 * aaAn1) + (OCT_ROT_T * anB.yz) * (0.42 * aaAn2);
+    float anVal = mix(0.5, anA.x, aaAn1) * 0.60 + mix(0.5, anB.x, aaAn2) * 0.40;
+    vec3 nAn = normalize(vec3(nPaint.x + anGrad.x * 0.14, nPaint.y + anGrad.y * 0.14, 1.0));
+    float anSpec = cookTorranceGGX(nAn, V_in, L_inSide, 0.34, 1.75);
+    anodizedHdrRad = subAlbedo * (0.94 + 0.12 * anVal) * E_sub
+        + (subAlbedo * 1.32 + vec3(0.036)) * uLightColor * anSpec * 0.24 * wallHemisphere;
+  }
+
+  // 6d. Vintage dim honeycomb selenium photoelectric light meter (Kodak Retina Reflex III / Weston Master)
+  vec3 seleniumRad = vec3(0.0);
+  if (isSeleniumCell > 0.5) {
+    vec2 sDp = dpXy * 0.40;
+    vec2 hexR = vec2(1.0, 1.73205);
+    vec2 hexH = hexR * 0.5;
+    vec2 a = mod(sDp, hexR) - hexH;
+    vec2 b = mod(sDp - hexH, hexR) - hexH;
+    vec2 gv = dot(a, a) < dot(b, b) ? a : b;
+    float hexDist = max(abs(gv.x), dot(abs(gv), vec2(0.5, 0.866025)));
+    float hexAa = max(0.045, 0.44 / max(1.0, pxPerDp));
+    float cellBaffle = smoothstep(0.45 + hexAa, 0.37 - hexAa * 0.5, hexDist);
+    vec3 nCell = normalize(vec3(-gv.x * 1.64 * cellBaffle, -gv.y * 1.64 * cellBaffle, 1.0));
+    float cellSpec = cookTorranceGGX(nCell, V_in, L_inSide, 0.15, 1.64);
+    float cellGlint = clamp(dot(nCell, L_inSide), 0.0, 1.0);
+    vec2 causticOff = gv + L_inSide.xy * 0.14;
+    float microCaustic = exp(-dot(causticOff, causticOff) / 0.026) * cellBaffle;
+    vec3 waferTint = mix(vec3(0.010, 0.012, 0.016), vec3(0.034, 0.052, 0.078), cellBaffle * (0.30 + 0.70 * cellGlint));
+    float baffleAo = mix(0.22, 1.22, cellBaffle);
+    float windowMask = smoothstep(3.0, 5.2, eDp);
+    vec3 housingCol = subAlbedo * 0.72 * E_sub;
+    vec3 cellCol = waferTint * baffleAo * (E_sub * 0.86 + vec3(0.09))
+        + vec3(0.058, 0.088, 0.136) * uLightColor * microCaustic * 0.30 * wallHemisphere
+        + vec3(0.098, 0.130, 0.178) * uLightColor * cellSpec * 0.32 * cellBaffle * wallHemisphere;
+    seleniumRad = mix(housingCol, cellCol, windowMask);
+  }
+
+  // 6e. Lathe-turned brass/nickel shutter-speed dial + anti-aliased diamond-knurled edge bands + engraved index ticks
+  vec3 knurledDialRad = vec3(0.0);
+  if (isKnurledDial > 0.5) {
+    vec2 dialC = vec2(uBounds.x * 0.5, uBounds.y * 1.35) / pxPerDp;
+    vec2 dRel = dpXy - dialC;
+    float dRad = length(dRel);
+    vec2 radDir = dRel / max(0.5, dRad);
+    vec2 tanDir = vec2(-radDir.y, radDir.x);
+    float aaLathe = nyquistAtten(0.82, pxPerDp);
+    float latheTrack = (sin(dRad * 5.0) * 0.5 + 0.5) * aaLathe + 0.5 * (1.0 - aaLathe);
+    float latheFine = gradNoiseD(vec2(dRad * 0.95, atan(dRel.y, dRel.x) * 3.0)).x;
+    float knurlBand = smoothstep(6.2, 3.4, eDp);
+    float kuF = fract((dpXy.x + dpXy.y) * 0.34) - 0.5;
+    float kvF = fract((dpXy.x - dpXy.y) * 0.34) - 0.5;
+    float ku = abs(kuF) * 2.0;
+    float kv = abs(kvF) * 2.0;
+    float pyrH = min(1.0 - ku, 1.0 - kv);
+    float kAa = max(0.05, 0.45 / max(1.0, pxPerDp));
+    float crownFlat = smoothstep(0.72 - kAa, 0.86 + kAa, pyrH);
+    float knurlAo = mix(0.42, 1.24, smoothstep(0.04, 0.82, pyrH));
+    float useU = smoothstep(-kAa, kAa, ku - kv);
+    vec2 slopeU = vec2(sign(kuF), sign(kuF));
+    vec2 slopeV = vec2(sign(kvF), -sign(kvF));
+    vec2 knurlSlope = mix(slopeV, slopeU, useU) * (0.48 * smoothstep(0.02, 0.18, pyrH) * (1.0 - crownFlat * 0.85) * knurlBand);
+    float tickX = abs(fract(dpXy.x / 7.5) - 0.5);
+    float tickMark = smoothstep(0.09, 0.02, tickX) * smoothstep(10.0, 7.2, (uBounds.y / pxPerDp) - dpXy.y) * smoothstep(2.8, 4.4, (uBounds.y / pxPerDp) - dpXy.y);
+    float ht = dot(H_in.xy, tanDir) / 0.13;
+    float hr = dot(H_in.xy, radDir) / 0.44;
+    float hz = max(0.001, H_in.z);
+    float dialAniso = clamp(1.0 / max(0.02, PI * 0.13 * 0.44 * pow(ht * ht + hr * hr + hz * hz, 2.0)), 0.0, 2.6);
+    vec3 nDial = normalize(vec3(knurlSlope.x + radDir.x * (latheTrack - 0.5) * 0.12, knurlSlope.y + radDir.y * (latheTrack - 0.5) * 0.12, 1.0));
+    vec3 F_dial = fresnelConductorNK(clamp(dot(nDial, V_in), 0.001, 1.0), vec3(0.62, 0.72, 1.18), vec3(3.45, 2.75, 2.22));
+    float knurlSpec = cookTorranceGGX(nDial, V_in, L_inSide, mix(0.24, 0.14, crownFlat), 1.78);
+    float dialMod = (0.94 + 0.07 * latheTrack + (latheFine - 0.5) * 0.04) * mix(1.0, knurlAo, knurlBand) * (1.0 - tickMark * 0.34);
+    knurledDialRad = mix(subAlbedo, F_dial * 0.86, 0.26) * dialMod * E_sub
+        + F_dial * uLightColor * (dialAniso * 0.088 * (1.0 - 0.5 * knurlBand) + knurlSpec * 0.24 * knurlBand) * bevelDepthShade;
+  }
+
+  // 6f. Mercury CX Model II naturally oxidised die-cast aluminium (silky tumbled Al2O3 patina — ZERO patchwork, ZERO pixel dots)
+  vec3 oxidizedAlRad = vec3(0.0);
+  if (isOxidizedAl > 0.5) {
+    vec2 oxWarp = vec2(
+      gradNoiseD(dpXy * 0.016 + vec2(2.3, 8.1)).x - 0.5,
+      gradNoiseD(dpXy * 0.016 + vec2(11.7, 4.2)).x - 0.5
+    ) * 14.0;
+    float oxBloom = fbmRot((dpXy + oxWarp) * 0.015 + vec2(3.7, 9.2));
+    float edgeBurnish = smoothstep(14.0, 2.5, eDp) * 0.44;
+    float oxBurnish = clamp(smoothstep(0.30, 0.82, oxBloom) * 0.56 + edgeBurnish, 0.0, 1.0);
+
+    float aaC1 = nyquistAtten(0.56, pxPerDp);
+    float aaC2 = nyquistAtten(1.18, pxPerDp);
+    vec3 cA = gradNoiseD(dpXy * 0.56 + vec2(5.2, 6.9));
+    vec3 cB = gradNoiseD(OCT_ROT * (dpXy * 1.18) + vec2(17.4, 3.1));
+    vec2 cGrad = cA.yz * (0.58 * aaC1) + (OCT_ROT_T * cB.yz) * (0.42 * aaC2);
+    float castMicro = (mix(0.5, cA.x, aaC1) * 0.58 + mix(0.5, cB.x, aaC2) * 0.42 - 0.5);
+
+    vec3 dimple = gradNoiseD(OCT_ROT * (dpXy * 0.84) + vec2(14.1, 3.3));
+    float softDimple = smoothstep(0.76, 0.94, dimple.x) * nyquistAtten(0.84, pxPerDp);
+
+    // Whisper-subtle Mercury II rotary-shutter machined arc
+    vec2 domeC = vec2(uBounds.x * 0.5, uBounds.y * 1.15) / pxPerDp;
+    float domeR = length(dpXy - domeC);
+    float rotaryArc = sin(domeR * 2.6) * 0.008 * nyquistAtten(0.50, pxPerDp);
+
+    vec3 nOx = normalize(vec3(
+      nPaint.x + cGrad.x * mix(0.15, 0.09, oxBurnish) - (OCT_ROT_T * dimple.yz).x * (softDimple * 0.06),
+      nPaint.y + cGrad.y * mix(0.15, 0.09, oxBurnish) - (OCT_ROT_T * dimple.yz).y * (softDimple * 0.06),
+      1.0
+    ));
+    vec3 F_al = fresnelConductorNK(clamp(dot(nOx, V_in), 0.001, 1.0), vec3(1.44, 1.02, 0.72), vec3(7.10, 6.35, 5.55));
+    float rOx = mix(0.44, 0.27, oxBurnish);
+    float oxSpec = cookTorranceGGX(nOx, V_in, L_inSide, rOx, 1.65);
+    vec3 chalkTint = mix(subAlbedo * vec3(0.96, 0.965, 0.97), subAlbedo * vec3(1.03, 1.035, 1.04), oxBurnish);
+    float oxShade = (0.95 + (oxBloom - 0.5) * 0.07 + castMicro * 0.042 + rotaryArc) * (1.0 - softDimple * 0.055);
+    oxidizedAlRad = chalkTint * oxShade * E_sub
+        + mix(vec3(0.38), F_al * 0.62, oxBurnish) * uLightColor * oxSpec * mix(0.085, 0.165, oxBurnish) * bevelDepthShade;
+  }
+
+  // 6g. Canon EOS 50e satin-finished champagne-silver anodised aluminium top plate + subtle USM gold hairline accent
+  // Authentic EOS 50e metallurgy: fine isotropic velvety frosted satin anodised Al (NOT coarse directional brushed metal)
+  vec3 brushedChampagneRad = vec3(0.0);
+  if (isBrushedChampagne > 0.5) {
+    float aaS1 = nyquistAtten(0.70, pxPerDp);
+    float aaS2 = nyquistAtten(1.36, pxPerDp);
+    vec3 sA = gradNoiseD(dpXy * 0.70 + vec2(3.4, 8.2));
+    vec3 sB = gradNoiseD(OCT_ROT * (dpXy * 1.36) + vec2(12.6, 5.1));
+    vec2 satinGrad = sA.yz * (0.56 * aaS1) + (OCT_ROT_T * sB.yz) * (0.44 * aaS2);
+    float satinMicro = (mix(0.5, sA.x, aaS1) * 0.58 + mix(0.5, sB.x, aaS2) * 0.42 - 0.5);
+    vec3 nAl = normalize(vec3(
+      isoX * 0.015 + satinGrad.x * 0.085,
+      isoY * 0.022 + satinGrad.y * 0.085,
+      1.0
+    ));
+    float ndvAl = clamp(dot(nAl, V_in), 0.001, 1.0);
+    vec3 F_al = fresnelConductorNK(ndvAl, vec3(1.50, 1.24, 0.96), vec3(6.85, 6.20, 5.45));
+    float satinSpec = cookTorranceGGX(nAl, V_in, L_inSide, 0.31, 1.72);
+    vec3 kcAl = vec3(1.0) + F_al * (0.31 * 0.31 * (0.34 + 0.44 * (1.0 - ndvAl)));
+    // Quiet USM anodized gold hairline inset right above the bottom bevel shoulder
+    float goldLineDist = abs(((uBounds.y / pxPerDp) - dpXy.y) - 3.6);
+    float usmGoldHairline = exp(-(goldLineDist * goldLineDist) / 0.16) * 0.38;
+    float satinWrap = 0.93 + 0.12 * smoothstep(-0.45, 0.45, sin(isoX * 1.15 - uTilt.x * 0.65 * uReflMoveAmt));
+    vec3 champTint = mix(subAlbedo * vec3(1.01, 0.995, 0.965) * (1.0 + satinMicro * 0.030), vec3(0.58, 0.43, 0.16), usmGoldHairline);
+    brushedChampagneRad = champTint * kcAl * satinWrap * E_sub
+        + F_al * kcAl * vec3(1.02, 1.00, 0.96) * uLightColor * (satinSpec * 0.165 + 0.030 * clamp(dot(nAl, L_inSide), 0.0, 1.0)) * bevelDepthShade;
+  }
+
+  vec3 baseReflectance =
+      isEnamel * (paintBase * E_sub + candyFlopSheen)
+      + isBareMetal * bareMetalRad
+      + isBrassedLacquer * brassedLacquerRad
+      + isAnodizedHdr * anodizedHdrRad
+      + isSeleniumCell * seleniumRad
+      + isKnurledDial * knurledDialRad
+      + isOxidizedAl * oxidizedAlRad
+      + isBrushedChampagne * brushedChampagneRad;
 
   // --- 7. ULTRA-DENSE TWO-DEPTH METALLIC MICRO-SHEEN WITH WARM AMBER INTERNAL GLINTS + COMA ---
   vec3 texAvg = (
@@ -567,7 +851,10 @@ void main() {
 
   vec3 transmittedRadiance = (baseReflectance + flakeRadiance) * beerGlass * T_enter;
 
-  // --- 8. SECONDARY REFRACTION: RGB-DISPERSED SECOND-SURFACE GHOST + WARM AMBER CHROMATIC TIR CAUSTIC ---
+  // --- 8. SUBSTRATE-ADAPTED SECONDARY REFRACTION & BEVEL CAUSTIC ---
+  float isQuietOptic = clamp(isSeleniumCell + isOxidizedAl + isAnodizedHdr, 0.0, 1.0);
+  float ghostGain = mix(1.0, 0.58, clamp(isBareMetal + isKnurledDial + isBrushedChampagne, 0.0, 1.0)) * mix(1.0, 0.44, isQuietOptic);
+  float causticGain = mix(1.0, 0.50, clamp(isBareMetal + isKnurledDial + isBrushedChampagne, 0.0, 1.0)) * mix(1.0, 0.30, isQuietOptic);
   float F_internal = fresnelDielectric(clamp(N.z, 0.0, 1.0), nG, 1.0);
   vec3 beerGhost = exp(-sigmaGlass * (totalPath * 1.8));
   vec3 secondSurfaceGhost = vec3(0.0);
@@ -585,30 +872,30 @@ void main() {
       evalHeaderSubstrateLinear(sampleAt + ghostOffG).g,
       evalHeaderSubstrateLinear(sampleB + ghostOffB).b
     );
-    secondSurfaceGhost = (ghostSub * mix(0.22, 0.13, lightSub) * bevelDepthShade)
+    secondSurfaceGhost = (ghostSub * mix(0.22, 0.13, lightSub) * ghostGain * bevelDepthShade)
         * beerGhost * F_internal * inBevel * (1.0 - 0.45 * uMatteAmt);
   }
 
-  // Secondary warm-amber chromatically dispersed TIR exit caustic along opposing lower-right beveled lip
   vec3 headerGlowLin = toLinear(clamp(uHeaderGlow * 1.8, 0.0, 1.0));
-  vec3 warmAmberCaustic = vec3(1.32, 0.82, 0.30);
+  vec3 warmAmberCaustic = vec3(1.22, 0.86, 0.42) * uLightColor;
   float caustShift = 0.14 * dispScale;
   float cBandR = exp(-((eDp - (0.84 - caustShift)) * (eDp - (0.84 - caustShift))) / 0.56);
   float cBandG = exp(-((eDp - 0.84) * (eDp - 0.84)) / 0.56);
   float cBandB = exp(-((eDp - (0.84 + caustShift)) * (eDp - (0.84 + caustShift))) / 0.56);
   vec3 outerCausticRgb = vec3(cBandR, cBandG, cBandB);
   float pipedTirBase = inBevel * pow(max(0.0001, sideOpp), 1.65) * (0.30 + 0.70 * F_internal) * (1.0 - 0.40 * uMatteAmt);
-  vec3 pipedCaustic = mix(headerGlowLin * 1.25, warmAmberCaustic, 0.68) * outerCausticRgb * pipedTirBase * mix(0.76, 0.48, lightSub);
+  vec3 pipedCaustic = mix(headerGlowLin * 1.25, warmAmberCaustic, 0.62 * isEnamel + 0.42 * (isBrass + isKnurledDial + isBrassedLacquer)) * outerCausticRgb * pipedTirBase * causticGain * mix(0.76, 0.48, lightSub);
   vec3 tirSpark = inBevel * F_internal * (0.15 + 0.85 * sideLit) * silkySheen * flakeDensity * uSparkleAmt * flakeScale * (1.0 - 0.50 * uMatteAmt)
       * mix(headerGlowLin, warmAmberCaustic, 0.55) * 0.58;
 
   vec3 internalRadiance = secondSurfaceGhost + pipedCaustic + tirSpark;
 
-  // --- 9. FRONT-SURFACE REFLECTIONS: CRISP WARM-DAYLIGHT CRYSTAL (TILT-ONLY) + ARRIS GLINT + COMATIC FLARE ---
+  // --- 9. FRONT-SURFACE REFLECTIONS COUPLED TO STUDIO LIGHT & SUBSTRATE ---
   float tiltReflX = uTilt.x * 0.42 * uSparkleAmt * uReflMoveAmt;
   float tiltReflY = uTilt.y * 0.30 * uSparkleAmt * uReflMoveAmt;
   vec3 R = reflect(-V, N);
-  vec3 envRad = sampleSurroundingsRadiance(R, isoX, isoY, tiltReflX, tiltReflY, surfRough, uTopReflAmt);
+  vec3 envRad = sampleSurroundingsRadiance(R, isoX, isoY, tiltReflX, tiltReflY, surfRough, uTopReflAmt)
+      * mix(vec3(1.0), uLightColor, 0.48) * uEnvContrast;
 
   float ggxSide = cookTorranceGGX(N, V, Lside, surfRough, nG);
   float ggxComa = cookTorranceGGX(N, V, Lside, min(0.55, surfRough + 0.16), nG);
@@ -618,21 +905,20 @@ void main() {
   float et2 = (travelCoord - 2.15) / 1.55;
   float edgeTravel = clamp(0.55 + 0.65 * exp(-(et1 * et1)) + 0.45 * exp(-(et2 * et2)), 0.30, 1.35);
 
-  vec3 envRefl = envRad * F_enter * mix(1.0, mix(0.78, 0.64, inBevel), lightSub);
+  float subReflMod = mix(1.0, 1.14, isBrassedLacquer) * mix(1.0, 0.72, isSeleniumCell * (1.0 - inBevel)) * mix(1.0, 0.82, isOxidizedAl * (1.0 - inBevel));
+  vec3 envRefl = envRad * F_enter * subReflMod * mix(1.0, mix(0.78, 0.64, inBevel), lightSub);
   float comaWing = ggxComa * inBevel * tBevel * abs(n2.x) * (1.0 - 0.55 * uMatteAmt);
-  vec3 sideInPlaneSpec = vec3(1.75, 1.60, 1.35) * (ggxSide * (0.07 + 0.93 * inBevel * edgeTravel) + comaWing * 0.20)
+  vec3 sideInPlaneSpec = (vec3(1.64, 1.54, 1.38) * uLightColor) * (ggxSide * (0.07 + 0.93 * inBevel * edgeTravel) + comaWing * 0.20)
       * mix(1.0, 0.72, lightSub);
 
-  // Crisp directional specular catchlight along the upper-left polished 3D arris crease
   float arrisDistDp = abs(eDp - bevelDp);
   float arrisSpecBand = exp(-(arrisDistDp * arrisDistDp) / max(0.05, 0.14 * (1.0 + 3.0 * uMatteAmt)));
-  vec3 arrisCreaseGlint = vec3(2.20, 2.04, 1.76) * arrisSpecBand * pow(max(0.0001, sideLit), 1.35)
+  vec3 arrisCreaseGlint = (vec3(2.08, 1.98, 1.80) * uLightColor) * arrisSpecBand * pow(max(0.0001, sideLit), 1.35)
       * F_enter * (1.0 - 0.68 * uMatteAmt) * mix(1.0, 0.76, lightSub);
 
-  // Subtle cream-paper bounce tightly along the bottom outer bevel rim
   vec3 paperBounceRefl = creamPaperLin * (ggxBounce * 0.07 + 0.09 * bottomFacing * inBevel * tBevel * tBevel * F_enter.g)
       * smoothstep(0.20, 0.90, n2.y) * mix(1.0, 0.65, lightSub);
-  vec3 satinSheen = frostWeight * vec3(0.24, 0.21, 0.18) * (0.10 + 0.90 * sideLit * edgeTravel) * mix(0.82, 0.48, lightSub);
+  vec3 satinSheen = frostWeight * (vec3(0.24, 0.22, 0.19) * uLightColor) * (0.10 + 0.90 * sideLit * edgeTravel) * mix(0.82, 0.48, lightSub);
 
   vec3 surfaceReflection = envRefl + sideInPlaneSpec + arrisCreaseGlint + paperBounceRefl + satinSheen;
 
@@ -804,6 +1090,10 @@ export const HeaderGlass: React.FC<HeaderGlassProps> = ({
       glassSigma: gl.getUniformLocation(prog, 'uGlassSigma'),
       topReflAmt: gl.getUniformLocation(prog, 'uTopReflAmt'),
       arCoatAmt: gl.getUniformLocation(prog, 'uArCoatAmt'),
+      headerSubMode: gl.getUniformLocation(prog, 'uHeaderSubMode'),
+      lightColor: gl.getUniformLocation(prog, 'uLightColor'),
+      lightDir: gl.getUniformLocation(prog, 'uLightDir'),
+      envContrast: gl.getUniformLocation(prog, 'uEnvContrast'),
     };
 
     const silverTex = createSolidTexture(gl, 212, 216, 216);
@@ -858,8 +1148,25 @@ export const HeaderGlass: React.FC<HeaderGlassProps> = ({
     window.addEventListener('deviceorientation', onOrientation, { passive: true });
 
     let rafId = 0;
-    const render = () => {
+    let lastTs = performance.now();
+    const smooth = {
+      init: false,
+      rgb: [0.78, 0.81, 0.81] as [number, number, number],
+      glow: [0.80, 0.66, 0.44] as [number, number, number],
+      silver: 1.0,
+      matte: 0.0,
+      ior: [1.514, 1.519, 1.527] as [number, number, number],
+      sigma: [0.095, 0.032, 0.088] as [number, number, number],
+      arCoat: 0.0,
+      lightColor: [1.10, 1.03, 0.92] as [number, number, number],
+      lightDir: [-0.88, -0.34, 0.33] as [number, number, number],
+      envContrast: 1.0,
+    };
+
+    const render = (ts: number) => {
       if (disposed) return;
+      const dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
+      lastTs = ts;
       const rect = container.getBoundingClientRect();
       const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
       const targetW = Math.max(2, Math.round(rect.width * dpr));
@@ -874,38 +1181,63 @@ export const HeaderGlass: React.FC<HeaderGlassProps> = ({
       t.y += (t.ty - t.y) * 0.14;
 
       const curTheme = themeRef.current;
+      const optics = resolveThemeOptics(curTheme);
       const [hr, hg, hb] = hexToRgb01(curTheme.headerHex);
-      const isSilver =
-        curTheme.id === 'vintage_silver' || curTheme.id === 'material_honesty';
+      const isBareMetal =
+        (optics.headerSubstrateMode >= 1 && optics.headerSubstrateMode <= 3) ||
+        optics.headerSubstrateMode >= 7;
       const glowR = Math.min(1, hr * 0.72 + 0.24);
       const glowG = Math.min(1, hg * 0.62 + 0.16);
       const glowB = Math.min(1, hb * 0.45 + 0.08);
-      const matteAmt =
+      const targetMatte =
         finishRef.current === 'matte' ? 1.0 : finishRef.current === 'satin' ? 0.35 : 0.0;
       const glassSpec = GLASS_MATERIALS[materialRef.current] ?? GLASS_MATERIALS.float;
+      const targetAr = arCoatRef.current ? 1.0 : 0.0;
+      const targetSilver = isBareMetal ? 1.0 : 0.0;
+
+      const k = smooth.init ? 1 - Math.exp(-dt * 6.5) : 1;
+      smooth.init = true;
+      const tRgb: [number, number, number] = [hr, hg, hb];
+      const tGlow: [number, number, number] = [glowR, glowG, glowB];
+      for (let i = 0; i < 3; i++) {
+        smooth.rgb[i] += (tRgb[i] - smooth.rgb[i]) * k;
+        smooth.glow[i] += (tGlow[i] - smooth.glow[i]) * k;
+        smooth.ior[i] += (glassSpec.ior[i] - smooth.ior[i]) * k;
+        smooth.sigma[i] += (glassSpec.sigma[i] - smooth.sigma[i]) * k;
+        smooth.lightColor[i] += (optics.lightColor[i] - smooth.lightColor[i]) * k;
+        smooth.lightDir[i] += (optics.lightDir[i] - smooth.lightDir[i]) * k;
+      }
+      smooth.silver += (targetSilver - smooth.silver) * k;
+      smooth.matte += (targetMatte - smooth.matte) * k;
+      smooth.arCoat += (targetAr - smooth.arCoat) * k;
+      smooth.envContrast += (optics.envContrast - smooth.envContrast) * k;
 
       gl.viewport(0, 0, targetW, targetH);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
 
       gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, isSilver ? silverTex : enamelTex);
+      gl.bindTexture(gl.TEXTURE_2D, isBareMetal ? silverTex : enamelTex);
       gl.uniform1i(uLoc.pigmentTex, 0);
 
       gl.uniform2f(uLoc.bounds, targetW, targetH);
       gl.uniform1f(uLoc.pxPerDp, dpr);
       gl.uniform1f(uLoc.cornerRadiusDp, 22.0);
-      gl.uniform3f(uLoc.headerRgb, hr, hg, hb);
-      gl.uniform3f(uLoc.headerGlow, glowR, glowG, glowB);
-      gl.uniform1f(uLoc.isSilverPlate, isSilver ? 1.0 : 0.0);
+      gl.uniform3f(uLoc.headerRgb, smooth.rgb[0], smooth.rgb[1], smooth.rgb[2]);
+      gl.uniform3f(uLoc.headerGlow, smooth.glow[0], smooth.glow[1], smooth.glow[2]);
+      gl.uniform1f(uLoc.isSilverPlate, smooth.silver);
       gl.uniform1f(uLoc.reflMoveAmt, tiltReflRef.current ? 1.0 : 0.0);
-      gl.uniform1f(uLoc.matteAmt, matteAmt);
+      gl.uniform1f(uLoc.matteAmt, smooth.matte);
       gl.uniform1f(uLoc.sparkleAmt, 1.0);
       gl.uniform2f(uLoc.tilt, t.x, t.y);
-      gl.uniform3f(uLoc.glassIor, glassSpec.ior[0], glassSpec.ior[1], glassSpec.ior[2]);
-      gl.uniform3f(uLoc.glassSigma, glassSpec.sigma[0], glassSpec.sigma[1], glassSpec.sigma[2]);
+      gl.uniform3f(uLoc.glassIor, smooth.ior[0], smooth.ior[1], smooth.ior[2]);
+      gl.uniform3f(uLoc.glassSigma, smooth.sigma[0], smooth.sigma[1], smooth.sigma[2]);
       gl.uniform1f(uLoc.topReflAmt, topReflRef.current ? 1.0 : 0.0);
-      gl.uniform1f(uLoc.arCoatAmt, arCoatRef.current ? 1.0 : 0.0);
+      gl.uniform1f(uLoc.arCoatAmt, smooth.arCoat);
+      gl.uniform1f(uLoc.headerSubMode, optics.headerSubstrateMode);
+      gl.uniform3f(uLoc.lightColor, smooth.lightColor[0], smooth.lightColor[1], smooth.lightColor[2]);
+      gl.uniform3f(uLoc.lightDir, smooth.lightDir[0], smooth.lightDir[1], smooth.lightDir[2]);
+      gl.uniform1f(uLoc.envContrast, smooth.envContrast);
 
       gl.drawArrays(gl.TRIANGLES, 0, 6);
       rafId = requestAnimationFrame(render);

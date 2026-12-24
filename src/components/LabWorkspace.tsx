@@ -292,17 +292,13 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
 
                     {/* Lab Details display or edit form */}
                     {isEditing ? (
-                      <div
-                        className="rounded-xl p-3 border space-y-2 text-xs"
-                        style={{ backgroundColor: 'var(--rb-paper)', borderColor: 'var(--rb-border)' }}
-                      >
+                      <div className="rb-well rounded-xl p-3 space-y-2 text-xs">
                         <input
                           type="text"
                           value={labDraft.lab}
                           onChange={(e) => setLabDraft((d) => ({ ...d, lab: e.target.value }))}
                           placeholder="Lab name or Home Darkroom"
-                          className="w-full px-2.5 py-1.5 rounded-lg border bg-white"
-                          style={{ borderColor: 'var(--rb-border)' }}
+                          className="rb-input w-full px-2.5 py-1.5 rounded-lg"
                         />
                         <div className="grid grid-cols-2 gap-2">
                           <input
@@ -310,8 +306,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                             value={labDraft.scanRef}
                             onChange={(e) => setLabDraft((d) => ({ ...d, scanRef: e.target.value }))}
                             placeholder="Scan / Order ref"
-                            className="w-full px-2.5 py-1.5 rounded-lg border bg-white"
-                            style={{ borderColor: 'var(--rb-border)' }}
+                            className="rb-input w-full px-2.5 py-1.5 rounded-lg"
                           />
                           <input
                             type="text"
@@ -320,8 +315,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                               setLabDraft((d) => ({ ...d, archiveRef: e.target.value }))
                             }
                             placeholder="Binder / Sleeve ref"
-                            className="w-full px-2.5 py-1.5 rounded-lg border bg-white"
-                            style={{ borderColor: 'var(--rb-border)' }}
+                            className="rb-input w-full px-2.5 py-1.5 rounded-lg"
                           />
                         </div>
                         <textarea
@@ -329,8 +323,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                           value={labDraft.notes}
                           onChange={(e) => setLabDraft((d) => ({ ...d, notes: e.target.value }))}
                           placeholder="Development notes (push/pull, scanner, chemistry)..."
-                          className="w-full px-2.5 py-1.5 rounded-lg border bg-white"
-                          style={{ borderColor: 'var(--rb-border)' }}
+                          className="rb-input w-full px-2.5 py-1.5 rounded-lg"
                         />
                         <div className="flex justify-end gap-2">
                           <button
@@ -360,10 +353,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                         </div>
                       </div>
                     ) : (
-                      <div
-                        className="rounded-xl px-3 py-2 text-xs space-y-0.5 border"
-                        style={{ backgroundColor: 'var(--rb-paper)', borderColor: 'var(--rb-border)' }}
-                      >
+                      <div className="rb-well rounded-xl px-3 py-2 text-xs space-y-0.5">
                         <div className="flex flex-wrap gap-x-3 gap-y-0.5">
                           <span>
                             <strong>Lab:</strong> {roll.lab || 'Not specified'}
@@ -493,11 +483,12 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
 
           <div className="lg:col-span-3 space-y-4">
             <div
-              className="rounded-2xl p-5 sm:p-6 text-white shadow-lg space-y-4 transition-all"
+              className="rounded-2xl p-5 sm:p-6 text-white shadow-lg space-y-4 transition-all border"
               style={{
                 background: agitateFlash
                   ? 'linear-gradient(145deg, #7A1C2E 0%, #3E1019 100%)'
-                  : 'linear-gradient(145deg, #1A2122 0%, color-mix(in srgb, var(--rb-accent) 40%, #15191A) 100%)',
+                  : 'linear-gradient(145deg, var(--rb-instrument-top) 0%, var(--rb-instrument-bottom) 100%)',
+                borderColor: 'rgba(255, 255, 255, 0.08)',
               }}
             >
               <div className="flex items-start justify-between gap-3">
@@ -713,8 +704,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                   value={chemName}
                   onChange={(e) => setChemName(e.target.value)}
                   placeholder="e.g. Rodinal 1+50 or Cs41 1L"
-                  className="w-full px-3 py-2 rounded-xl border bg-white"
-                  style={{ borderColor: 'var(--rb-border)' }}
+                  className="rb-input w-full px-3 py-2 rounded-xl"
                 />
               </label>
               <div className="grid grid-cols-2 gap-2">
@@ -725,8 +715,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                     onChange={(e) =>
                       setChemProcess(e.target.value as 'B&W' | 'C-41' | 'E-6' | 'ECN-2')
                     }
-                    className="w-full px-2.5 py-2 rounded-xl border bg-white"
-                    style={{ borderColor: 'var(--rb-border)' }}
+                    className="rb-input w-full px-2.5 py-2 rounded-xl"
                   >
                     <option value="B&W">B&W</option>
                     <option value="C-41">C-41</option>
@@ -742,8 +731,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                     max={100}
                     value={chemCapacity}
                     onChange={(e) => setChemCapacity(parseInt(e.target.value || '10', 10))}
-                    className="w-full px-2.5 py-2 rounded-xl border bg-white"
-                    style={{ borderColor: 'var(--rb-border)' }}
+                    className="rb-input w-full px-2.5 py-2 rounded-xl"
                   />
                 </label>
               </div>
@@ -753,8 +741,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                   type="date"
                   value={chemExpiry}
                   onChange={(e) => setChemExpiry(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border bg-white"
-                  style={{ borderColor: 'var(--rb-border)' }}
+                  className="rb-input w-full px-3 py-2 rounded-xl"
                 />
               </label>
             </div>
@@ -842,16 +829,14 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                 value={shipLab}
                 onChange={(e) => setShipLab(e.target.value)}
                 placeholder="Lab destination"
-                className="w-full px-3 py-2 rounded-xl border bg-white"
-                style={{ borderColor: 'var(--rb-border)' }}
+                className="rb-input w-full px-3 py-2 rounded-xl"
               />
               <input
                 type="text"
                 value={shipCarrier}
                 onChange={(e) => setShipCarrier(e.target.value)}
                 placeholder="Carrier (DHL, USPS, Royal Mail...)"
-                className="w-full px-3 py-2 rounded-xl border bg-white"
-                style={{ borderColor: 'var(--rb-border)' }}
+                className="rb-input w-full px-3 py-2 rounded-xl"
               />
               <input
                 type="text"
@@ -859,8 +844,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({
                 value={shipTracking}
                 onChange={(e) => setShipTracking(e.target.value)}
                 placeholder="Tracking number"
-                className="w-full px-3 py-2 rounded-xl border bg-white"
-                style={{ borderColor: 'var(--rb-border)' }}
+                className="rb-input w-full px-3 py-2 rounded-xl"
               />
             </div>
             <button

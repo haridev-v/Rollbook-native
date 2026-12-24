@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { DockTab, ThemeSpec } from '../types/rollbook';
-import { deriveThemeTokens } from '../lib/theme';
+import { deriveThemeTokens, resolveThemeOptics } from '../lib/theme';
 
 export type ChamferFinish = 'glossy' | 'satin' | 'matte';
 
@@ -115,9 +115,15 @@ uniform vec3 uGlassSigma;
 uniform float uTopReflAmt;
 uniform float uArCoatAmt;
 uniform float uVulcaniteAmt;
+uniform float uDockSubMode;
+uniform vec3 uLightColor;
+uniform vec3 uLightDir;
+uniform float uEnvContrast;
 uniform float uFullBleed;
 
 const float PI = 3.14159265;
+const mat2 OCT_ROT = mat2(0.80, -0.60, 0.60, 0.80);
+const mat2 OCT_ROT_T = mat2(0.80, 0.60, -0.60, 0.80);
 
 vec3 toLinear(vec3 s) {
   return pow(max(vec3(0.0001), s), vec3(2.2));
@@ -140,21 +146,54 @@ vec3 hash32(vec2 p) {
   return fract((p3.xxy + p3.yzz) * p3.zyx);
 }
 
-float hash21(vec2 p) {
-  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+vec2 hash22(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
   p3 += dot(p3, p3.yzx + 33.33);
-  return fract((p3.x + p3.y) * p3.z);
+  vec2 g = fract((p3.xx + p3.yz) * p3.zy) * 2.0 - 1.0;
+  return normalize(g + vec2(0.0001));
+}
+
+// Analytical C2 quintic 2D gradient noise: returns vec3(val_01, dVal/dx, dVal/dy)
+vec3 gradNoiseD(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  vec2 du = 30.0 * f * f * (f * (f - 2.0) + 1.0);
+
+  vec2 ga = hash22(i);
+  vec2 gb = hash22(i + vec2(1.0, 0.0));
+  vec2 gc = hash22(i + vec2(0.0, 1.0));
+  vec2 gd = hash22(i + vec2(1.0, 1.0));
+
+  float va = dot(ga, f);
+  float vb = dot(gb, f - vec2(1.0, 0.0));
+  float vc = dot(gc, f - vec2(0.0, 1.0));
+  float vd = dot(gd, f - vec2(1.0, 1.0));
+
+  float k0 = va;
+  float k1 = vb - va;
+  float k2 = vc - va;
+  float k3 = va - vb - vc + vd;
+  float val = k0 + k1 * u.x + k2 * u.y + k3 * u.x * u.y;
+  vec2 grad = ga + (gb - ga) * u.x + (gc - ga) * u.y + (ga - gb - gc + gd) * u.x * u.y
+      + du * vec2(k1 + k3 * u.y, k2 + k3 * u.x);
+  return vec3(val * 0.5 + 0.5, grad * 0.5);
 }
 
 float vnoise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  vec2 u = f * f * (3.0 - 2.0 * f);
-  float a = hash21(i);
-  float b = hash21(i + vec2(1.0, 0.0));
-  float c = hash21(i + vec2(0.0, 1.0));
-  float d = hash21(i + vec2(1.0, 1.0));
-  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+  return gradNoiseD(p).x;
+}
+
+float fbmRot(vec2 p) {
+  float s = 0.0;
+  float a = 0.54;
+  vec2 q = p;
+  for (int i = 0; i < 3; i++) {
+    s += a * gradNoiseD(q).x;
+    q = OCT_ROT * q * 2.03 + vec2(17.1, 31.7);
+    a *= 0.48;
+  }
+  return clamp(s / 0.924, 0.0, 1.0);
 }
 
 // Real 10mm beveled crystal thickness profile z(d) in units of radius:
@@ -477,21 +516,131 @@ vec3 evalBareLacquerSrgb(vec2 canvasXy, vec2 xy, float len, float radius, float 
   vec3 E_traySide = vec3(1.18, 1.02, 0.82) * (1.0 - F_clearIn) * (0.28 + 0.72 * ndotl) * lightShadow;
   vec3 E_tray = (E_traySide + vec3(0.76, 0.74, 0.70) * ambShadow) * deckGrad;
 
-  // Matching automotive candy-coat velvet flop
+  float isPaintTray = step(uDockSubMode, 0.5);
+  float isVulcTray = step(0.5, uDockSubMode) * step(uDockSubMode, 1.5);
+  float isBakTray = step(3.5, uDockSubMode) * step(uDockSubMode, 4.5);
+  float isKnurlTray = step(4.5, uDockSubMode) * step(uDockSubMode, 5.5);
+  float isOxTray = step(5.5, uDockSubMode) * step(uDockSubMode, 6.5);
+  float isUsmTray = step(6.5, uDockSubMode);
+
+  // Matching automotive candy-coat velvet flop (metallic paint themes only)
   vec3 H_tray = normalize(Lside + V_tray);
   float ndhTray = clamp(dot(nTray, H_tray), 0.0, 1.0);
   float flopTravel = clamp(1.0 - ndhTray, 0.0, 1.0);
   float maxPig = max(0.06, max(rawPig.r, max(rawPig.g, rawPig.b)));
   vec3 candyDye = pow(max(vec3(0.02), rawPig / maxPig), vec3(0.78));
   vec3 deepVelvet = pow(max(vec3(0.0001), rawPig), vec3(1.24)) * 0.86;
-  vec3 paintBase = mix(rawPig, deepVelvet, smoothstep(0.05, 0.28, flopTravel) * 0.68);
+  vec3 paintBase = mix(rawPig, deepVelvet, smoothstep(0.05, 0.28, flopTravel) * 0.68 * isPaintTray);
   float aFlop = 0.36;
   float aFlop2 = aFlop * aFlop;
   float flopDen = ndhTray * ndhTray * (aFlop2 - 1.0) + 1.0;
   float metallicContinuum = clamp(aFlop2 / max(0.001, PI * flopDen * flopDen), 0.0, 1.6);
-  vec3 candyFlopSheen = candyDye * vec3(1.14, 0.86, 0.56) * metallicContinuum * 0.055 * lightShadow;
+  vec3 candyFlopSheen = isPaintTray * candyDye * vec3(1.14, 0.86, 0.56) * metallicContinuum * 0.055 * lightShadow;
 
-  // Matching dense two-depth metallic micro-sheen flakes with warm amber internal glints
+  // Hyper-realistic camera material surround matching the glass capsule interior seamlessly
+  vec2 trayDp = canvasXy / max(0.5, pxPerDp);
+  vec3 nonPaintBase = paintBase * E_tray;
+  vec3 nonPaintSpec = vec3(0.0);
+  if (isVulcTray > 0.5) {
+    // Continuous 2D Voronoi Stuttgart pebbled vulcanite domes + deep dark valleys + waxy crown sheen
+    vec2 gPos = trayDp * 0.54;
+    vec2 gId = floor(gPos);
+    vec2 gFr = fract(gPos);
+    float d1 = 8.0;
+    float d2 = 8.0;
+    vec2 bestVec = vec2(0.0);
+    for (int gy = -1; gy <= 1; gy++) {
+      for (int gx = -1; gx <= 1; gx++) {
+        vec2 nb = vec2(float(gx), float(gy));
+        vec3 rnd = hash32(gId + nb);
+        vec2 pt = nb + 0.16 + 0.68 * rnd.xy;
+        vec2 diff = pt - gFr;
+        float dist = length(diff);
+        if (dist < d1) {
+          d2 = d1;
+          d1 = dist;
+          bestVec = diff;
+        } else if (dist < d2) {
+          d2 = dist;
+        }
+      }
+    }
+    float edgeGap = clamp((d2 - d1) * 2.6, 0.0, 1.0);
+    float creviceMask = smoothstep(0.04, 0.42, edgeGap);
+    float pebbleDome = sqrt(max(0.0, 1.0 - clamp(d1 * d1 * 2.1, 0.0, 0.98))) * creviceMask;
+    vec3 nV = normalize(vec3(-bestVec.x * 1.65 * creviceMask, -bestVec.y * 1.65 * creviceMask + topSlopeY, 1.0));
+    float onD = orenNayarDiffuse(nV, V_tray, Lside, 0.78);
+    // Dual-lobe elastomer: broad satin valley scatter + tighter rubbed crown sheen on high domes
+    float vSpecBroad = cookTorranceGGX(nV, V_tray, Lside, 0.52, 1.52);
+    float vSpecCrown = cookTorranceGGX(nV, V_tray, Lside, 0.26, 1.56) * smoothstep(0.45, 0.92, pebbleDome);
+    float vAo = mix(0.20, 1.34, pebbleDome);
+    nonPaintBase = max(rawPig * 1.15, vec3(0.016, 0.017, 0.018)) * vAo
+        * (vec3(1.38, 1.32, 1.24) * uLightColor * (0.24 + 1.18 * onD) * lightShadow + vec3(0.42) * ambShadow) * deckGrad;
+    nonPaintSpec = vec3(0.095, 0.094, 0.092) * uLightColor * (vSpecBroad * 0.28 + vSpecCrown * 0.24) * lightShadow;
+  } else if (isBakTray > 0.5) {
+    vec2 bw = vec2(gradNoiseD(trayDp * 0.045 + vec2(1.2, 4.7)).x - 0.5, gradNoiseD(trayDp * 0.045 + vec2(6.8, 2.3)).x - 0.5) * 4.5;
+    vec3 flowN = gradNoiseD(vec2((trayDp.x + bw.x) * 0.14, (trayDp.y + bw.y) * 0.36));
+    vec3 flourN = gradNoiseD(OCT_ROT * (trayDp * 1.10) + vec2(6.4, 1.8));
+    vec3 nB = normalize(vec3(flowN.y * 0.10 + (OCT_ROT_T * flourN.yz).x * 0.08, topSlopeY + flowN.z * 0.10 + (OCT_ROT_T * flourN.yz).y * 0.08, 1.0));
+    float bSpec = cookTorranceGGX(nB, V_tray, Lside, 0.24, 1.56);
+    vec3 bTint = mix(rawPig * vec3(0.86, 0.80, 0.74), rawPig * vec3(1.22, 1.06, 0.90), flowN.x * 0.72 + flourN.x * 0.28);
+    nonPaintBase = max(bTint, vec3(0.011, 0.009, 0.008)) * E_tray;
+    nonPaintSpec = vec3(0.075, 0.062, 0.048) * uLightColor * bSpec * 0.42 * lightShadow;
+  } else if (isKnurlTray > 0.5) {
+    // True 4-faceted 3D diamond-knurled blued steel with anti-aliased truncated lathe-crowned micro-flats
+    float fu = fract((trayDp.x + trayDp.y) * 0.40) - 0.5;
+    float fv = fract((trayDp.x - trayDp.y) * 0.40) - 0.5;
+    float au = abs(fu) * 2.0;
+    float av = abs(fv) * 2.0;
+    float pyrH = min(1.0 - au, 1.0 - av);
+    float kAa = 0.08;
+    float crownFlat = smoothstep(0.74 - kAa, 0.88 + kAa, pyrH);
+    float grooveAo = mix(0.18, 1.42, smoothstep(0.05, 0.84, pyrH));
+    float useU = smoothstep(-kAa, kAa, au - av);
+    vec2 slopeDir = mix(vec2(sign(fv), -sign(fv)), vec2(sign(fu), sign(fu)), useU) * (0.76 * smoothstep(0.02, 0.20, pyrH) * (1.0 - crownFlat * 0.85));
+    vec3 nK = normalize(vec3(slopeDir.x, slopeDir.y + topSlopeY, 1.0));
+    vec3 F_st = fresnelConductorNK(clamp(dot(nK, V_tray), 0.001, 1.0), vec3(2.70, 2.66, 2.58), vec3(3.18, 3.12, 3.04));
+    float kSpec = cookTorranceGGX(nK, V_tray, Lside, mix(0.24, 0.14, crownFlat), 1.88);
+    float fLit = clamp(dot(nK, Lside), 0.0, 1.0);
+    nonPaintBase = max(rawPig * 1.12, vec3(0.018, 0.022, 0.028)) * grooveAo * (0.46 + 0.84 * fLit) * E_tray;
+    nonPaintSpec = F_st * mix(vec3(0.42, 0.46, 0.52), vec3(0.66, 0.69, 0.74), crownFlat) * uLightColor * kSpec * 0.56 * lightShadow;
+  } else if (isOxTray > 0.5) {
+    // Smooth dark weathered magnesium-aluminium base (zero patchwork, zero black pixel dots)
+    vec2 ow = vec2(gradNoiseD(trayDp * 0.020 + vec2(2.1, 7.4)).x - 0.5, gradNoiseD(trayDp * 0.020 + vec2(9.4, 3.2)).x - 0.5) * 10.0;
+    float oxBloom = fbmRot((trayDp + ow) * 0.022 + vec2(2.2, 6.4));
+    vec3 oxG1 = gradNoiseD(trayDp * 0.62 + vec2(4.1, 7.3));
+    vec3 oxG2 = gradNoiseD(OCT_ROT * (trayDp * 1.24) + vec2(13.2, 5.1));
+    vec2 oxGrad = oxG1.yz * 0.60 + (OCT_ROT_T * oxG2.yz) * 0.40;
+    float oxMicro = (oxG1.x * 0.60 + oxG2.x * 0.40 - 0.5);
+    vec3 nO = normalize(vec3(oxGrad.x * 0.14, topSlopeY + oxGrad.y * 0.14, 1.0));
+    float onO = orenNayarDiffuse(nO, V_tray, Lside, 0.64);
+    float oSpec = cookTorranceGGX(nO, V_tray, Lside, mix(0.46, 0.32, smoothstep(0.35, 0.80, oxBloom)), 1.62);
+    nonPaintBase = rawPig * (0.94 + (oxBloom - 0.5) * 0.12 + oxMicro * 0.06)
+        * (vec3(1.24) * uLightColor * (0.30 + 0.90 * onO) * lightShadow + vec3(0.50) * ambShadow) * deckGrad;
+    nonPaintSpec = vec3(0.11, 0.115, 0.12) * uLightColor * oSpec * 0.24 * lightShadow;
+  } else if (isUsmTray > 0.5) {
+    // True 3D trapezoidal Canon EF 28-135mm USM vertical elastomer ribs + recessed USM gold groove
+    float rx = fract(trayDp.x * 0.34) - 0.5;
+    float ax = abs(rx) * 2.0;
+    float ribTop = smoothstep(0.16, 0.36, ax);
+    float ribSlope = sign(rx) * (smoothstep(0.14, 0.24, ax) - smoothstep(0.32, 0.44, ax)) * 1.32;
+    vec3 stipN = gradNoiseD(trayDp * 1.35 + vec2(2.1, 5.7));
+    vec3 nU = normalize(vec3(ribSlope + stipN.y * 0.10, topSlopeY + stipN.z * 0.09, 1.0));
+    float onU = orenNayarDiffuse(nU, V_tray, Lside, 0.78);
+    float uSpec = cookTorranceGGX(nU, V_tray, Lside, 0.52, 1.48);
+    float ribAo = mix(0.28, 1.24, ribTop);
+    float goldBand = exp(-((topDp - 2.6) * (topDp - 2.6)) / 0.22);
+    vec3 gripCol = max(rawPig * 1.08, vec3(0.015, 0.017, 0.019)) * ribAo
+        * (vec3(1.32) * uLightColor * (0.26 + 1.05 * onU) * lightShadow + vec3(0.45) * ambShadow) * deckGrad;
+    nonPaintBase = mix(gripCol, vec3(0.42, 0.30, 0.10) * E_tray, goldBand * 0.82);
+    nonPaintSpec = (vec3(0.08, 0.082, 0.086) * uSpec * 0.30 + vec3(0.65, 0.48, 0.18) * goldBand * 0.34) * uLightColor * lightShadow;
+  } else if (isPaintTray < 0.5) {
+    // Fine bead-blasted anodized slate / piano lacquer surround
+    vec3 anN = gradNoiseD(trayDp * 0.85 + vec2(2.3, 8.1));
+    nonPaintBase = rawPig * (0.95 + 0.10 * anN.x) * E_tray;
+  }
+
+  // Matching dense two-depth metallic micro-sheen flakes (metallic paint themes ONLY)
   vec3 H_flake = normalize(H_tray - vec3(nTray.xy * 0.55, 0.0));
   vec3 E_flakeIn = (vec3(1.18, 1.02, 0.80) * (1.0 - F_clearIn) * (0.22 + 0.78 * ndotl) * lightShadow
       + vec3(0.18, 0.17, 0.15) * ambShadow) * deckGrad;
@@ -512,21 +661,22 @@ vec3 evalBareLacquerSrgb(vec2 canvasXy, vec2 xy, float len, float radius, float 
   float deepSheen = gB0 * 0.50 + (gBN + gBS) * 0.25;
   vec3 deepTint = candyDye * candyDye * vec3(1.32, 0.94, 0.54);
 
-  vec3 flakeRad = uSparkleAmt * 0.78 * E_flakeIn
+  vec3 flakeRad = isPaintTray * uSparkleAmt * 0.78 * E_flakeIn
       * (sheenTint * (silkySheen * 0.28 + microSpark * 0.36) + deepTint * (deepSheen * 0.24));
 
-  // Subtle bare 2K polyurethane clearcoat (n = 1.50) satin specular + crisp top-lip catchlight
-  float clearSpec = cookTorranceGGX(nTray, V_tray, Lside, 0.28, 1.50);
-  vec3 clearRefl = vec3(1.16, 1.06, 0.92) * clearSpec * (0.28 + 1.35 * topLipMask) * lightShadow
-      + vec3(0.04, 0.038, 0.035) * F_clear * ambShadow;
+  // Subtle bare clearcoat / matte satin specular + crisp top-lip catchlight
+  float clearSpec = cookTorranceGGX(nTray, V_tray, Lside, mix(0.46, 0.28, isPaintTray), 1.50);
+  vec3 clearRefl = (vec3(1.16, 1.06, 0.92) * uLightColor) * clearSpec * (0.20 + 1.15 * topLipMask) * lightShadow * mix(0.42, 1.0, isPaintTray)
+      + vec3(0.032, 0.031, 0.030) * F_clear * ambShadow;
   float topHairline = smoothstep(1.35, 0.0, topDp) * (1.0 - smoothstep(0.0, 0.35, topDp) * 0.25);
-  vec3 topRimLight = vec3(1.08, 0.98, 0.86) * topHairline * 0.14 * (0.75 + 0.25 * (1.0 - uTray));
+  vec3 topRimLight = (vec3(1.08, 0.98, 0.86) * uLightColor) * topHairline * 0.12 * (0.75 + 0.25 * (1.0 - uTray));
 
   vec3 dockGlowLin = toLinear(clamp(uDockGlow * 2.4, 0.0, 1.0));
   float causticBand = exp(-((outDp - 1.9) * (outDp - 1.9)) / 4.4) * pow(max(0.0001, sideOpp), 1.6) * (1.0 - 0.35 * uMatteAmt);
-  vec3 glassCaustic = mix(dockGlowLin * 1.35, vec3(1.30, 0.80, 0.30), 0.58) * causticBand * 0.26;
+  vec3 glassCaustic = mix(dockGlowLin * 1.35, vec3(1.30, 0.80, 0.30) * uLightColor, 0.58 * isPaintTray) * causticBand * mix(0.10, 0.26, isPaintTray);
 
-  vec3 totalTrayLin = max(vec3(0.0), (paintBase * E_tray + candyFlopSheen + flakeRad) * (1.0 - F_clear) + clearRefl + topRimLight + glassCaustic);
+  vec3 traySurface = mix(nonPaintBase + nonPaintSpec, (paintBase * E_tray + candyFlopSheen + flakeRad) * (1.0 - F_clear), isPaintTray);
+  vec3 totalTrayLin = max(vec3(0.0), traySurface + clearRefl + topRimLight + glassCaustic);
   return clamp(toSrgb(opticalToneMap(totalTrayLin)), 0.0, 1.0);
 }
 
@@ -708,8 +858,12 @@ void main() {
   float silver = 1.0 - smoothstep(-pillFeather, pillFeather, pillDist);
   float pigment = 1.0 - silver;
 
-  // --- 4. LIGHTING: UPPER-LEFT ~19 DEG IN-PLANE LIGHT + ANGULAR WINDOWS + CREAM PAPER BOUNCE ---
-  vec3 Lside = normalize(vec3(-0.88 + uTilt.x * 0.26 * uSparkleAmt * uReflMoveAmt, -0.34 + uTilt.y * 0.22 * uSparkleAmt * uReflMoveAmt, 0.33));
+  // --- 4. THEME-COUPLED STUDIO LIGHTING (DIRECTION, COLOR TEMPERATURE & ENVIRONMENT CONTRAST) ---
+  vec3 Lside = normalize(vec3(
+    uLightDir.x + uTilt.x * 0.26 * uSparkleAmt * uReflMoveAmt,
+    uLightDir.y + uTilt.y * 0.22 * uSparkleAmt * uReflMoveAmt,
+    uLightDir.z
+  ));
   vec3 Lbounce = normalize(vec3(0.12, 0.92, 0.37));
   vec3 creamPaperLin = vec3(0.925, 0.900, 0.836);
   vec2 sideDir2 = normalize(Lside.xy);
@@ -729,11 +883,11 @@ void main() {
   float bevelDepthShade = 1.0 - inBevel * (0.48 * sideOpp + 0.24 * tBevel);
   float shadowCreaseDrop = 1.0 - 0.24 * smoothstep(shoulderD + 0.012, shoulderD - 0.025, d) * sideOpp;
 
-  // Substrate illuminance: stronger directional ~4600K daylight vs calmer room ambient for real 3D relief
-  vec3 E_side = vec3(1.36, 1.17, 0.93) * (1.0 - F_sideIn) * (0.18 + 0.82 * ndotlSide) * (1.0 - pocketShadow * 0.48);
+  // Substrate illuminance driven by the theme's studio light spectrum
+  vec3 E_side = (vec3(1.24, 1.14, 1.00) * uLightColor) * (1.0 - F_sideIn) * (0.18 + 0.82 * ndotlSide) * (1.0 - pocketShadow * 0.48);
   vec3 E_bounce = creamPaperLin * (0.07 * inBevel * tBevel * smoothstep(0.25, 0.92, n2.y));
   float wallHemisphere = (1.0 - 0.32 * smoothstep(0.12, 0.0, d) * (0.35 + 0.65 * sideOpp)) * bevelDepthShade * shadowCreaseDrop;
-  vec3 E_sub = (E_side + E_bounce + vec3(0.64, 0.62, 0.58)) * wallHemisphere;
+  vec3 E_sub = (E_side + E_bounce + vec3(0.60, 0.60, 0.59) * mix(vec3(1.0), uLightColor, 0.25)) * wallHemisphere;
 
   // --- 5. BEER-LAMBERT OPTICAL VOLUME & OUTER VERTICAL-EDGE ATTENUATION ---
   vec3 T_viewIn = snellRefractDir(N, V, nG);
@@ -748,11 +902,18 @@ void main() {
   vec3 sigmaGlass = uGlassSigma;
   vec3 beerGlass = exp(-sigmaGlass * totalPath);
 
-  // --- 6. HONEST SUBSTRATE BRDF: AUTOMOTIVE LACQUER vs MATTE PEBBLED VULCANITE vs COMPLEX-IOR SILVER ---
+  // --- 6. HONEST SUBSTRATE BRDF (8 CAMERA-AUTHENTIC DOCK MATERIALS) ---
   vec3 V_in = -T_viewIn;
   vec3 L_inSide = -T_sideIn;
   vec3 H_in = normalize(L_inSide + V_in);
-  float isLacquer = 1.0 - uVulcaniteAmt;
+  float isMetallicPaint = step(uDockSubMode, 0.5);
+  float isVulcanite = step(0.5, uDockSubMode) * step(uDockSubMode, 1.5);
+  float isAnodizedDock = step(1.5, uDockSubMode) * step(uDockSubMode, 2.5);
+  float isPianoDock = step(2.5, uDockSubMode) * step(uDockSubMode, 3.5);
+  float isBakelite = step(3.5, uDockSubMode) * step(uDockSubMode, 4.5);
+  float isKnurledMetal = step(4.5, uDockSubMode) * step(uDockSubMode, 5.5);
+  float isOxidizedAlloy = step(5.5, uDockSubMode) * step(uDockSubMode, 6.5);
+  float isUsmGrip = step(6.5, uDockSubMode);
 
   // Subtle micro-crowned substrate normal beneath the flat glass for classic, understated metallic flop
   vec3 nPaint = normalize(vec3(isoX * 0.020 + (uShift - 2.0) * 0.012, isoY * 0.040, 1.0));
@@ -763,32 +924,174 @@ void main() {
   float maxPig = max(0.06, max(subG.r, max(subG.g, subG.b)));
   vec3 candyDye = pow(max(vec3(0.02), subG / maxPig), vec3(0.78));
 
-  // Rich classic metallic flop (lacquered themes only)
+  // Rich classic metallic flop (metallic paint themes only)
   vec3 deepVelvet = pow(max(vec3(0.0001), subAlbedo), vec3(1.24)) * 0.86;
-  vec3 paintBase = mix(subAlbedo, deepVelvet, smoothstep(0.05, 0.28, flopTravel) * 0.65 * isLacquer);
+  vec3 paintBase = mix(subAlbedo, deepVelvet, smoothstep(0.05, 0.28, flopTravel) * 0.65 * isMetallicPaint);
   float aFlop = 0.34;
   float aFlop2 = aFlop * aFlop;
   float flopDen = ndhPaint * ndhPaint * (aFlop2 - 1.0) + 1.0;
   float metallicContinuum = clamp(aFlop2 / max(0.001, PI * flopDen * flopDen), 0.0, 1.8);
-  vec3 candyFlopSheen = pigment * isLacquer * candyDye * vec3(1.14, 0.86, 0.56) * metallicContinuum * 0.068 * (1.0 - pocketShadow * 0.55) * bevelDepthShade;
+  vec3 candyFlopSheen = pigment * isMetallicPaint * candyDye * vec3(1.14, 0.86, 0.56) * metallicContinuum * 0.068 * (1.0 - pocketShadow * 0.55) * bevelDepthShade;
 
-  // Honest matte pebbled vulcanite ebonite (Oren-Nayar rough diffuse + isotropic leatherette pebble micro-relief, zero glitter)
+  // 6a. Honest matte pebbled vulcanite/ebonite leatherette: true 2D Voronoi pebble domes + tight crevices + Oren-Nayar BRDF
   vec3 vulcaniteRad = vec3(0.0);
-  if (uVulcaniteAmt > 0.01 && pigment > 0.01) {
-    vec2 vulcDp = (sampleAt - vec2(uPlateShiftPx, 0.0)) / pxPerDp;
-    float pC = vnoise(vulcDp * 1.45 + vec2(4.2, 9.1)) * 0.65 + vnoise(vulcDp * 3.10 + vec2(13.7, 2.5)) * 0.35;
-    float pX = vnoise((vulcDp + vec2(0.38, 0.0)) * 1.45 + vec2(4.2, 9.1)) * 0.65 + vnoise((vulcDp + vec2(0.38, 0.0)) * 3.10 + vec2(13.7, 2.5)) * 0.35;
-    float pY = vnoise((vulcDp + vec2(0.0, 0.38)) * 1.45 + vec2(4.2, 9.1)) * 0.65 + vnoise((vulcDp + vec2(0.0, 0.38)) * 3.10 + vec2(13.7, 2.5)) * 0.35;
-    vec3 nVulc = normalize(vec3((pX - pC) * 1.55, (pY - pC) * 1.55, 1.0));
-    float onDiff = orenNayarDiffuse(nVulc, V_in, L_inSide, 0.72);
-    float eboniteF = fresnelDielectric(clamp(dot(nVulc, V_in), 0.001, 1.0), 1.0, 1.54);
-    float pebbleRoughSpec = cookTorranceGGX(nVulc, V_in, L_inSide, 0.62, 1.54);
-    float pebbleAo = 0.84 + 0.32 * pC;
-    vec3 vulcE = (vec3(1.18, 1.08, 0.96) * (1.0 - F_sideIn) * (0.28 + 0.92 * onDiff) + vec3(0.54, 0.53, 0.51)) * wallHemisphere * (1.0 - pocketShadow * 0.45);
-    vulcaniteRad = subAlbedo * pebbleAo * vulcE + vec3(0.18, 0.17, 0.16) * (pebbleRoughSpec * 0.14 + eboniteF * 0.08 * pC) * wallHemisphere;
+  if (isVulcanite > 0.5 && pigment > 0.01) {
+    vec2 vulcDp = (sampleAt - vec2(uPlateShiftPx, 0.0)) / max(0.5, pxPerDp);
+    vec2 gPos = vulcDp * 0.54;
+    vec2 gId = floor(gPos);
+    vec2 gFr = fract(gPos);
+    float d1 = 8.0;
+    float d2 = 8.0;
+    vec2 bestVec = vec2(0.0);
+    for (int gy = -1; gy <= 1; gy++) {
+      for (int gx = -1; gx <= 1; gx++) {
+        vec2 nb = vec2(float(gx), float(gy));
+        vec3 rnd = hash32(gId + nb);
+        vec2 pt = nb + 0.16 + 0.68 * rnd.xy;
+        vec2 diff = pt - gFr;
+        float dist = length(diff);
+        if (dist < d1) {
+          d2 = d1;
+          d1 = dist;
+          bestVec = diff;
+        } else if (dist < d2) {
+          d2 = dist;
+        }
+      }
+    }
+    float edgeGap = clamp((d2 - d1) * 2.6, 0.0, 1.0);
+    float creviceMask = smoothstep(0.04, 0.42, edgeGap);
+    float pebbleDome = sqrt(max(0.0, 1.0 - clamp(d1 * d1 * 2.1, 0.0, 0.98))) * creviceMask;
+    float microTooth = (vnoise(vulcDp * 2.9 + vec2(7.3, 1.9)) - 0.5) * 0.18;
+    vec2 domeSlope = -bestVec * (1.75 * creviceMask) + vec2(microTooth, -microTooth) * 0.35;
+    vec3 nVulc = normalize(vec3(domeSlope.x, domeSlope.y, 1.0));
+
+    float onDiff = orenNayarDiffuse(nVulc, V_in, L_inSide, 0.78);
+    float pebbleCrownSpec = cookTorranceGGX(nVulc, V_in, L_inSide, 0.46, 1.54);
+    float pebbleRimLight = clamp(dot(nVulc, L_inSide), 0.0, 1.0);
+    float creviceAo = mix(0.28, 1.28, pebbleDome);
+    vec3 vulcAlbedo = max(subAlbedo * 1.18, vec3(0.018, 0.019, 0.020));
+    vec3 vulcE = (vec3(1.45, 1.38, 1.30) * uLightColor * (1.0 - F_sideIn) * (0.24 + 1.25 * onDiff)
+        + vec3(0.42, 0.43, 0.44)) * wallHemisphere * (1.0 - pocketShadow * 0.48);
+    vec3 crownSheen = vec3(0.095, 0.094, 0.092) * uLightColor
+        * (pebbleCrownSpec * 0.34 + pow(pebbleRimLight, 2.2) * creviceMask * 0.18)
+        * wallHemisphere * (1.0 - pocketShadow * 0.50);
+    vulcaniteRad = vulcAlbedo * creviceAo * vulcE + crownSheen;
   }
 
-  vec3 pigmentReflectance = mix(paintBase * E_sub + candyFlopSheen, vulcaniteRad, uVulcaniteAmt);
+  // 6b. Micro-blasted anodized slate aluminum dock (Titanium & Sapphire / Magnesium Electronic)
+  vec3 anodizedDockRad = vec3(0.0);
+  if (isAnodizedDock > 0.5 && pigment > 0.01) {
+    vec2 anDp = (sampleAt - vec2(uPlateShiftPx, 0.0)) / max(0.5, pxPerDp);
+    vec3 anA = gradNoiseD(anDp * 0.78 + vec2(2.3, 8.1));
+    vec3 anB = gradNoiseD(OCT_ROT * (anDp * 1.45) + vec2(11.4, 3.7));
+    vec2 anGrad = anA.yz * 0.58 + (OCT_ROT_T * anB.yz) * 0.42;
+    float anVal = anA.x * 0.60 + anB.x * 0.40;
+    vec3 nAn = normalize(vec3(anGrad.x * 0.14, anGrad.y * 0.14, 1.0));
+    float anSpec = cookTorranceGGX(nAn, V_in, L_inSide, 0.32, 1.75);
+    float anGrain = 0.94 + 0.12 * anVal;
+    anodizedDockRad = subAlbedo * anGrain * E_sub + (subAlbedo * 1.42 + vec3(0.036)) * uLightColor * anSpec * 0.28 * wallHemisphere;
+  }
+
+  // 6c. Hand-lacquered obsidian black paint over brass
+  vec3 pianoDockRad = vec3(0.0);
+  if (isPianoDock > 0.5 && pigment > 0.01) {
+    float brassWear = inBevel * pow(tBevel, 2.2) * (0.28 + 0.72 * sideLit) * 0.16;
+    vec3 brassUndertone = vec3(0.46, 0.33, 0.14) * brassWear;
+    pianoDockRad = (subAlbedo * 0.88 + brassUndertone) * E_sub;
+  }
+
+  // 6d. Compression-molded vintage Bakelite / phenolic ebonite meter housing (analytic gradNoiseD, fixed derivative!)
+  vec3 bakeliteRad = vec3(0.0);
+  if (isBakelite > 0.5 && pigment > 0.01) {
+    vec2 bakDp = (sampleAt - vec2(uPlateShiftPx, 0.0)) / max(0.5, pxPerDp);
+    vec2 bw = vec2(gradNoiseD(bakDp * 0.045 + vec2(1.2, 4.7)).x - 0.5, gradNoiseD(bakDp * 0.045 + vec2(6.8, 2.3)).x - 0.5) * 4.5;
+    vec3 flowN = gradNoiseD(vec2((bakDp.x + bw.x) * 0.14, (bakDp.y + bw.y) * 0.38));
+    vec3 flourN = gradNoiseD(OCT_ROT * (bakDp * 1.08) + vec2(6.4, 1.8));
+    vec3 nBak = normalize(vec3(flowN.y * 0.10 + (OCT_ROT_T * flourN.yz).x * 0.08, flowN.z * 0.10 + (OCT_ROT_T * flourN.yz).y * 0.08, 1.0));
+    float bakSpec = cookTorranceGGX(nBak, V_in, L_inSide, 0.26, 1.56);
+    vec3 bakTint = mix(subAlbedo * vec3(0.86, 0.80, 0.74), subAlbedo * vec3(1.22, 1.06, 0.90), flowN.x * 0.72 + flourN.x * 0.28);
+    bakeliteRad = max(bakTint, vec3(0.011, 0.009, 0.008)) * (E_sub * 0.86)
+        + vec3(0.068, 0.056, 0.044) * uLightColor * bakSpec * 0.38 * wallHemisphere * (1.0 - pocketShadow * 0.50);
+  }
+
+  // 6e. 45-degree cross-hatched diamond-knurled blued gunmetal steel control barrel (anti-aliased truncated crowns)
+  vec3 knurledMetalRad = vec3(0.0);
+  if (isKnurledMetal > 0.5 && pigment > 0.01) {
+    vec2 knDp = (sampleAt - vec2(uPlateShiftPx, 0.0)) / max(0.5, pxPerDp);
+    float fu = fract((knDp.x + knDp.y) * 0.40) - 0.5;
+    float fv = fract((knDp.x - knDp.y) * 0.40) - 0.5;
+    float au = abs(fu) * 2.0;
+    float av = abs(fv) * 2.0;
+    float pyrHeight = min(1.0 - au, 1.0 - av);
+    float kAa = 0.08;
+    float crownFlat = smoothstep(0.74 - kAa, 0.88 + kAa, pyrHeight);
+    float grooveAo = mix(0.24, 1.38, smoothstep(0.06, 0.86, pyrHeight));
+    float useU = smoothstep(-kAa, kAa, au - av);
+    vec2 slopeDir = mix(
+      vec2(sign(fv), -sign(fv)),
+      vec2(sign(fu), sign(fu)),
+      useU
+    ) * (0.72 * smoothstep(0.02, 0.20, pyrHeight) * (1.0 - crownFlat * 0.85));
+    vec3 nKnurl = normalize(vec3(slopeDir.x, slopeDir.y, 1.0));
+    vec3 F_steel = fresnelConductorNK(clamp(dot(nKnurl, V_in), 0.001, 1.0), vec3(2.86, 2.78, 2.66), vec3(3.22, 3.10, 2.94));
+    float knurlSpec = cookTorranceGGX(nKnurl, V_in, L_inSide, mix(0.24, 0.14, crownFlat), 1.85);
+    float facetLit = clamp(dot(nKnurl, L_inSide), 0.0, 1.0);
+    vec3 steelBase = max(subAlbedo * 1.24, vec3(0.020, 0.023, 0.028));
+    knurledMetalRad = steelBase * grooveAo * (E_sub * (0.48 + 0.88 * facetLit))
+        + F_steel * uLightColor * (knurlSpec * 0.26 + pow(facetLit, 2.6) * 0.085 * smoothstep(0.30, 0.85, pyrHeight))
+          * wallHemisphere * (1.0 - pocketShadow * 0.50);
+  }
+
+  // 6f. Weathered dark oxidised magnesium-aluminium camera base (smooth organic cast patina — ZERO patchwork/pixels)
+  vec3 oxidizedAlloyRad = vec3(0.0);
+  if (isOxidizedAlloy > 0.5 && pigment > 0.01) {
+    vec2 oxDp = (sampleAt - vec2(uPlateShiftPx, 0.0)) / max(0.5, pxPerDp);
+    vec2 ow = vec2(gradNoiseD(oxDp * 0.020 + vec2(4.2, 8.7)).x - 0.5, gradNoiseD(oxDp * 0.020 + vec2(1.9, 5.4)).x - 0.5) * 10.0;
+    float oxBloom = fbmRot((oxDp + ow) * 0.022 + vec2(3.1, 6.8));
+    vec3 oxG1 = gradNoiseD(oxDp * 0.62 + vec2(9.3, 3.1));
+    vec3 oxG2 = gradNoiseD(OCT_ROT * (oxDp * 1.24) + vec2(14.7, 6.2));
+    vec2 oxGrad = oxG1.yz * 0.60 + (OCT_ROT_T * oxG2.yz) * 0.40;
+    float oxMicro = (oxG1.x * 0.60 + oxG2.x * 0.40 - 0.5);
+    vec3 nOx = normalize(vec3(oxGrad.x * 0.15, oxGrad.y * 0.15, 1.0));
+    float oxDiff = orenNayarDiffuse(nOx, V_in, L_inSide, 0.62);
+    float wornEdge = clamp(smoothstep(0.35, 0.82, oxBloom) * 0.55 + inBevel * 0.45, 0.0, 1.0);
+    float oxSpec = cookTorranceGGX(nOx, V_in, L_inSide, mix(0.46, 0.30, wornEdge), 1.65);
+    vec3 patinaCol = mix(max(subAlbedo * 1.08, vec3(0.024, 0.026, 0.029)), vec3(0.068, 0.072, 0.075), wornEdge * 0.45);
+    float oxAo = 0.94 + (oxBloom - 0.5) * 0.12 + oxMicro * 0.06;
+    oxidizedAlloyRad = patinaCol * oxAo * (E_sub * (0.48 + 0.92 * oxDiff))
+        + vec3(0.115, 0.120, 0.125) * uLightColor * oxSpec * mix(0.12, 0.26, wornEdge) * wallHemisphere * (1.0 - pocketShadow * 0.50);
+  }
+
+  // 6g. Canon EF 28-135mm USM vertical-ribbed soft-touch elastomer focus/zoom grip (EOS 50e · USM)
+  vec3 usmGripRad = vec3(0.0);
+  if (isUsmGrip > 0.5 && pigment > 0.01) {
+    vec2 usmDp = (sampleAt - vec2(uPlateShiftPx, 0.0)) / max(0.5, pxPerDp);
+    float ribPhase = fract(usmDp.x * 0.38) - 0.5;
+    float ribDist = abs(ribPhase) * 2.0;
+    float ribPlateau = smoothstep(0.68, 0.36, ribDist);
+    float ribWallSlope = sign(ribPhase) * smoothstep(0.24, 0.50, ribDist) * smoothstep(0.92, 0.56, ribDist) * 1.40;
+    vec3 rubN = gradNoiseD(usmDp * 1.35 + vec2(5.1, 2.7));
+    vec3 nRib = normalize(vec3(ribWallSlope + rubN.y * 0.10, rubN.z * 0.09, 1.0));
+    float ribDiff = orenNayarDiffuse(nRib, V_in, L_inSide, 0.78);
+    float ribShoulderSpec = cookTorranceGGX(nRib, V_in, L_inSide, 0.50, 1.52);
+    float ribAo = mix(0.26, 1.24, ribPlateau);
+    float ringDist = abs((usmDp.y - (uBounds.y / max(0.5, pxPerDp) - 6.0)));
+    float usmGoldBand = exp(-(ringDist * ringDist) / 0.24) * 0.42;
+    vec3 gripAlbedo = mix(max(subAlbedo * 1.18, vec3(0.016, 0.018, 0.021)), vec3(0.28, 0.20, 0.07), usmGoldBand);
+    usmGripRad = gripAlbedo * ribAo * (E_sub * (0.34 + 1.15 * ribDiff))
+        + vec3(0.082, 0.084, 0.088) * uLightColor * ribShoulderSpec * 0.34 * wallHemisphere * (1.0 - pocketShadow * 0.50);
+  }
+
+  vec3 pigmentReflectance =
+      isMetallicPaint * (paintBase * E_sub + candyFlopSheen)
+      + isVulcanite * vulcaniteRad
+      + isAnodizedDock * anodizedDockRad
+      + isPianoDock * pianoDockRad
+      + isBakelite * bakeliteRad
+      + isKnurledMetal * knurledMetalRad
+      + isOxidizedAlloy * oxidizedAlloyRad
+      + isUsmGrip * usmGripRad;
   vec3 baseReflectance = mix(subAlbedo * E_sub, pigmentReflectance, pigment);
 
   // Anisotropic brushed Silver (Ag) selector plate: exact complex-IOR conductor Fresnel (n + ik) + multi-scatter GGX
@@ -831,7 +1134,7 @@ void main() {
   vec3 sheenTint = mix(candyDye * 1.10, vec3(1.20, 0.82, 0.40), 0.42);
 
   vec3 comaFlakeRad = vec3(0.0);
-  if (inBevel > 0.02 && isLacquer > 0.01) {
+  if (inBevel > 0.02 && isMetallicPaint > 0.5) {
     vec2 comaCell = floor((sampleAt - n2 * (1.35 * tBevel * pxPerDp) - vec2(uPlateShiftPx, 0.0)) / (0.50 * pxPerDp));
     float comaHead = evalFlakeGlint(comaCell, H_flake, 0.92, 0.145, 0.16);
     vec2 comaCell2 = floor((sampleAt - n2 * (2.55 * tBevel * pxPerDp) - vec2(uPlateShiftPx, 0.0)) / (0.50 * pxPerDp));
@@ -849,19 +1152,22 @@ void main() {
   float deepSheen = gB0 * 0.50 + (gBN + gBS) * 0.25;
   vec3 deepTint = candyDye * candyDye * vec3(1.32, 0.94, 0.54);
 
-  vec3 flakeRadiance = pigment * isLacquer * uSparkleAmt * flakeDensity * E_flakeIn
+  vec3 flakeRadiance = pigment * isMetallicPaint * uSparkleAmt * flakeDensity * E_flakeIn
       * (sheenTint * (silkySheen * 0.26 + microSpark * 0.28)
          + comaFlakeRad
          + deepTint * (deepSheen * 0.28 * (1.0 - 0.45 * frostWeight)));
 
   vec3 transmittedRadiance = (baseReflectance + silverSpec + flakeRadiance) * beerGlass * T_enter;
 
-  // --- 8. SECONDARY REFRACTION: RGB-DISPERSED SECOND-SURFACE GHOST + CHROMATIC TIR EXIT CAUSTIC ---
+  // --- 8. SUBSTRATE-ADAPTED SECONDARY REFRACTION & BEVEL TIR CAUSTIC ---
+  float isTexturedMatte = clamp(isVulcanite + isBakelite + isOxidizedAlloy + isUsmGrip, 0.0, 1.0);
+  float isMachinedDock = clamp(isAnodizedDock + isKnurledMetal, 0.0, 1.0);
+  float ghostGain = mix(1.0, 0.46, isTexturedMatte) * mix(1.0, 0.58, isMachinedDock);
+  float causticGain = mix(1.0, 0.30, isTexturedMatte) * mix(1.0, 0.44, isMachinedDock) * mix(1.0, 0.52, isPianoDock);
   float F_internal = fresnelDielectric(clamp(N.z, 0.0, 1.0), nG, 1.0);
   vec3 beerGhost = exp(-sigmaGlass * (totalPath * 2.1));
   vec3 secondSurfaceGhost = vec3(0.0);
   if (inBevel > 0.01) {
-    // True secondary chromatic dispersion (double-pass Snell rays for R, G, B + secondary lateral CA + spherical softening)
     vec3 T_viewR = snellRefractDir(N, V, nR);
     vec3 T_viewB = snellRefractDir(N, V, nB);
     float tanTtR = length(T_viewR.xy) / max(0.30, -T_viewR.z);
@@ -875,33 +1181,31 @@ void main() {
       evalSubstrateLinear(sampleAt + ghostOffG, pillCx, radius, pillHalfW, pillHalfH, pillR).g,
       evalSubstrateLinear(sampleB + ghostOffB, pillCx, radius, pillHalfW, pillHalfH, pillR).b
     );
-    secondSurfaceGhost = (ghostSub * 0.24 * bevelDepthShade)
+    secondSurfaceGhost = (ghostSub * 0.24 * ghostGain * bevelDepthShade)
         * beerGhost * F_internal * inBevel * (1.0 - 0.45 * uMatteAmt);
   }
 
-  // Secondary TIR exit caustic: light pipes across flint crystal and disperses delicately along the opposing lower-right exit lip
   vec3 dockGlowLin = toLinear(clamp(uDockGlow * 2.4, 0.0, 1.0));
-  vec3 warmAmberCaustic = vec3(1.32, 0.82, 0.30);
+  vec3 warmAmberCaustic = vec3(1.22, 0.86, 0.42) * uLightColor;
   float caustShift = 0.22 * dispScale;
   float cBandR = exp(-((eDp - (1.45 - caustShift)) * (eDp - (1.45 - caustShift))) / 1.35);
   float cBandG = exp(-((eDp - 1.45) * (eDp - 1.45)) / 1.35);
   float cBandB = exp(-((eDp - (1.45 + caustShift)) * (eDp - (1.45 + caustShift))) / 1.35);
   vec3 outerCausticRgb = vec3(cBandR, cBandG, cBandB);
   float pipedTirBase = inBevel * pow(max(0.0001, sideOpp), 1.65) * (0.30 + 0.70 * F_internal) * (1.0 - 0.40 * uMatteAmt);
-  vec3 pipedCaustic = mix(dockGlowLin * 1.55, warmAmberCaustic, 0.58 * isLacquer) * outerCausticRgb * pipedTirBase * mix(0.86, 0.36, silver);
-  vec3 tirSpark = inBevel * F_internal * (0.15 + 0.85 * sideLit) * silkySheen * flakeDensity * uSparkleAmt * pigment * isLacquer * (1.0 - 0.50 * uMatteAmt)
+  vec3 pipedCaustic = mix(dockGlowLin * 1.40, warmAmberCaustic, 0.56 * isMetallicPaint) * outerCausticRgb * pipedTirBase * causticGain * mix(0.86, 0.36, silver);
+  vec3 tirSpark = inBevel * F_internal * (0.15 + 0.85 * sideLit) * silkySheen * flakeDensity * uSparkleAmt * pigment * isMetallicPaint * (1.0 - 0.50 * uMatteAmt)
       * mix(dockGlowLin, warmAmberCaustic, 0.48) * 0.68;
 
   vec3 internalRadiance = secondSurfaceGhost + pipedCaustic + tirSpark;
 
-  // --- 9. FRONT-SURFACE REFLECTIONS: CRISP WARM-DAYLIGHT CRYSTAL (TILT-ONLY) + ARRIS GLINT + COMATIC END-CAP FLARE ---
+  // --- 9. FRONT-SURFACE REFLECTIONS COUPLED TO STUDIO LIGHT & SUBSTRATE ---
   float tiltReflX = uTilt.x * 0.42 * uSparkleAmt * uReflMoveAmt;
   float tiltReflY = uTilt.y * 0.30 * uSparkleAmt * uReflMoveAmt;
   vec3 R = reflect(-V, N);
-  vec3 envRad = sampleSurroundingsRadiance(R, isoX, isoY, tiltReflX, tiltReflY, surfRough, uTopReflAmt);
+  vec3 envRad = sampleSurroundingsRadiance(R, isoX, isoY, tiltReflX, tiltReflY, surfRough, uTopReflAmt)
+      * mix(vec3(1.0), uLightColor, 0.48) * uEnvContrast;
 
-  // Primary upper-left in-plane key light Cook-Torrance GGX (razor-clean jewel-clear crystal highlight)
-  // Plus subtle off-axis Spherical Aberration / Coma bloom tail along the steep curved end-cap bevel
   float ggxSide = cookTorranceGGX(N, V, Lside, surfRough, nG);
   float ggxComa = cookTorranceGGX(N, V, Lside, min(0.55, surfRough + 0.16), nG);
   float ggxBounce = cookTorranceGGX(N, V, Lbounce, max(0.28, surfRough), nG);
@@ -910,20 +1214,19 @@ void main() {
   float et2 = (travelCoord - 2.15) / 1.55;
   float edgeTravel = clamp(0.55 + 0.65 * exp(-(et1 * et1)) + 0.45 * exp(-(et2 * et2)), 0.30, 1.35);
 
-  vec3 envRefl = envRad * F_enter * mix(1.0, mix(0.84, 0.68, inBevel), silver);
+  // Over vulcanite, Bakelite, knurled steel, or oxidised alloy keep flat-pane haze restrained so surface micro-geometry reads crisply
+  float subReflScale = mix(1.0, 0.74, (isTexturedMatte + isKnurledMetal * 0.7) * (1.0 - inBevel)) * mix(1.0, 1.12, isPianoDock);
+  vec3 envRefl = envRad * F_enter * subReflScale * mix(1.0, mix(0.84, 0.68, inBevel), silver);
   float comaWing = ggxComa * inBevel * tBevel * abs(n2.x) * (1.0 - 0.55 * uMatteAmt);
-  vec3 sideInPlaneSpec = vec3(1.80, 1.64, 1.38) * (ggxSide * (0.08 + 0.92 * inBevel * edgeTravel) + comaWing * 0.24)
+  vec3 sideInPlaneSpec = (vec3(1.66, 1.56, 1.40) * uLightColor) * (ggxSide * (0.08 + 0.92 * inBevel * edgeTravel) + comaWing * 0.24)
       * mix(1.0, 0.62, silver);
-  // Crisp jewel-clear directional specular catchlight along the upper-left polished 3D arris crease
   float arrisDist = abs(d - shoulderD);
   float arrisSpecBand = exp(-(arrisDist * arrisDist) / max(0.00008, 0.00024 * (1.0 + 3.2 * uMatteAmt)));
-  vec3 arrisCreaseGlint = vec3(2.30, 2.12, 1.82) * arrisSpecBand * pow(max(0.0001, sideLit), 1.35)
+  vec3 arrisCreaseGlint = (vec3(2.12, 2.02, 1.84) * uLightColor) * arrisSpecBand * pow(max(0.0001, sideLit), 1.35)
       * F_enter * (1.0 - 0.68 * uMatteAmt) * mix(1.0, 0.65, silver);
-  // Subtle cream-paper bounce tightly along the bottom outer bevel rim
   vec3 paperBounceRefl = creamPaperLin * (ggxBounce * 0.08 + 0.10 * bottomFacing * inBevel * tBevel * tBevel * F_enter.g)
       * smoothstep(0.20, 0.90, n2.y) * mix(1.0, 0.52, silver);
-  // Subtle directional satin sheen on acid-etched Matte bevel facing the upper-left light
-  vec3 satinSheen = frostWeight * vec3(0.26, 0.23, 0.19) * (0.10 + 0.90 * sideLit * edgeTravel) * mix(0.82, 0.42, silver);
+  vec3 satinSheen = frostWeight * (vec3(0.25, 0.23, 0.20) * uLightColor) * (0.10 + 0.90 * sideLit * edgeTravel) * mix(0.82, 0.42, silver);
 
   vec3 surfaceReflection = envRefl + sideInPlaneSpec + arrisCreaseGlint + paperBounceRefl + satinSheen;
 
@@ -1125,6 +1428,10 @@ export const DockGlass: React.FC<DockGlassProps> = ({
       topReflAmt: gl.getUniformLocation(prog, 'uTopReflAmt'),
       arCoatAmt: gl.getUniformLocation(prog, 'uArCoatAmt'),
       vulcaniteAmt: gl.getUniformLocation(prog, 'uVulcaniteAmt'),
+      dockSubMode: gl.getUniformLocation(prog, 'uDockSubMode'),
+      lightColor: gl.getUniformLocation(prog, 'uLightColor'),
+      lightDir: gl.getUniformLocation(prog, 'uLightDir'),
+      envContrast: gl.getUniformLocation(prog, 'uEnvContrast'),
       fullBleed: gl.getUniformLocation(prog, 'uFullBleed'),
     };
 
@@ -1185,6 +1492,18 @@ export const DockGlass: React.FC<DockGlassProps> = ({
 
     let raf = 0;
     let lastTs = performance.now();
+    const smooth = {
+      init: false,
+      dockRgb: [0.30, 0.07, 0.12] as [number, number, number],
+      dockGlow: [0.21, 0.075, 0.03] as [number, number, number],
+      matte: 0.0,
+      ior: [1.514, 1.519, 1.527] as [number, number, number],
+      sigma: [0.095, 0.032, 0.088] as [number, number, number],
+      arCoat: 0.0,
+      lightColor: [1.10, 1.03, 0.92] as [number, number, number],
+      lightDir: [-0.88, -0.34, 0.33] as [number, number, number],
+      envContrast: 1.0,
+    };
 
     const frame = (ts: number) => {
       if (disposed) return;
@@ -1228,6 +1547,26 @@ export const DockGlass: React.FC<DockGlassProps> = ({
       const glowR = isOxblood ? 0.21 : Math.max(0.04, Math.min(0.36, dr * 0.42 + 0.16));
       const glowG = isOxblood ? 0.075 : Math.max(0.04, Math.min(0.32, dg * 0.42 + 0.11));
       const glowB = isOxblood ? 0.03 : Math.max(0.03, Math.min(0.30, db * 0.42 + 0.05));
+      const mat = GLASS_MATERIALS[materialRef.current] ?? GLASS_MATERIALS.float;
+      const optics = resolveThemeOptics(t);
+      const targetMatte = CHAMFER_MATTE_AMT[finishRef.current];
+      const targetAr = arCoatRef.current ? 1.0 : 0.0;
+
+      const k = smooth.init ? 1 - Math.exp(-dt * 6.5) : 1;
+      smooth.init = true;
+      const tRgb: [number, number, number] = [dr, dg, db];
+      const tGlow: [number, number, number] = [glowR, glowG, glowB];
+      for (let i = 0; i < 3; i++) {
+        smooth.dockRgb[i] += (tRgb[i] - smooth.dockRgb[i]) * k;
+        smooth.dockGlow[i] += (tGlow[i] - smooth.dockGlow[i]) * k;
+        smooth.ior[i] += (mat.ior[i] - smooth.ior[i]) * k;
+        smooth.sigma[i] += (mat.sigma[i] - smooth.sigma[i]) * k;
+        smooth.lightColor[i] += (optics.lightColor[i] - smooth.lightColor[i]) * k;
+        smooth.lightDir[i] += (optics.lightDir[i] - smooth.lightDir[i]) * k;
+      }
+      smooth.matte += (targetMatte - smooth.matte) * k;
+      smooth.arCoat += (targetAr - smooth.arCoat) * k;
+      smooth.envContrast += (optics.envContrast - smooth.envContrast) * k;
 
       const radius = dockCssH * 0.5;
       const inset = radius * 0.1875;
@@ -1250,20 +1589,23 @@ export const DockGlass: React.FC<DockGlassProps> = ({
       gl.uniform2f(uLoc.dockOrigin, dockOriginX, dockOriginY);
       gl.uniform2f(uLoc.bounds, dockCssW, dockCssH);
       gl.uniform1f(uLoc.shift, currentPosRef.current);
-      gl.uniform3f(uLoc.dockRgb, dr, dg, db);
-      gl.uniform3f(uLoc.dockGlow, glowR, glowG, glowB);
+      gl.uniform3f(uLoc.dockRgb, smooth.dockRgb[0], smooth.dockRgb[1], smooth.dockRgb[2]);
+      gl.uniform3f(uLoc.dockGlow, smooth.dockGlow[0], smooth.dockGlow[1], smooth.dockGlow[2]);
       gl.uniform1f(uLoc.useNativeOxblood, 0.0);
       gl.uniform1f(uLoc.reflMoveAmt, tiltReflRef.current ? 1.0 : 0.0);
-      gl.uniform1f(uLoc.matteAmt, CHAMFER_MATTE_AMT[finishRef.current]);
+      gl.uniform1f(uLoc.matteAmt, smooth.matte);
       gl.uniform1f(uLoc.sparkleAmt, 1.0);
       gl.uniform1f(uLoc.plateShiftPx, plateShiftPx);
       gl.uniform2f(uLoc.tilt, tilt.x, tilt.y);
-      const mat = GLASS_MATERIALS[materialRef.current] ?? GLASS_MATERIALS.float;
-      gl.uniform3f(uLoc.glassIor, mat.ior[0], mat.ior[1], mat.ior[2]);
-      gl.uniform3f(uLoc.glassSigma, mat.sigma[0], mat.sigma[1], mat.sigma[2]);
+      gl.uniform3f(uLoc.glassIor, smooth.ior[0], smooth.ior[1], smooth.ior[2]);
+      gl.uniform3f(uLoc.glassSigma, smooth.sigma[0], smooth.sigma[1], smooth.sigma[2]);
       gl.uniform1f(uLoc.topReflAmt, topReflRef.current ? 1.0 : 0.0);
-      gl.uniform1f(uLoc.arCoatAmt, arCoatRef.current ? 1.0 : 0.0);
-      gl.uniform1f(uLoc.vulcaniteAmt, t.id === 'material_honesty' ? 1.0 : 0.0);
+      gl.uniform1f(uLoc.arCoatAmt, smooth.arCoat);
+      gl.uniform1f(uLoc.vulcaniteAmt, optics.dockSubstrateMode === 1 ? 1.0 : 0.0);
+      gl.uniform1f(uLoc.dockSubMode, optics.dockSubstrateMode);
+      gl.uniform3f(uLoc.lightColor, smooth.lightColor[0], smooth.lightColor[1], smooth.lightColor[2]);
+      gl.uniform3f(uLoc.lightDir, smooth.lightDir[0], smooth.lightDir[1], smooth.lightDir[2]);
+      gl.uniform1f(uLoc.envContrast, smooth.envContrast);
       gl.uniform1f(uLoc.fullBleed, fullBleedRef.current ? 1.0 : 0.0);
 
       gl.drawArrays(gl.TRIANGLES, 0, 6);

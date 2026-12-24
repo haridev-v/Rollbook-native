@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { Camera as CameraIcon, Film, Search, X } from 'lucide-react';
+import { Camera as CameraIcon, Film, Search, Snowflake, Thermometer, X } from 'lucide-react';
 import { Camera, CatalogBundle, Roll, Stage } from '../types/rollbook';
 import { findFilmArt } from '../lib/catalog';
+import { getFilmStorageGuidance } from '../lib/filmStorage';
 import { isCompatible, isRollAvailable } from '../lib/shelfStore';
 
 interface AddCameraModalProps {
@@ -116,8 +117,7 @@ export const AddCameraModal: React.FC<AddCameraModalProps> = ({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search Nikon, Leica, Canon, Pentax, Mamiya, Hasselblad..."
-                className="w-full pl-8 pr-3 py-2 rounded-xl border bg-white"
-                style={{ borderColor: 'var(--rb-border)' }}
+                className="rb-input w-full pl-8 pr-3 py-2 rounded-xl"
               />
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-44 overflow-y-auto p-0.5">
@@ -165,8 +165,7 @@ export const AddCameraModal: React.FC<AddCameraModalProps> = ({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="e.g. Olympus OM-1n"
-                className="w-full px-3 py-2 rounded-xl border bg-white"
-                style={{ borderColor: 'var(--rb-border)' }}
+                className="rb-input w-full px-3 py-2 rounded-xl"
               />
             </label>
 
@@ -176,8 +175,7 @@ export const AddCameraModal: React.FC<AddCameraModalProps> = ({
                 <select
                   value={format}
                   onChange={(e) => setFormat(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border bg-white"
-                  style={{ borderColor: 'var(--rb-border)' }}
+                  className="rb-input w-full px-3 py-2 rounded-xl"
                 >
                   <option value="35 mm">35 mm</option>
                   <option value="35 mm half-frame">35 mm half-frame</option>
@@ -197,8 +195,7 @@ export const AddCameraModal: React.FC<AddCameraModalProps> = ({
               value={lens}
               onChange={(e) => setLens(e.target.value)}
               placeholder="e.g. 50mm f/1.8"
-              className="w-full px-3 py-2 rounded-xl border bg-white"
-              style={{ borderColor: 'var(--rb-border)' }}
+              className="rb-input w-full px-3 py-2 rounded-xl"
             />
             {matchingLenses.length > 0 && (
               <div className="flex flex-wrap gap-1 pt-1">
@@ -207,8 +204,11 @@ export const AddCameraModal: React.FC<AddCameraModalProps> = ({
                     key={l}
                     type="button"
                     onClick={() => setLens(l)}
-                    className="px-2 py-0.5 rounded-md border bg-white text-[10px] hover:bg-black/5 cursor-pointer"
-                    style={{ borderColor: 'var(--rb-border)' }}
+                    className="px-2 py-0.5 rounded-md border text-[10px] hover:bg-black/5 cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--rb-surface)',
+                      borderColor: 'var(--rb-border)',
+                    }}
                   >
                     {l}
                   </button>
@@ -330,8 +330,7 @@ export const AddRollModal: React.FC<AddRollModalProps> = ({ catalog, onAdd, onCl
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search Portra, HP5, Tri-X, Gold, Cinestill, Velvia..."
-                className="w-full pl-8 pr-3 py-2 rounded-xl border bg-white"
-                style={{ borderColor: 'var(--rb-border)' }}
+                className="rb-input w-full pl-8 pr-3 py-2 rounded-xl"
               />
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-44 overflow-y-auto p-0.5">
@@ -375,8 +374,7 @@ export const AddRollModal: React.FC<AddRollModalProps> = ({ catalog, onAdd, onCl
                 value={stock}
                 onChange={(e) => setStock(e.target.value)}
                 placeholder="e.g. Kodak Portra 400"
-                className="w-full px-3 py-2 rounded-xl border bg-white"
-                style={{ borderColor: 'var(--rb-border)' }}
+                className="rb-input w-full px-3 py-2 rounded-xl"
               />
             </label>
 
@@ -391,8 +389,7 @@ export const AddRollModal: React.FC<AddRollModalProps> = ({ catalog, onAdd, onCl
                   else if (val === '35 mm half-frame') setTotal(72);
                   else if (val === '35 mm') setTotal(36);
                 }}
-                className="w-full px-3 py-2 rounded-xl border bg-white"
-                style={{ borderColor: 'var(--rb-border)' }}
+                className="rb-input w-full px-3 py-2 rounded-xl"
               >
                 <option value="35 mm">35 mm</option>
                 <option value="35 mm half-frame">35 mm half-frame</option>
@@ -408,8 +405,7 @@ export const AddRollModal: React.FC<AddRollModalProps> = ({ catalog, onAdd, onCl
               <select
                 value={process}
                 onChange={(e) => setProcess(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border bg-white"
-                style={{ borderColor: 'var(--rb-border)' }}
+                className="rb-input w-full px-3 py-2 rounded-xl"
               >
                 <option value="C-41">C-41</option>
                 <option value="B&W">B&W</option>
@@ -431,8 +427,7 @@ export const AddRollModal: React.FC<AddRollModalProps> = ({ catalog, onAdd, onCl
                     setIso(v);
                     setEi(v);
                   }}
-                  className="w-full px-2.5 py-2 rounded-xl border bg-white"
-                  style={{ borderColor: 'var(--rb-border)' }}
+                  className="rb-input w-full px-2.5 py-2 rounded-xl"
                 />
               </label>
               <label className="space-y-1 block">
@@ -443,8 +438,7 @@ export const AddRollModal: React.FC<AddRollModalProps> = ({ catalog, onAdd, onCl
                   max={25600}
                   value={ei}
                   onChange={(e) => setEi(parseInt(e.target.value || '400', 10))}
-                  className="w-full px-2.5 py-2 rounded-xl border bg-white"
-                  style={{ borderColor: 'var(--rb-border)' }}
+                  className="rb-input w-full px-2.5 py-2 rounded-xl"
                 />
               </label>
               <label className="space-y-1 block">
@@ -455,8 +449,7 @@ export const AddRollModal: React.FC<AddRollModalProps> = ({ catalog, onAdd, onCl
                   max={999}
                   value={total}
                   onChange={(e) => setTotal(parseInt(e.target.value || '36', 10))}
-                  className="w-full px-2.5 py-2 rounded-xl border bg-white"
-                  style={{ borderColor: 'var(--rb-border)' }}
+                  className="rb-input w-full px-2.5 py-2 rounded-xl"
                 />
               </label>
             </div>
@@ -467,8 +460,7 @@ export const AddRollModal: React.FC<AddRollModalProps> = ({ catalog, onAdd, onCl
                 type="date"
                 value={expiryDate}
                 onChange={(e) => setExpiryDate(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border bg-white"
-                style={{ borderColor: 'var(--rb-border)' }}
+                className="rb-input w-full px-3 py-2 rounded-xl"
               />
             </label>
 
@@ -479,11 +471,46 @@ export const AddRollModal: React.FC<AddRollModalProps> = ({ catalog, onAdd, onCl
                 value={fieldNotes}
                 onChange={(e) => setFieldNotes(e.target.value)}
                 placeholder="Fridge stored, batch #..."
-                className="w-full px-3 py-2 rounded-xl border bg-white"
-                style={{ borderColor: 'var(--rb-border)' }}
+                className="rb-input w-full px-3 py-2 rounded-xl"
               />
             </label>
           </div>
+
+          {stock.trim() && (() => {
+            const info = getFilmStorageGuidance(stock.trim(), process, iso);
+            return (
+              <div
+                className="rounded-xl p-3 border flex items-start gap-2.5 text-xs"
+                style={{
+                  backgroundColor: 'var(--rb-surface)',
+                  borderColor: 'var(--rb-border)',
+                }}
+              >
+                {info.tier === 'cool_dry' ? (
+                  <Thermometer
+                    className="w-4 h-4 shrink-0 mt-0.5"
+                    style={{ color: 'var(--rb-accent)' }}
+                  />
+                ) : (
+                  <Snowflake
+                    className="w-4 h-4 shrink-0 mt-0.5"
+                    style={{ color: 'var(--rb-accent)' }}
+                  />
+                )}
+                <div className="space-y-0.5">
+                  <div className="font-bold" style={{ color: 'var(--rb-ink)' }}>
+                    {info.manufacturer} storage recommendation
+                  </div>
+                  <div className="font-medium" style={{ color: 'var(--rb-ink)' }}>
+                    {info.summary}
+                  </div>
+                  <div className="text-[11px] leading-snug" style={{ color: 'var(--rb-ink-muted)' }}>
+                    {info.detail}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
 
           <div className="flex justify-end gap-2 pt-2">
             <button
@@ -577,7 +604,7 @@ export const LoadFilmModal: React.FC<LoadFilmModalProps> = ({
                   }}
                   className="w-full rb-card rounded-xl p-3 flex items-center gap-3 text-left hover:shadow-md transition-shadow cursor-pointer"
                 >
-                  <div className="w-10 h-10 rounded-lg border flex items-center justify-center p-1 shrink-0 bg-white" style={{ borderColor: 'var(--rb-border)' }}>
+                  <div className="rb-well w-10 h-10 rounded-lg flex items-center justify-center p-1 shrink-0">
                     {art ? (
                       <img src={art} alt={roll.stock} className="w-full h-full object-contain" />
                     ) : (

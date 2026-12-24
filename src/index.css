@@ -49,18 +49,36 @@
 }
 
 :root {
-  --rb-dock: #6E1B2B;
-  --rb-header: #C8CFCF;
-  --rb-paper: #F7F6F1;
-  --rb-surface: #FFFFFF;
-  --rb-accent: #28615F;
-  --rb-highlight: #502832;
-  --rb-ink: #1C2021;
-  --rb-ink-muted: #454D4F;
-  --rb-header-ink: #181E1E;
+  --rb-dock: #4E1420;
+  --rb-header: #C8CED1;
+  --rb-paper: #F3F1EC;
+  --rb-surface: #FAF9F6;
+  --rb-surface-recessed: #EAE8E2;
+  --rb-carousel-bed: #E4E1DA;
+  --rb-accent: #5A1F2B;
+  --rb-accent-soft: #E9E0E0;
+  --rb-highlight: #2C494E;
+  --rb-highlight-soft: #E3E8E7;
+  --rb-ink: #1B1F1E;
+  --rb-ink-muted: #4C5250;
+  --rb-header-ink: #181D1C;
   --rb-dock-inactive: #FFF6EA;
   --rb-dock-active: #3F1922;
-  --rb-border: rgba(28, 32, 33, 0.11);
+  --rb-border: rgba(27, 31, 30, 0.13);
+  --rb-border-strong: rgba(27, 31, 30, 0.24);
+  --rb-instrument-top: #1E191B;
+  --rb-instrument-bottom: #171B1C;
+  --rb-bg-wash-a: rgba(255, 252, 245, 0.56);
+  --rb-bg-wash-b: rgba(130, 118, 102, 0.065);
+  --rb-bg-vignette: rgba(42, 36, 30, 0.055);
+  /* Calibrated tactile physics variables (driven live by active camera/theme engine) */
+  --rb-press-depth: 1.25px;
+  --rb-press-scale: 0.982;
+  --rb-press-ms: 52ms;
+  --rb-release-ms: 165ms;
+  --rb-release-curve: cubic-bezier(0.22, 1.14, 0.36, 1);
+  --rb-glide-ms: 410ms;
+  --rb-glide-curve: cubic-bezier(0.20, 1.06, 0.34, 1);
 }
 
 @layer base {
@@ -72,6 +90,9 @@
     -webkit-font-smoothing: antialiased;
     margin: 0;
     padding: 0;
+    transition:
+      background-color 500ms cubic-bezier(0.22, 1, 0.36, 1),
+      color 420ms ease;
   }
 }
 
@@ -88,6 +109,7 @@
   font-family: 'Manrope', system-ui, -apple-system, sans-serif;
   font-weight: 500;
   letter-spacing: -0.015em;
+  text-wrap: balance;
 }
 
 .rb-item-name {
@@ -122,31 +144,477 @@
     0 2px 10px rgba(0, 0, 0, 0.08);
 }
 
+.rb-paper-stage {
+  background-color: var(--rb-paper);
+  background-image:
+    radial-gradient(ellipse 95% 60% at 14% 4%, var(--rb-bg-wash-a) 0%, transparent 66%),
+    radial-gradient(ellipse 85% 65% at 88% 92%, var(--rb-bg-wash-b) 0%, transparent 70%);
+  transition: background-color 500ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Harmonized card, recessed well, and form input surfaces */
 .rb-card {
   background-color: var(--rb-surface);
   border: 1px solid var(--rb-border);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.62),
+    0 1px 2px rgba(18, 20, 22, 0.045);
+  transition:
+    background-color 480ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 420ms ease,
+    color 380ms ease;
 }
 
-/* Reversible Archival Cotton-Rag Paper Mod (controlled by Settings -> Archival cotton-rag paper) */
+.rb-well {
+  background-color: var(--rb-surface-recessed);
+  border: 1px solid var(--rb-border);
+  box-shadow: inset 0 1px 2px rgba(18, 20, 22, 0.055);
+  transition:
+    background-color 420ms ease,
+    border-color 420ms ease;
+}
+
+.rb-input {
+  background-color: var(--rb-surface);
+  color: var(--rb-ink);
+  border: 1px solid var(--rb-border);
+  transition:
+    background-color 280ms ease,
+    border-color 200ms ease,
+    box-shadow 200ms ease;
+}
+
+.rb-input:focus {
+  outline: none;
+  border-color: var(--rb-accent);
+  box-shadow: 0 0 0 2px var(--rb-accent-soft);
+}
+
+/* Recessed physical channel bed framing distinct carousel cards */
+.rb-carousel-bed {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--rb-carousel-bed) 94%, black 6%) 0%,
+    var(--rb-carousel-bed) 55%,
+    color-mix(in srgb, var(--rb-carousel-bed) 92%, white 8%) 100%
+  );
+  border: 1px solid var(--rb-border);
+  box-shadow:
+    inset 0 2px 5px rgba(16, 18, 20, 0.11),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.55);
+  transition:
+    background 480ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 420ms ease;
+}
+
+/* Subtle theme-appropriate background material textures (controlled by Settings -> Archival paper) */
 html[data-archival-paper="on"] .rb-paper-stage {
   background-color: var(--rb-paper);
   background-image:
-    radial-gradient(ellipse 90% 65% at 14% 6%, rgba(255, 252, 244, 0.42) 0%, rgba(255, 252, 244, 0) 64%),
-    radial-gradient(ellipse 80% 70% at 92% 94%, rgba(68, 58, 46, 0.055) 0%, rgba(68, 58, 46, 0) 68%),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23f)' opacity='0.042'/%3E%3C/svg%3E");
+    radial-gradient(ellipse 92% 62% at 14% 5%, var(--rb-bg-wash-a) 0%, transparent 64%),
+    radial-gradient(ellipse 84% 70% at 90% 94%, var(--rb-bg-wash-b) 0%, transparent 68%),
+    radial-gradient(ellipse 130% 100% at 50% 50%, transparent 62%, var(--rb-bg-vignette) 100%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23f)' opacity='0.038'/%3E%3C/svg%3E");
+}
+
+/* Studio Drafting (EOS 50e, Titanium, Magnesium, Field Draft): ultra-fine architectural micro-vellum */
+html[data-archival-paper="on"][data-bg-material="studio_drafting"] .rb-paper-stage {
+  background-image:
+    radial-gradient(ellipse 96% 58% at 16% 4%, var(--rb-bg-wash-a) 0%, transparent 62%),
+    radial-gradient(ellipse 80% 65% at 88% 92%, var(--rb-bg-wash-b) 0%, transparent 68%),
+    linear-gradient(to right, rgba(32, 46, 60, 0.022) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(32, 46, 60, 0.022) 1px, transparent 1px),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='s'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.15' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23s)' opacity='0.024'/%3E%3C/svg%3E");
+  background-size: auto, auto, 32px 32px, 32px 32px, 160px 160px;
+}
+
+/* Cast Mineral (Mercury CX II, Petrol & Stone): smooth honed mineral bloom & fine stone tooth */
+html[data-archival-paper="on"][data-bg-material="cast_mineral"] .rb-paper-stage {
+  background-image:
+    radial-gradient(ellipse 90% 62% at 18% 8%, var(--rb-bg-wash-a) 0%, transparent 64%),
+    radial-gradient(ellipse 85% 70% at 86% 90%, var(--rb-bg-wash-b) 0%, transparent 70%),
+    radial-gradient(ellipse 125% 96% at 50% 50%, transparent 60%, var(--rb-bg-vignette) 100%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200' viewBox='0 0 200 200'%3E%3Cfilter id='m'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.64' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23m)' opacity='0.044'/%3E%3C/svg%3E");
+}
+
+/* Darkroom Fiber (Ilford HP5, Darkroom Graphite): crisp double-weight silver-baryta paper */
+html[data-archival-paper="on"][data-bg-material="darkroom_fiber"] .rb-paper-stage {
+  background-image:
+    radial-gradient(ellipse 92% 56% at 14% 4%, var(--rb-bg-wash-a) 0%, transparent 62%),
+    radial-gradient(ellipse 82% 68% at 90% 94%, var(--rb-bg-wash-b) 0%, transparent 68%),
+    radial-gradient(ellipse 120% 96% at 50% 50%, transparent 60%, var(--rb-bg-vignette) 100%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='d'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.96' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23d)' opacity='0.036'/%3E%3C/svg%3E");
+}
+
+/* Bench Parchment (Retina, Knurled Brass, Brassed Lacquer, Racing Green, Heritage Oxblood) */
+html[data-archival-paper="on"][data-bg-material="bench_parchment"] .rb-paper-stage {
+  background-image:
+    radial-gradient(ellipse 92% 64% at 12% 5%, var(--rb-bg-wash-a) 0%, transparent 65%),
+    radial-gradient(ellipse 86% 72% at 92% 94%, var(--rb-bg-wash-b) 0%, transparent 70%),
+    radial-gradient(ellipse 125% 98% at 50% 50%, transparent 58%, var(--rb-bg-vignette) 100%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='190' height='190' viewBox='0 0 190 190'%3E%3Cfilter id='b'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.76' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='190' height='190' filter='url(%23b)' opacity='0.045'/%3E%3C/svg%3E");
+}
+
+/* Portra Print (Kodak Portra 400): warm sunlit C-41 lustre paper glow */
+html[data-archival-paper="on"][data-bg-material="portra_print"] .rb-paper-stage {
+  background-image:
+    radial-gradient(ellipse 95% 65% at 14% 5%, var(--rb-bg-wash-a) 0%, transparent 66%),
+    radial-gradient(ellipse 84% 70% at 88% 92%, var(--rb-bg-wash-b) 0%, transparent 68%),
+    radial-gradient(ellipse 125% 96% at 50% 50%, transparent 60%, var(--rb-bg-vignette) 100%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='170' height='170' viewBox='0 0 170 170'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='170' height='170' filter='url(%23p)' opacity='0.032'/%3E%3C/svg%3E");
+}
+
+/* Light Table (Fujifilm Velvia 50): crisp illuminated E-6 slide loupe glass diffusion */
+html[data-archival-paper="on"][data-bg-material="light_table"] .rb-paper-stage {
+  background-image:
+    radial-gradient(ellipse 82% 58% at 50% 18%, var(--rb-bg-wash-a) 0%, transparent 68%),
+    radial-gradient(ellipse 90% 70% at 88% 92%, var(--rb-bg-wash-b) 0%, transparent 72%),
+    radial-gradient(ellipse 125% 96% at 50% 50%, transparent 64%, var(--rb-bg-vignette) 100%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='150' viewBox='0 0 150 150'%3E%3Cfilter id='l'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.18' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='150' height='150' filter='url(%23l)' opacity='0.022'/%3E%3C/svg%3E");
+}
+
+/* Tungsten Sheet (CineStill 800T): cool 3200K cyan-steel cinema stock with faint halation edge */
+html[data-archival-paper="on"][data-bg-material="tungsten_sheet"] .rb-paper-stage {
+  background-image:
+    radial-gradient(ellipse 90% 60% at 16% 6%, var(--rb-bg-wash-a) 0%, transparent 64%),
+    radial-gradient(ellipse 84% 70% at 88% 92%, var(--rb-bg-wash-b) 0%, transparent 70%),
+    radial-gradient(ellipse 65% 40% at 94% 8%, rgba(153, 37, 31, 0.042) 0%, transparent 72%),
+    radial-gradient(ellipse 125% 96% at 50% 50%, transparent 60%, var(--rb-bg-vignette) 100%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='170' height='170' viewBox='0 0 170 170'%3E%3Cfilter id='t'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.94' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='170' height='170' filter='url(%23t)' opacity='0.032'/%3E%3C/svg%3E");
 }
 
 html[data-archival-paper="on"] .rb-card {
   background-image:
-    linear-gradient(152deg, rgba(255, 253, 248, 0.55) 0%, rgba(255, 253, 248, 0) 48%, rgba(44, 36, 28, 0.025) 100%),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140'%3E%3Cfilter id='c'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.95' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23c)' opacity='0.026'/%3E%3C/svg%3E");
+    linear-gradient(154deg, rgba(255, 255, 255, 0.44) 0%, transparent 50%, var(--rb-bg-vignette) 100%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140'%3E%3Cfilter id='c'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.95' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23c)' opacity='0.022'/%3E%3C/svg%3E");
   box-shadow:
-    inset 0 1px 0 rgba(255, 253, 248, 0.72),
-    0 1px 2px rgba(28, 22, 18, 0.08),
-    2px 5px 14px -6px rgba(28, 22, 18, 0.12);
+    inset 0 1px 0 rgba(255, 254, 250, 0.68),
+    0 1px 2px rgba(20, 22, 24, 0.065),
+    2px 5px 14px -7px rgba(20, 22, 24, 0.11);
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
+
+/* ============================================================================
+ * MACHINED & CAMERA-SPECIFIC TACTILE HARDWARE CONTROLS
+ * The texture component drives the dock/header glass substrates;
+ * the function component drives the physical controls on the equipment deck.
+ * ============================================================================ */
+
+/* Default Classic Chrome: milled recessed control well + engraved depression into substrate */
+.rb-machined-key {
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.42) 0%, rgba(196, 202, 208, 0.36) 55%, rgba(140, 146, 152, 0.28) 100%);
+  border: 1px solid rgba(18, 22, 24, 0.22);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.72),
+    inset 0 -1px 1px rgba(18, 22, 24, 0.16),
+    0 1px 2px rgba(12, 16, 18, 0.14);
+  transition:
+    transform var(--rb-release-ms) var(--rb-release-curve),
+    box-shadow var(--rb-release-ms) ease-out,
+    filter 120ms ease;
+  will-change: transform;
+}
+
+.rb-machined-key:hover:not(:disabled) {
+  filter: brightness(1.035);
+}
+
+.rb-machined-key:active:not(:disabled) {
+  transform: translateY(var(--rb-press-depth)) scale(var(--rb-press-scale));
+  box-shadow:
+    inset 0 2px 4px rgba(10, 14, 16, 0.34),
+    inset 0 -0.5px 0 rgba(255, 255, 255, 0.25),
+    0 0.5px 0 rgba(255, 255, 255, 0.52);
+  filter: brightness(0.965);
+  transition:
+    transform var(--rb-press-ms) cubic-bezier(0.3, 0, 0.4, 1),
+    box-shadow var(--rb-press-ms) ease-in,
+    filter var(--rb-press-ms) ease-in;
+}
+
+.rb-machined-key-accent {
+  border: 1px solid rgba(12, 16, 18, 0.32);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    inset 0 -1.5px 2px rgba(0, 0, 0, 0.28),
+    0 1px 2px rgba(12, 16, 18, 0.22);
+  transition:
+    transform var(--rb-release-ms) var(--rb-release-curve),
+    box-shadow var(--rb-release-ms) ease-out,
+    opacity 120ms ease;
+  will-change: transform;
+}
+
+.rb-machined-key-accent:active:not(:disabled) {
+  transform: translateY(var(--rb-press-depth)) scale(var(--rb-press-scale));
+  box-shadow:
+    inset 0 2px 4.5px rgba(0, 0, 0, 0.42),
+    inset 0 -0.5px 0 rgba(255, 255, 255, 0.14),
+    0 0.5px 0 rgba(255, 255, 255, 0.32);
+  transition:
+    transform var(--rb-press-ms) cubic-bezier(0.3, 0, 0.4, 1),
+    box-shadow var(--rb-press-ms) ease-in;
+}
+
+/* Engraved depression utility for exposure stop keys, dial triggers & tactile buttons */
+.rb-engraved-control {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.54),
+    inset 0 -1px 1px rgba(16, 20, 22, 0.12),
+    0 1px 1.5px rgba(14, 18, 20, 0.08);
+  transition:
+    transform var(--rb-release-ms) var(--rb-release-curve),
+    box-shadow var(--rb-release-ms) ease-out,
+    background-color 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease;
+  will-change: transform;
+}
+
+.rb-engraved-control:active:not(:disabled) {
+  transform: translateY(var(--rb-press-depth)) scale(var(--rb-press-scale));
+  box-shadow:
+    inset 0 2px 3.5px rgba(12, 16, 18, 0.28),
+    inset 0 -0.5px 0 rgba(255, 255, 255, 0.22),
+    0 0.5px 0 rgba(255, 255, 255, 0.45);
+  transition:
+    transform var(--rb-press-ms) cubic-bezier(0.3, 0, 0.4, 1),
+    box-shadow var(--rb-press-ms) ease-in;
+}
+
+/* Subtle mechanical detent settle pulse for live exposure numbers */
+@keyframes rb-detent-notch {
+  0% {
+    transform: translateY(1.2px);
+    opacity: 0.84;
+  }
+  100% {
+    transform: translateY(0px);
+    opacity: 1;
+  }
+}
+
+.rb-detent-tick {
+  animation: rb-detent-notch var(--rb-release-ms) var(--rb-release-curve) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rb-machined-key:active:not(:disabled),
+  .rb-machined-key-accent:active:not(:disabled),
+  .rb-engraved-control:active:not(:disabled) {
+    transform: none;
+  }
+  .rb-detent-tick {
+    animation: none;
+  }
+}
+
+/* Recessed milled slot (frame track, ready-to-load indicator, counter well) */
+.rb-machined-well {
+  box-shadow:
+    inset 0 1.5px 2.5px rgba(14, 18, 20, 0.26),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.68);
+}
+
+/* 1. KNURLED DIAL — Genuine circular fluted/knurled machined rotary knobs + mechanical counter drum */
+.rb-knurled-knob {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border-radius: 9999px;
+  background:
+    repeating-conic-gradient(
+      from 0deg,
+      #34302A 0deg 6deg,
+      #D8C399 6deg 11deg,
+      #8A7551 11deg 15deg
+    );
+  border: 1px solid rgba(26, 20, 14, 0.55);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 245, 224, 0.28),
+    0 2px 4px rgba(18, 14, 10, 0.34),
+    0 -0.5px 0 rgba(255, 250, 240, 0.65);
+  padding: 4px;
+  transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 120ms ease;
+}
+
+.rb-knurled-knob-cap {
+  width: 100%;
+  height: 100%;
+  border-radius: 9999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background:
+    radial-gradient(circle at 34% 28%, #EFE2C6 0%, #C7AE7D 46%, #9A8152 100%);
+  border: 1px solid rgba(36, 26, 14, 0.42);
+  box-shadow:
+    inset 0 1px 1.5px rgba(255, 252, 244, 0.72),
+    inset 0 -1px 1.5px rgba(42, 30, 14, 0.35);
+  color: #1D160E;
+}
+
+.rb-knurled-knob-cap-dark {
+  background:
+    radial-gradient(circle at 34% 28%, #474D54 0%, #262A2F 54%, #17191C 100%);
+  border: 1px solid rgba(216, 195, 153, 0.38);
+  box-shadow:
+    inset 0 1px 1.5px rgba(255, 255, 255, 0.22),
+    inset 0 -1px 2px rgba(0, 0, 0, 0.55);
+  color: #F4E9D2;
+}
+
+.rb-knurled-knob:hover:not(:disabled) {
+  transform: rotate(12deg);
+}
+
+.rb-knurled-knob:active:not(:disabled) {
+  transform: rotate(24deg) scale(0.96);
+  box-shadow:
+    inset 0 1px 2px rgba(12, 10, 8, 0.45),
+    0 1px 1px rgba(18, 14, 10, 0.24);
+}
+
+.rb-counter-drum {
+  background: linear-gradient(180deg, #131518 0%, #25292E 44%, #2B3036 52%, #131518 100%);
+  border: 1px solid rgba(28, 22, 14, 0.65);
+  box-shadow:
+    inset 0 2px 4px rgba(0, 0, 0, 0.68),
+    inset 0 -2px 3px rgba(0, 0, 0, 0.55),
+    0 1px 0 rgba(255, 250, 238, 0.65);
+  color: #F6EFE0;
+}
+
+/* 2. EOS 50e · USM — Monochrome top-deck LCD window + USM ribbed elastomer thumbwheel buttons */
+.rb-eos-lcd {
+  background: linear-gradient(160deg, #C9D0C0 0%, #BDC6B3 58%, #B2BBA7 100%);
+  border: 1px solid rgba(30, 36, 32, 0.42);
+  box-shadow:
+    inset 0 2px 3px rgba(24, 30, 26, 0.34),
+    inset 0 -1px 0 rgba(244, 248, 240, 0.55),
+    0 1px 0 rgba(255, 255, 255, 0.68);
+  color: #19201C;
+}
+
+.rb-usm-wheel {
+  background:
+    repeating-linear-gradient(
+      90deg,
+      #1D2024 0px,
+      #1D2024 2px,
+      #343940 2px,
+      #343940 3.5px,
+      #141619 3.5px,
+      #141619 5px
+    );
+  border: 1px solid rgba(16, 18, 22, 0.72);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.16),
+    inset 0 -1.5px 2px rgba(0, 0, 0, 0.55),
+    0 1px 2px rgba(12, 16, 18, 0.24);
+  color: #F3F2EE;
+  transition: transform 110ms ease, filter 110ms ease;
+}
+
+.rb-usm-wheel-gold {
+  border-bottom: 2px solid #B58732;
+}
+
+.rb-usm-wheel:active:not(:disabled) {
+  transform: translateY(0.5px);
+}
+
+/* 3. RETINA REFLEX III — Smoked selenium match-needle gauge + bright-turned chrome detent collars */
+.rb-retina-gauge {
+  background: linear-gradient(180deg, #171A1D 0%, #23282D 50%, #191D20 100%);
+  border: 1px solid rgba(16, 18, 20, 0.7);
+  box-shadow:
+    inset 0 2px 4px rgba(0, 0, 0, 0.65),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.12),
+    0 1px 0 rgba(255, 255, 255, 0.72);
+  color: #F4EFE4;
+}
+
+.rb-retina-detent {
+  width: 36px;
+  height: 36px;
+  border-radius: 9999px;
+  background: radial-gradient(circle at 32% 28%, #F4F7FA 0%, #CDD3D8 48%, #9FA7AE 100%);
+  border: 1px solid rgba(28, 34, 38, 0.42);
+  box-shadow:
+    inset 0 1px 1.5px rgba(255, 255, 255, 0.85),
+    inset 0 -1.5px 2px rgba(34, 40, 46, 0.34),
+    0 1.5px 3px rgba(16, 20, 24, 0.24);
+  color: #161A1D;
+  transition: transform 110ms ease;
+}
+
+.rb-retina-detent:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+/* 4. MERCURY II · TRICOR — Stamped cast-aluminium rotary dial ring & cast lug controls */
+.rb-mercury-dial {
+  background:
+    radial-gradient(circle at 36% 28%, rgba(242, 240, 233, 0.72) 0%, rgba(190, 188, 180, 0.56) 65%, rgba(154, 152, 144, 0.48) 100%);
+  border: 1.5px solid rgba(36, 40, 42, 0.36);
+  box-shadow:
+    inset 0 1px 2px rgba(255, 254, 248, 0.72),
+    inset 0 -1.5px 2px rgba(28, 32, 34, 0.22),
+    0 1px 2px rgba(20, 24, 26, 0.16);
+}
+
+.rb-mercury-lug {
+  background: linear-gradient(160deg, #CBC9C0 0%, #B4B2A8 56%, #9E9C92 100%);
+  border: 1px solid rgba(36, 40, 42, 0.38);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 254, 248, 0.64),
+    inset 0 -1.5px 1.5px rgba(24, 28, 30, 0.22),
+    0 1px 2px rgba(18, 22, 24, 0.18);
+  color: #181B1C;
+  transition: transform 110ms ease;
+}
+
+.rb-mercury-lug:active:not(:disabled) {
+  transform: translateY(0.5px);
+}
+
+/* 5. BRASSED LACQUER — Satin black lacquer keys with worn CuZn37 brass chamfer catchlight */
+.rb-brassed-key {
+  background: linear-gradient(155deg, #2A2825 0%, #1B1A18 60%, #141311 100%);
+  border: 1px solid rgba(196, 152, 74, 0.58);
+  box-shadow:
+    inset 0 1px 0 rgba(232, 192, 114, 0.42),
+    inset 0 -1px 1.5px rgba(0, 0, 0, 0.65),
+    0 1.5px 3px rgba(16, 12, 8, 0.28);
+  color: #F4E9D4;
+  transition: transform 110ms ease, border-color 140ms ease;
+}
+
+.rb-brassed-key:hover:not(:disabled) {
+  border-color: rgba(218, 174, 92, 0.85);
+}
+
+.rb-brassed-key:active:not(:disabled) {
+  transform: translateY(0.5px);
+}
+
+/* 6. TITANIUM & SAPPHIRE — Flush micro-chamfered bead-blasted titanium keys */
+.rb-titanium-key {
+  background: linear-gradient(155deg, #C7C3BA 0%, #AFABA2 58%, #9A968D 100%);
+  border: 1px solid rgba(40, 56, 68, 0.34);
+  box-shadow:
+    inset 0 0.75px 0 rgba(244, 248, 252, 0.76),
+    inset 0 -1px 1.5px rgba(24, 34, 42, 0.24),
+    0 1px 2px rgba(16, 24, 30, 0.16);
+  color: #182026;
+  transition: transform 110ms ease;
+}
+
+.rb-titanium-key:active:not(:disabled) {
+  transform: translateY(0.5px);
+}
+

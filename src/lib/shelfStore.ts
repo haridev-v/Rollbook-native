@@ -8,6 +8,21 @@ import {
   ThemeSpec,
 } from '../types/rollbook';
 import { DEFAULT_THEME, LIGHTWEIGHT_THEME_ID, THEME_PRESETS, detectSlowDevice } from './theme';
+import { getFilmStorageGuidance } from './filmStorage';
+import { TactileEngineMode, TACTILE_ARCHETYPES } from './tactileEngine';
+
+export interface ManualMaterialSettings {
+  chamferFinish: 'glossy' | 'satin' | 'matte';
+  glassMaterial: 'crown' | 'float' | 'flint' | 'sapphire';
+  topFaceReflection: boolean;
+  tiltReflections: boolean;
+  arCoatingEnabled: boolean;
+  archivalPaperEnabled: boolean;
+  fullBleedBase: boolean;
+  tactileEngine: TactileEngineMode;
+  hapticsEnabled: boolean;
+  mechanicalSoundEnabled: boolean;
+}
 
 export interface RollbookState {
   cameras: Camera[];
@@ -17,6 +32,11 @@ export interface RollbookState {
   chemistry: ChemistryBatch[];
   shipments: ShipmentRecord[];
   activeThemeId: string;
+  lastManualThemeId: string;
+  lastManualMaterials: ManualMaterialSettings;
+  equipmentAutoTheme: boolean;
+  activeThemeCameraId?: string;
+  autoMaterialOverrides: boolean;
   customTheme: ThemeSpec;
   chamferFinish: 'glossy' | 'satin' | 'matte';
   glassMaterial: 'crown' | 'float' | 'flint' | 'sapphire';
@@ -25,6 +45,9 @@ export interface RollbookState {
   arCoatingEnabled: boolean;
   archivalPaperEnabled: boolean;
   fullBleedBase: boolean;
+  tactileEngine: TactileEngineMode;
+  hapticsEnabled: boolean;
+  mechanicalSoundEnabled: boolean;
   glassDefaultsVersion?: number;
   snoozedNeeds: string[];
 }
@@ -317,7 +340,10 @@ export function createInitialState(): RollbookState {
         loaded: today,
         fieldNotes: 'Rainy night neon walk.',
       },
-    ],
+    ].map((r) => ({
+      ...r,
+      storageGuidance: getFilmStorageGuidance(r.stock, r.process, r.iso).summary,
+    })),
     nextSerial: 6,
     photos: [],
     chemistry: [
@@ -354,6 +380,22 @@ export function createInitialState(): RollbookState {
       },
     ],
     activeThemeId: detectSlowDevice() ? LIGHTWEIGHT_THEME_ID : DEFAULT_THEME.id,
+    lastManualThemeId: detectSlowDevice() ? LIGHTWEIGHT_THEME_ID : DEFAULT_THEME.id,
+    lastManualMaterials: {
+      chamferFinish: 'glossy',
+      glassMaterial: 'float',
+      topFaceReflection: true,
+      tiltReflections: false,
+      arCoatingEnabled: false,
+      archivalPaperEnabled: true,
+      fullBleedBase: true,
+      tactileEngine: 'auto',
+      hapticsEnabled: true,
+      mechanicalSoundEnabled: false,
+    },
+    equipmentAutoTheme: !detectSlowDevice(),
+    activeThemeCameraId: 'cam_fm2',
+    autoMaterialOverrides: false,
     customTheme: {
       ...DEFAULT_THEME,
       id: 'custom',
@@ -364,10 +406,13 @@ export function createInitialState(): RollbookState {
     glassMaterial: 'float',
     topFaceReflection: true,
     tiltReflections: false,
-    arCoatingEnabled: true,
+    arCoatingEnabled: false,
     archivalPaperEnabled: true,
     fullBleedBase: true,
-    glassDefaultsVersion: 4,
+    tactileEngine: 'auto',
+    hapticsEnabled: true,
+    mechanicalSoundEnabled: false,
+    glassDefaultsVersion: 6,
     snoozedNeeds: [],
   };
 }
@@ -378,46 +423,144 @@ export function loadState(): RollbookState {
     if (!raw) return createInitialState();
     const parsed = JSON.parse(raw) as Partial<RollbookState>;
     const base = createInitialState();
-    const migratedDefaults = parsed.glassDefaultsVersion === 4;
+    const migratedDefaults = (parsed.glassDefaultsVersion ?? 0) >= 4;
+    const migratedArDefault = (parsed.glassDefaultsVersion ?? 0) >= 5;
+    const rawThemeId = parsed.activeThemeId || DEFAULT_THEME.id;
+    const matchedPreset = THEME_PRESETS.find((t) => t.id === rawThemeId);
+    const resolvedThemeId = rawThemeId === 'custom' || matchedPreset ? rawThemeId : DEFAULT_THEME.id;
+    const activePreset = THEME_PRESETS.find((t) => t.id === resolvedThemeId);
+    const rawLastManualId = parsed.lastManualThemeId || resolvedThemeId;
+    const resolvedLastManualId =
+      rawLastManualId === 'custom' || THEME_PRESETS.some((t) => t.id === rawLastManualId)
+        ? rawLastManualId
+        : resolvedThemeId;
+    const resolvedChamfer: 'glossy' | 'satin' | 'matte' =
+      migratedDefaults &&
+      (parsed.chamferFinish === 'glossy' ||
+        parsed.chamferFinish === 'satin' ||
+        parsed.chamferFinish === 'matte')
+        ? parsed.chamferFinish
+        : (activePreset?.defaultChamfer ?? 'glossy');
+    const resolvedGlass: 'crown' | 'float' | 'flint' | 'sapphire' =
+      migratedDefaults &&
+      (parsed.glassMaterial === 'crown' ||
+        parsed.glassMaterial === 'float' ||
+        parsed.glassMaterial === 'flint' ||
+        parsed.glassMaterial === 'sapphire')
+        ? parsed.glassMaterial
+        : (activePreset?.defaultGlass ?? 'float');
+    const resolvedTopFace =
+      migratedDefaults && typeof parsed.topFaceReflection === 'boolean'
+        ? parsed.topFaceReflection
+        : true;
+    const resolvedTilt =
+      typeof parsed.tiltReflections === 'boolean' ? parsed.tiltReflections : false;
+    const resolvedAr =
+      migratedArDefault && typeof parsed.arCoatingEnabled === 'boolean'
+        ? parsed.arCoatingEnabled
+        : (activePreset?.defaultArCoating ?? false);
+    const resolvedPaper =
+      typeof parsed.archivalPaperEnabled === 'boolean' ? parsed.archivalPaperEnabled : true;
+    const resolvedFullBleed =
+      typeof parsed.fullBleedBase === 'boolean' ? parsed.fullBleedBase : true;
+    const isValidTactile = (v: unknown): v is TactileEngineMode =>
+      v === 'auto' || (typeof v === 'string' && v in TACTILE_ARCHETYPES);
+    const resolvedTactile: TactileEngineMode = isValidTactile(parsed.tactileEngine)
+      ? parsed.tactileEngine
+      : 'auto';
+    const resolvedHaptics =
+      typeof parsed.hapticsEnabled === 'boolean' ? parsed.hapticsEnabled : true;
+    const resolvedSound =
+      typeof parsed.mechanicalSoundEnabled === 'boolean' ? parsed.mechanicalSoundEnabled : false;
+
+    const rawSavedMat = parsed.lastManualMaterials;
+    const resolvedLastManualMaterials: ManualMaterialSettings = {
+      chamferFinish:
+        rawSavedMat?.chamferFinish === 'glossy' ||
+        rawSavedMat?.chamferFinish === 'satin' ||
+        rawSavedMat?.chamferFinish === 'matte'
+          ? rawSavedMat.chamferFinish
+          : resolvedChamfer,
+      glassMaterial:
+        rawSavedMat?.glassMaterial === 'crown' ||
+        rawSavedMat?.glassMaterial === 'float' ||
+        rawSavedMat?.glassMaterial === 'flint' ||
+        rawSavedMat?.glassMaterial === 'sapphire'
+          ? rawSavedMat.glassMaterial
+          : resolvedGlass,
+      topFaceReflection:
+        typeof rawSavedMat?.topFaceReflection === 'boolean'
+          ? rawSavedMat.topFaceReflection
+          : resolvedTopFace,
+      tiltReflections:
+        typeof rawSavedMat?.tiltReflections === 'boolean'
+          ? rawSavedMat.tiltReflections
+          : resolvedTilt,
+      arCoatingEnabled:
+        typeof rawSavedMat?.arCoatingEnabled === 'boolean'
+          ? rawSavedMat.arCoatingEnabled
+          : resolvedAr,
+      archivalPaperEnabled:
+        typeof rawSavedMat?.archivalPaperEnabled === 'boolean'
+          ? rawSavedMat.archivalPaperEnabled
+          : resolvedPaper,
+      fullBleedBase:
+        typeof rawSavedMat?.fullBleedBase === 'boolean'
+          ? rawSavedMat.fullBleedBase
+          : resolvedFullBleed,
+      tactileEngine: isValidTactile(rawSavedMat?.tactileEngine)
+        ? rawSavedMat.tactileEngine
+        : resolvedTactile,
+      hapticsEnabled:
+        typeof rawSavedMat?.hapticsEnabled === 'boolean'
+          ? rawSavedMat.hapticsEnabled
+          : resolvedHaptics,
+      mechanicalSoundEnabled:
+        typeof rawSavedMat?.mechanicalSoundEnabled === 'boolean'
+          ? rawSavedMat.mechanicalSoundEnabled
+          : resolvedSound,
+    };
+
     return {
       ...base,
       ...parsed,
       cameras: Array.isArray(parsed.cameras) ? parsed.cameras : base.cameras,
-      rolls: Array.isArray(parsed.rolls) ? parsed.rolls : base.rolls,
+      rolls: Array.isArray(parsed.rolls)
+        ? parsed.rolls.map((r) => ({
+            ...r,
+            storageGuidance:
+              r.storageGuidance || getFilmStorageGuidance(r.stock, r.process, r.iso).summary,
+          }))
+        : base.rolls,
       photos: Array.isArray(parsed.photos) ? parsed.photos : base.photos,
       chemistry: Array.isArray(parsed.chemistry) ? parsed.chemistry : base.chemistry,
       shipments: Array.isArray(parsed.shipments) ? parsed.shipments : base.shipments,
       snoozedNeeds: Array.isArray(parsed.snoozedNeeds) ? parsed.snoozedNeeds : [],
-      activeThemeId: parsed.activeThemeId || DEFAULT_THEME.id,
+      activeThemeId: resolvedThemeId,
+      lastManualThemeId: resolvedLastManualId,
+      lastManualMaterials: resolvedLastManualMaterials,
+      equipmentAutoTheme:
+        typeof parsed.equipmentAutoTheme === 'boolean'
+          ? parsed.equipmentAutoTheme
+          : !detectSlowDevice() && resolvedThemeId !== LIGHTWEIGHT_THEME_ID,
+      activeThemeCameraId:
+        typeof parsed.activeThemeCameraId === 'string'
+          ? parsed.activeThemeCameraId
+          : undefined,
+      autoMaterialOverrides:
+        typeof parsed.autoMaterialOverrides === 'boolean' ? parsed.autoMaterialOverrides : false,
       customTheme: parsed.customTheme || base.customTheme,
-      chamferFinish:
-        migratedDefaults &&
-        (parsed.chamferFinish === 'glossy' ||
-          parsed.chamferFinish === 'satin' ||
-          parsed.chamferFinish === 'matte')
-          ? parsed.chamferFinish
-          : 'glossy',
-      glassMaterial:
-        migratedDefaults &&
-        (parsed.glassMaterial === 'crown' ||
-          parsed.glassMaterial === 'float' ||
-          parsed.glassMaterial === 'flint' ||
-          parsed.glassMaterial === 'sapphire')
-          ? parsed.glassMaterial
-          : 'float',
-      topFaceReflection:
-        migratedDefaults && typeof parsed.topFaceReflection === 'boolean'
-          ? parsed.topFaceReflection
-          : true,
-      tiltReflections:
-        typeof parsed.tiltReflections === 'boolean' ? parsed.tiltReflections : false,
-      arCoatingEnabled:
-        typeof parsed.arCoatingEnabled === 'boolean' ? parsed.arCoatingEnabled : true,
-      archivalPaperEnabled:
-        typeof parsed.archivalPaperEnabled === 'boolean' ? parsed.archivalPaperEnabled : true,
-      fullBleedBase:
-        typeof parsed.fullBleedBase === 'boolean' ? parsed.fullBleedBase : true,
-      glassDefaultsVersion: 4,
+      chamferFinish: resolvedChamfer,
+      glassMaterial: resolvedGlass,
+      topFaceReflection: resolvedTopFace,
+      tiltReflections: resolvedTilt,
+      arCoatingEnabled: resolvedAr,
+      archivalPaperEnabled: resolvedPaper,
+      fullBleedBase: resolvedFullBleed,
+      tactileEngine: resolvedTactile,
+      hapticsEnabled: resolvedHaptics,
+      mechanicalSoundEnabled: resolvedSound,
+      glassDefaultsVersion: 6,
       nextSerial: typeof parsed.nextSerial === 'number' ? parsed.nextSerial : base.nextSerial,
     };
   } catch {

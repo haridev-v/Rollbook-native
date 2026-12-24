@@ -99,7 +99,13 @@ export const FieldGuideModal: React.FC<FieldGuideModalProps> = ({
         </div>
 
         {/* Search */}
-        <div className="px-5 py-3 border-b bg-white/60" style={{ borderColor: 'var(--rb-border)' }}>
+        <div
+          className="px-5 py-3 border-b"
+          style={{
+            backgroundColor: 'var(--rb-surface-recessed)',
+            borderColor: 'var(--rb-border)',
+          }}
+        >
           <div className="relative">
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 opacity-50" />
             <input
@@ -111,8 +117,7 @@ export const FieldGuideModal: React.FC<FieldGuideModalProps> = ({
                   ? 'Search exposure, Sunny 16, zone system, lenses, metering...'
                   : 'Search film stock, B&W, C-41, latitude, look...'
               }
-              className="w-full pl-9 pr-3 py-2 rounded-xl text-sm border bg-white focus:outline-none"
-              style={{ borderColor: 'var(--rb-border)' }}
+              className="rb-input w-full pl-9 pr-3 py-2 rounded-xl text-sm"
             />
           </div>
         </div>
@@ -143,7 +148,10 @@ export const FieldGuideModal: React.FC<FieldGuideModalProps> = ({
             </div>
 
             {/* Article Reader */}
-            <div className="md:col-span-8 overflow-y-auto p-5 sm:p-7 space-y-4 bg-white/70">
+            <div
+              className="md:col-span-8 overflow-y-auto p-5 sm:p-7 space-y-4"
+              style={{ backgroundColor: 'var(--rb-surface)' }}
+            >
               {activeArticle ? (
                 <>
                   <h3 className="font-serif-rollbook text-2xl sm:text-3xl leading-tight">
@@ -157,8 +165,11 @@ export const FieldGuideModal: React.FC<FieldGuideModalProps> = ({
                         return (
                           <figure
                             key={idx}
-                            className="my-4 rounded-xl overflow-hidden border bg-white p-3 space-y-2"
-                            style={{ borderColor: 'var(--rb-border)' }}
+                            className="my-4 rounded-xl overflow-hidden border p-3 space-y-2"
+                            style={{
+                              backgroundColor: 'var(--rb-paper)',
+                              borderColor: 'var(--rb-border)',
+                            }}
                           >
                             <img
                               src={`/assets/${srcPath}`}
@@ -191,9 +202,10 @@ export const FieldGuideModal: React.FC<FieldGuideModalProps> = ({
                         return (
                           <blockquote
                             key={idx}
-                            className="border-l-4 pl-4 py-1 italic text-base font-serif-rollbook"
+                            className="rounded-xl px-4 py-3 border italic text-base font-serif-rollbook"
                             style={{
-                              borderColor: 'var(--rb-accent)',
+                              backgroundColor: 'var(--rb-accent-soft)',
+                              borderColor: 'var(--rb-border)',
                               color: 'var(--rb-ink)',
                             }}
                           >

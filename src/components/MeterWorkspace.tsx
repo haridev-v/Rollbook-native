@@ -15,13 +15,23 @@ import {
   targetEv,
 } from '../lib/exposureMath';
 import { findFilmProfile } from '../lib/catalog';
+import { TactileTuning, triggerTactileFeedback } from '../lib/tactileEngine';
 
 interface MeterWorkspaceProps {
   seed: MeterSeed | null;
   catalog: CatalogBundle;
+  tactileTuning: TactileTuning;
+  hapticsEnabled: boolean;
+  mechanicalSoundEnabled: boolean;
 }
 
-export const MeterWorkspace: React.FC<MeterWorkspaceProps> = ({ seed, catalog }) => {
+export const MeterWorkspace: React.FC<MeterWorkspaceProps> = ({
+  seed,
+  catalog,
+  tactileTuning,
+  hapticsEnabled,
+  mechanicalSoundEnabled,
+}) => {
   const [ev100, setEv100] = useState<number>(13.0);
   const [ei, setEi] = useState<number>(seed?.ei || 400);
   const [compThirds, setCompThirds] = useState<number>(0);
@@ -31,6 +41,15 @@ export const MeterWorkspace: React.FC<MeterWorkspaceProps> = ({ seed, catalog })
   const [cameraActive, setCameraActive] = useState<boolean>(false);
   const [cameraError, setCameraError] = useState<string>('');
   const [meteringHeld, setMeteringHeld] = useState<boolean>(false);
+  const [detentTick, setDetentTick] = useState<number>(0);
+
+  const fireDetent = () => {
+    setDetentTick((n) => n + 1);
+    triggerTactileFeedback(tactileTuning, 'detent', {
+      hapticsEnabled,
+      soundEnabled: mechanicalSoundEnabled,
+    });
+  };
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -163,10 +182,11 @@ export const MeterWorkspace: React.FC<MeterWorkspaceProps> = ({ seed, catalog })
 
       {/* Primary Exposure Readout */}
       <div
-        className="rounded-2xl p-5 sm:p-6 text-white shadow-lg relative overflow-hidden"
+        className="rounded-2xl p-5 sm:p-6 text-white shadow-lg relative overflow-hidden border"
         style={{
           background:
-            'linear-gradient(145deg, #1B1F21 0%, color-mix(in srgb, var(--rb-dock) 45%, #16181A) 100%)',
+            'linear-gradient(145deg, var(--rb-instrument-top) 0%, var(--rb-instrument-bottom) 100%)',
+          borderColor: 'rgba(255, 255, 255, 0.08)',
         }}
       >
         {cameraActive && (
@@ -189,7 +209,7 @@ export const MeterWorkspace: React.FC<MeterWorkspaceProps> = ({ seed, catalog })
         <div className="grid grid-cols-3 gap-4 items-end">
           <div>
             <div className="text-[11px] uppercase tracking-widest text-white/60">Aperture</div>
-            <div className="rb-stat-num text-3xl sm:text-4xl mt-1">
+            <div key={`ap_${detentTick}`} className="rb-stat-num rb-detent-tick text-3xl sm:text-4xl mt-1">
               {formatAperture(priority === 'aperture' ? selectedAperture : nearestAp)}
             </div>
             <div className="text-[11px] font-normal text-white/60 mt-0.5 tabular-nums">
@@ -199,7 +219,7 @@ export const MeterWorkspace: React.FC<MeterWorkspaceProps> = ({ seed, catalog })
 
           <div>
             <div className="text-[11px] uppercase tracking-widest text-white/60">Shutter</div>
-            <div className="rb-stat-num text-3xl sm:text-4xl mt-1">
+            <div key={`sh_${detentTick}`} className="rb-stat-num rb-detent-tick text-3xl sm:text-4xl mt-1">
               {formatShutter(priority === 'shutter' ? selectedShutter : nearestShutter)}
             </div>
             <div className="text-[11px] font-normal text-white/60 mt-0.5 tabular-nums">
@@ -231,19 +251,19 @@ export const MeterWorkspace: React.FC<MeterWorkspaceProps> = ({ seed, catalog })
         <div className="rb-card rounded-2xl p-4 sm:p-5 space-y-4">
           {/* Priority Toggle */}
           <div className="flex items-center justify-between gap-3">
-            <span className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--rb-ink-muted)' }}>
+            <span className="text-xs font-semibold" style={{ color: 'var(--rb-ink-muted)' }}>
               Priority Mode
             </span>
-            <div
-              className="inline-flex rounded-xl p-1 border"
-              style={{ backgroundColor: 'var(--rb-paper)', borderColor: 'var(--rb-border)' }}
-            >
+            <div className="rb-well inline-flex rounded-xl p-1">
               {(['aperture', 'shutter'] as const).map((m) => (
                 <button
                   key={m}
                   type="button"
-                  onClick={() => setPriority(m)}
-                  className="px-3 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer"
+                  onClick={() => {
+                    if (priority !== m) fireDetent();
+                    setPriority(m);
+                  }}
+                  className="rb-engraved-control px-3 py-1 rounded-lg text-xs font-bold cursor-pointer"
                   style={{
                     backgroundColor: priority === m ? 'var(--rb-accent)' : 'transparent',
                     color: priority === m ? '#FFFFFF' : 'var(--rb-ink-muted)',
@@ -269,7 +289,11 @@ export const MeterWorkspace: React.FC<MeterWorkspaceProps> = ({ seed, catalog })
               max={17}
               step={0.33}
               value={ev100}
-              onChange={(e) => setEv100(parseFloat(e.target.value))}
+              onChange={(e) => {
+                const next = parseFloat(e.target.value);
+                if (Math.abs(next - ev100) >= 0.15) fireDetent();
+                setEv100(next);
+              }}
               className="w-full accent-[var(--rb-accent)] cursor-pointer"
             />
           </div>
@@ -285,8 +309,11 @@ export const MeterWorkspace: React.FC<MeterWorkspaceProps> = ({ seed, catalog })
                 <button
                   key={val}
                   type="button"
-                  onClick={() => setEi(val)}
-                  className="px-2.5 py-1 rounded-lg text-xs font-bold tabular-nums border cursor-pointer"
+                  onClick={() => {
+                    fireDetent();
+                    setEi(val);
+                  }}
+                  className="rb-engraved-control px-2.5 py-1 rounded-lg text-xs font-bold tabular-nums border cursor-pointer"
                   style={{
                     backgroundColor: ei === val ? 'var(--rb-accent)' : 'var(--rb-paper)',
                     color: ei === val ? '#FFFFFF' : 'var(--rb-ink)',
@@ -315,7 +342,11 @@ export const MeterWorkspace: React.FC<MeterWorkspaceProps> = ({ seed, catalog })
               max={9}
               step={1}
               value={compThirds}
-              onChange={(e) => setCompThirds(parseInt(e.target.value, 10))}
+              onChange={(e) => {
+                const next = parseInt(e.target.value, 10);
+                if (next !== compThirds) fireDetent();
+                setCompThirds(next);
+              }}
               className="w-full accent-[var(--rb-highlight)] cursor-pointer"
             />
           </div>
@@ -329,8 +360,11 @@ export const MeterWorkspace: React.FC<MeterWorkspaceProps> = ({ seed, catalog })
                   <button
                     key={f}
                     type="button"
-                    onClick={() => setSelectedAperture(f)}
-                    className="px-2.5 py-1 rounded-lg text-xs font-bold tabular-nums border cursor-pointer"
+                    onClick={() => {
+                      fireDetent();
+                      setSelectedAperture(f);
+                    }}
+                    className="rb-engraved-control px-2.5 py-1 rounded-lg text-xs font-bold tabular-nums border cursor-pointer"
                     style={{
                       backgroundColor: selectedAperture === f ? 'var(--rb-highlight)' : 'var(--rb-paper)',
                       color: selectedAperture === f ? '#FFFFFF' : 'var(--rb-ink)',
@@ -350,8 +384,11 @@ export const MeterWorkspace: React.FC<MeterWorkspaceProps> = ({ seed, catalog })
                   <button
                     key={s}
                     type="button"
-                    onClick={() => setSelectedShutter(s)}
-                    className="px-2.5 py-1 rounded-lg text-xs font-bold tabular-nums border cursor-pointer"
+                    onClick={() => {
+                      fireDetent();
+                      setSelectedShutter(s);
+                    }}
+                    className="rb-engraved-control px-2.5 py-1 rounded-lg text-xs font-bold tabular-nums border cursor-pointer"
                     style={{
                       backgroundColor: selectedShutter === s ? 'var(--rb-highlight)' : 'var(--rb-paper)',
                       color: selectedShutter === s ? '#FFFFFF' : 'var(--rb-ink)',
@@ -377,8 +414,11 @@ export const MeterWorkspace: React.FC<MeterWorkspaceProps> = ({ seed, catalog })
                 <button
                   key={scene.label}
                   type="button"
-                  onClick={() => setEv100(scene.ev100)}
-                  className="text-left p-2.5 rounded-xl border transition-colors hover:bg-black/[0.03] cursor-pointer"
+                  onClick={() => {
+                    fireDetent();
+                    setEv100(scene.ev100);
+                  }}
+                  className="rb-engraved-control text-left p-2.5 rounded-xl border hover:bg-black/[0.03] cursor-pointer"
                   style={{
                     borderColor:
                       Math.abs(ev100 - scene.ev100) < 0.4 ? 'var(--rb-accent)' : 'var(--rb-border)',
@@ -427,10 +467,11 @@ export const MeterWorkspace: React.FC<MeterWorkspaceProps> = ({ seed, catalog })
               key={pair.aperture}
               type="button"
               onClick={() => {
+                fireDetent();
                 setPriority('aperture');
                 setSelectedAperture(pair.aperture);
               }}
-              className="rounded-xl p-2 text-center border transition-colors cursor-pointer"
+              className="rb-engraved-control rounded-xl p-2 text-center border cursor-pointer"
               style={{
                 backgroundColor:
                   priority === 'aperture' && selectedAperture === pair.aperture
