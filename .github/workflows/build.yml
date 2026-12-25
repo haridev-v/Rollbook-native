@@ -1,5 +1,4 @@
-# Builds latest Rollbook-Native-*.zip (current: Rollbook-Native-3.0.33-rc8.28.zip)
-name: Build Rollbook Native
+name: Build Latest Zip APK
 
 on:
   push:
@@ -14,10 +13,28 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      - name: Extract latest source
+      - name: Extract latest zip from latest commit
         run: |
-          ZIP=$(ls -1v Rollbook-*.zip | tail -1)
+          # Check the latest commit first (any *.zip, no name filter)
+          ZIP=$(git diff-tree --no-commit-id --name-only -r --diff-filter=AM HEAD -- '*.zip' | head -n 1)
+
+          # Fallback for manual runs or commits that didn't modify a zip: newest zip by git commit time
+          if [ -z "$ZIP" ] || [ ! -f "$ZIP" ]; then
+            ZIP=$(git ls-files '*.zip' | while read -r f; do
+              echo "$(git log -1 --format=%ct -- "$f") $f"
+            done | sort -rn | head -n 1 | cut -d' ' -f2-)
+          fi
+
+          if [ -z "$ZIP" ] || [ ! -f "$ZIP" ]; then
+            echo "ERROR: No .zip file found in repository."
+            exit 1
+          fi
+
+          echo "Using archive: $ZIP"
+          rm -rf source
           unzip -q "$ZIP" -d source
 
       - uses: actions/setup-java@v4
@@ -55,20 +72,41 @@ jobs:
       - name: Build APK
         run: |
           PROJECT=$(find source -name 'settings.gradle.kts' -print -quit)
+          test -n "$PROJECT"
           cd "$(dirname "$PROJECT")"
+
           python3 - <<'PY'
           from pathlib import Path
           import re
-          p = Path("app/build.gradle.kts")
-          s = p.read_text()
-          if "compileOptions" in s:
-              s = re.sub(r'(sourceCompatibility|targetCompatibility)\s*=\s*JavaVersion\.VERSION_\w+', r'\1 = JavaVersion.VERSION_17', s)
+
+          # Ensure google() is present for Android Gradle Plugin resolution
+          sp = Path("settings.gradle.kts")
+          ss = sp.read_text()
+          if "pluginManagement" not in ss:
+              header = """pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          """
+              sp.write_text(header + ss)
+          elif "google()" not in ss.split("dependencyResolutionManagement")[0]:
+              sp.write_text(ss.replace("repositories {", "repositories {\n        google()", 1))
+
+          # Enforce Java 17 compileOptions
+          bp = Path("app/build.gradle.kts")
+          bs = bp.read_text()
+          if "compileOptions" in bs:
+              bs = re.sub(r'(sourceCompatibility|targetCompatibility)\s*=\s*JavaVersion\.VERSION_\w+', r'\1 = JavaVersion.VERSION_17', bs)
           else:
-              s, n = re.subn(r'\bandroid\s*\{', 'android {\n    compileOptions {\n        sourceCompatibility = JavaVersion.VERSION_17\n        targetCompatibility = JavaVersion.VERSION_17\n    }', s, count=1)
+              bs, n = re.subn(r'\bandroid\s*\{', 'android {\n    compileOptions {\n        sourceCompatibility = JavaVersion.VERSION_17\n        targetCompatibility = JavaVersion.VERSION_17\n    }', bs, count=1)
               assert n == 1
-          p.write_text(s)
+          bp.write_text(bs)
           PY
-          gradle assembleDebug
+
+          gradle assembleDebug --no-daemon
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
