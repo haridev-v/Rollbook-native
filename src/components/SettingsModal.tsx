@@ -63,6 +63,7 @@ interface SettingsModalProps {
   onImportBackup: (jsonText: string) => void;
   onResetDemoData: () => void;
   onOpenFieldGuide: () => void;
+  onReplayThoughtGuide?: () => void;
   onClose: () => void;
 }
 
@@ -102,6 +103,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onImportBackup,
   onResetDemoData,
   onOpenFieldGuide,
+  onReplayThoughtGuide,
   onClose,
 }) => {
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -764,6 +766,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               >
                 <BookOpen className="w-3.5 h-3.5" /> Open Field Guide & Stock Reference
               </button>
+              {onReplayThoughtGuide && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onReplayThoughtGuide();
+                    onClose();
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border hover:bg-black/5 cursor-pointer"
+                  style={{ borderColor: 'var(--rb-border)' }}
+                >
+                  <RotateCcw className="w-3.5 h-3.5" /> Replay first-use guide
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onExportBackup}

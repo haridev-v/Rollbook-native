@@ -61,6 +61,7 @@ import { SettingsModal } from './components/SettingsModal';
 import { AddCameraModal, AddRollModal, LoadFilmModal } from './components/EquipmentModals';
 import { DockGlass, DockNavItem } from './components/DockGlass';
 import { HeaderGlass } from './components/HeaderGlass';
+import { ThoughtGuideOverlay, resetAllThoughtGuides } from './components/ThoughtGuideOverlay';
 import { resolveMaterialComposition } from './lib/materialLibrary';
 import { applyMaterialGeometryToDocument } from './lib/materialEvaluator';
 
@@ -97,6 +98,7 @@ export default function App() {
   const [addCameraMode, setAddCameraMode] = useState<boolean | null>(null);
   const [addRollOpen, setAddRollOpen] = useState(false);
   const [loadTargetCamera, setLoadTargetCamera] = useState<Camera | null>(null);
+  const [thoughtGuideRevision, setThoughtGuideRevision] = useState(0);
   const [toast, setToast] = useState<string>('');
 
   // Photo import ref
@@ -745,6 +747,7 @@ export default function App() {
 
             <button
               type="button"
+              data-guide-anchor="header_quick_add"
               onClick={() => {
                 if (activeTab === 'rolls') setAddRollOpen(true);
                 else setAddCameraMode(todayMode === 'digital');
@@ -776,7 +779,7 @@ export default function App() {
               borderColor: 'color-mix(in srgb, currentColor 18%, transparent)',
             }}
           >
-            <div className="px-2 sm:px-3.5 flex items-center gap-6 h-10">
+            <div className="px-2 sm:px-3.5 flex items-center gap-6 h-10" data-guide-anchor="header_subrail">
               {subRail.map((item) => (
                 <button
                   key={item.id}
@@ -803,7 +806,10 @@ export default function App() {
       </HeaderGlass>
 
       {/* Main Workspace */}
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-5 pb-28">
+      <main
+        data-guide-anchor="workspace_main"
+        className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-5 pb-28"
+      >
         {activeTab === 'today' && (
           <TodayWorkspace
             mode={todayMode}
@@ -990,6 +996,19 @@ export default function App() {
           {toast}
         </div>
       )}
+
+      {/* Contextual First-Use Thought Box Guide */}
+      <ThoughtGuideOverlay
+        activeTab={activeTab}
+        blocked={
+          guideOpen ||
+          settingsOpen ||
+          addCameraMode !== null ||
+          addRollOpen ||
+          loadTargetCamera !== null
+        }
+        revision={thoughtGuideRevision}
+      />
 
       {/* Modals */}
       {guideOpen && (
@@ -1245,6 +1264,11 @@ export default function App() {
           onOpenFieldGuide={() => {
             setGuideArticle(null);
             setGuideOpen(true);
+          }}
+          onReplayThoughtGuide={() => {
+            resetAllThoughtGuides();
+            setThoughtGuideRevision((r) => r + 1);
+            notify('First-use thought guides reset');
           }}
           onClose={() => setSettingsOpen(false)}
         />
