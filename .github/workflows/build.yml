@@ -17,7 +17,7 @@ jobs:
 
       - name: Extract latest source
         run: |
-          ZIP=$(ls -1v Rollbook-Native-*.zip | tail -1)
+          ZIP=$(ls -1v Rollbook-*.zip | tail -1)
           unzip -q "$ZIP" -d source
 
       - uses: actions/setup-java@v4
