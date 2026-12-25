@@ -36,12 +36,12 @@ import {
 import { filmInCamera, isCompatible, isRollAvailable, PhotoNeed } from '../lib/shelfStore';
 import { CameraMaterialComposition } from '../lib/materialLibrary';
 import { ENGRAVED_TITLE_STYLE, MachinedDeckCard } from './MachinedDeckCard';
+import { ReflectiveLcdWindow } from './ReflectiveLcdWindow';
 import { ButtonKnurlLayer } from '../lib/buttonMaterialGl';
 import {
   CameraPlateShape,
   HardwareShutterButton,
   ShutterButtonModel,
-  cameraHasTopLcdDisplay,
   resolveCameraPlateShape,
   resolveShutterButtonModel,
 } from './HardwareShutterButton';
@@ -1134,251 +1134,233 @@ export const TodayWorkspace: React.FC<TodayWorkspaceProps> = ({
     const gripModel = resolveShutterButtonModel(camera.name, camera.digital);
     const plateShape = resolveCameraPlateShape(camera.name, camera.digital);
     const hasGrip = gripModel !== 'leica_vintage';
-    const showSlrGlassDisplay = cameraHasTopLcdDisplay(camera.name, camera.digital);
-    const hasLeftPrismStep =
-      plateShape === 'canon_eos_50e' ||
-      plateShape === 'canon_eos_pro' ||
-      plateShape === 'nikon_modern_slr';
     const compatibleAvailableCount = rolls.filter(
       (r) => isRollAvailable(r) && isCompatible(r, camera),
     ).length;
 
+    const windowOuterRadius =
+      plateShape === 'leica_stadium' || plateShape === 'compact_capsule'
+        ? 'rounded-[15px]'
+        : plateShape === 'medium_format_box'
+          ? 'rounded-[10px]'
+          : 'rounded-[12px]';
+    const windowInnerRadius =
+      plateShape === 'leica_stadium' || plateShape === 'compact_capsule'
+        ? 'rounded-[12.5px]'
+        : plateShape === 'medium_format_box'
+          ? 'rounded-[8px]'
+          : 'rounded-[9.5px]';
+
+    const handleShutterClick = () => {
+      const isCurrentCamera =
+        !onUseCameraTheme || (equipmentAutoTheme && activeThemeCameraId === camera.id);
+      if (!isCurrentCamera) {
+        setSwitchPromptCamera(camera);
+        return;
+      }
+      triggerTactileFeedback(tactileTuning, 'advance', {
+        hapticsEnabled,
+        soundEnabled: mechanicalSoundEnabled,
+      });
+      if (!camera.digital && loadedRoll && loadedRoll.count < loadedRoll.total) {
+        onStepFrame(loadedRoll.id, 1);
+      }
+    };
+
+    const shutterAriaLabel = camera.digital
+      ? `Shutter release on ${camera.name}`
+      : loadedRoll
+        ? `Release shutter on ${camera.name} (frame ${loadedRoll.count + 1} of ${loadedRoll.total})`
+        : `Release shutter on ${camera.name}`;
+
+    const shutterTitle = camera.digital
+      ? `${camera.name} shutter release`
+      : loadedRoll
+        ? loadedRoll.count >= loadedRoll.total
+          ? 'Shutter release (roll complete)'
+          : 'Release shutter (+1 frame)'
+        : `${camera.name} shutter release`;
+
     return (
-      <div className={`relative px-6 sm:px-7 ${hasGrip ? (hasLeftPrismStep ? 'pt-[22px] pb-[18px] min-h-[182px]' : 'pt-4 pb-[18px] min-h-[180px]') : 'py-4 min-h-[168px]'} flex flex-col justify-between gap-2 h-full`}>
-        {/* Modern cameras: monolithic billet grip arch milled inside MachinedDeckCard + compact hit-target overlay;
-            Vintage cameras: photorealistic mirror-chrome shutter button & adjacent live exposure dial */}
-        <HardwareShutterButton
-          cameraName={camera.name}
-          isDigital={camera.digital}
-          frameCount={!camera.digital ? loadedRoll?.count : undefined}
-          guideAnchorId="today_shutter"
-          widthPx={110}
-          heightPx={46}
-          onPressChange={(isDown) =>
-            setPressedShutterCamId((prev) => (isDown ? camera.id : prev === camera.id ? null : prev))
-          }
-          className={hasGrip ? 'absolute top-0 right-0 z-20' : 'absolute top-[12px] right-[16px] z-20'}
-          onClick={() => {
-            const isCurrentCamera =
-              !onUseCameraTheme || (equipmentAutoTheme && activeThemeCameraId === camera.id);
-            if (!isCurrentCamera) {
-              setSwitchPromptCamera(camera);
-              return;
+      <div className="relative px-6 sm:px-7 py-3.5 min-h-[176px] flex flex-col justify-between gap-2.5 h-full">
+        {/* Modern cameras: transparent hit-target aligned 1:1 over the CNC-machined round shutter milled into the right metal chassis */}
+        {hasGrip && (
+          <HardwareShutterButton
+            cameraName={camera.name}
+            isDigital={camera.digital}
+            frameCount={!camera.digital ? loadedRoll?.count : undefined}
+            guideAnchorId="today_shutter"
+            widthPx={92}
+            heightPx={38}
+            onPressChange={(isDown) =>
+              setPressedShutterCamId((prev) => (isDown ? camera.id : prev === camera.id ? null : prev))
             }
-            triggerTactileFeedback(tactileTuning, 'advance', {
-              hapticsEnabled,
-              soundEnabled: mechanicalSoundEnabled,
-            });
-            if (!camera.digital && loadedRoll && loadedRoll.count < loadedRoll.total) {
-              onStepFrame(loadedRoll.id, 1);
-            }
-          }}
-          ariaLabel={
-            camera.digital
-              ? `Shutter release on ${camera.name}`
-              : loadedRoll
-                ? `Release shutter on ${camera.name} (frame ${loadedRoll.count + 1} of ${loadedRoll.total})`
-                : `Release shutter on ${camera.name}`
-          }
-          title={
-            camera.digital
-              ? `${camera.name} shutter release`
-              : loadedRoll
-                ? loadedRoll.count >= loadedRoll.total
-                  ? 'Shutter release (roll complete)'
-                  : 'Release shutter (+1 frame)'
-                : `${camera.name} shutter release`
-          }
-        />
+            className="absolute top-[5px] right-0 z-20"
+            onClick={handleShutterClick}
+            ariaLabel={shutterAriaLabel}
+            title={shutterTitle}
+          />
+        )}
 
-        <div className="flex items-stretch justify-between gap-2">
-          <div className="min-w-0 flex-1 flex flex-col justify-between gap-2">
-            <div className={`space-y-0.5 min-w-0 pt-0.5 ${hasGrip ? 'pr-7 sm:pr-8' : 'pr-1'}`}>
-              <div className="text-[11px] font-normal text-[#2B3130] tabular-nums">
-                {camera.format}
-                {camera.lensKit.length > 1 ? ` · ${camera.lensKit.length} lenses` : ''}
-              </div>
-              <h3
-                className="rb-item-name text-lg leading-snug truncate"
-                style={ENGRAVED_TITLE_STYLE}
-              >
-                {camera.name}
-              </h3>
-              <p className="text-[11px] font-normal text-[#2B3130] truncate">
-                {camera.lens || 'Body only'}
-              </p>
-            </div>
+        {/* TOP INSTRUMENT ZONE: Identical geometry for all bodies — physically modeled reflective TN LCD on modern SLRs, engraved lettering directly on metal for vintage cameras */}
+        <div className="flex items-stretch gap-2.5 sm:gap-3 flex-1 min-h-0">
+          {hasGrip ? (
+            <ReflectiveLcdWindow
+              plateShape={plateShape}
+              cameraName={camera.name}
+              outerRadiusClass={windowOuterRadius}
+              innerRadiusClass={windowInnerRadius}
+            >
+              <div className="w-full h-full flex items-center justify-between gap-2 pr-4">
+                <div className="min-w-0 flex-1 flex flex-col justify-between gap-0.5">
+                  <div className="text-[10.5px] font-medium text-[#222B26] truncate tabular-nums">
+                    {camera.format}
+                    {camera.lensKit.length > 1 ? ` · ${camera.lensKit.length} lenses` : ''}
+                  </div>
+                  <h3 className="rb-item-name text-[16px] sm:text-[17px] font-bold leading-snug tracking-[-0.015em] text-[#141B17] truncate">
+                    {camera.name}
+                  </h3>
+                  <p className="text-[11px] font-medium text-[#232D28] truncate">
+                    {camera.lens || 'Body only'}
+                  </p>
+                  {!camera.digital && (
+                    <div className="text-[10.5px] font-medium text-[#1E2722] truncate tabular-nums pt-0.5">
+                      {loadedRoll
+                        ? `${loadedRoll.stock} · EI ${loadedRoll.ei} · ${loadedRoll.count}/${loadedRoll.total}`
+                        : `No film loaded · ${compatibleAvailableCount} spare${compatibleAvailableCount === 1 ? '' : 's'}`}
+                    </div>
+                  )}
+                </div>
 
-            {/* Continuous, unified action button geometry across all themes */}
-            <div className="flex items-center gap-1.5 sm:gap-2 pt-1 flex-wrap">
-
-              <button
-                type="button"
-                onClick={() => onOpenMeter(camera, loadedRoll)}
-                className="relative overflow-hidden rb-machined-key inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 sm:px-3 py-1.5 rounded-xl cursor-pointer whitespace-nowrap"
-              >
-                <ButtonKnurlLayer accent={false} />
-                <span className="relative z-10 inline-flex items-center gap-1.5">
-                  <Gauge className="w-3.5 h-3.5" /> Meter
-                </span>
-              </button>
-
-              {!camera.digital ? (
-                loadedRoll ? (
-                  <button
-                    type="button"
-                    onClick={() => onFinishRoll(loadedRoll.id, loadedRoll.count)}
-                    className="relative overflow-hidden rb-machined-key inline-flex items-center gap-1 text-xs font-semibold px-2.5 sm:px-3 py-1.5 rounded-xl cursor-pointer whitespace-nowrap"
-                  >
-                    <ButtonKnurlLayer accent={false} />
-                    <span className="relative z-10 inline-flex items-center gap-1">
-                      <CheckCircle2 className="w-3.5 h-3.5" /> Finish roll
-                    </span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => onOpenLoadModal(camera)}
-                    className="relative overflow-hidden rb-machined-key-accent inline-flex items-center gap-1 text-xs font-semibold px-2.5 sm:px-3 py-1.5 rounded-xl text-white hover:opacity-90 cursor-pointer whitespace-nowrap"
-                    style={{ backgroundColor: 'var(--rb-accent)' }}
-                  >
-                    <ButtonKnurlLayer accent={true} />
-                    <span className="relative z-10 inline-flex items-center gap-1">
-                      <Film className="w-3.5 h-3.5" /> Load film
-                    </span>
-                  </button>
-                )
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => onImportPhotos(camera.id, camera.name)}
-                  className="relative overflow-hidden rb-machined-key-accent inline-flex items-center gap-1 text-xs font-semibold px-2.5 sm:px-3 py-1.5 rounded-xl text-white hover:opacity-90 cursor-pointer whitespace-nowrap"
-                  style={{ backgroundColor: 'var(--rb-accent)' }}
-                >
-                  <ButtonKnurlLayer accent={true} />
-                  <span className="relative z-10 inline-flex items-center gap-1">
-                    <Upload className="w-3.5 h-3.5" /> Import
-                  </span>
-                </button>
-              )}
-
-              {!loadedRoll && (
-                <button
-                  type="button"
-                  onClick={() => onDeleteCamera(camera.id)}
-                  className="p-1.5 rounded-xl hover:bg-black/10 text-[#424947] transition-colors cursor-pointer"
-                  aria-label={`Remove ${camera.name}`}
-                  title="Remove camera"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Right focal showcase: for SLRs with top-plate LCDs, housed inside an authentic CNC-recessed mineral glass LCD display window
-              centered cleanly inside the flat silver bay well clear of the grip seam, concave fillet, right cheek, and bottom silhouette */}
-          <div className={`shrink-0 flex flex-col items-end justify-end ${hasGrip ? 'pt-[70px] pr-[26px] sm:pr-[30px]' : 'w-[86px] sm:w-[98px] pt-[46px] pr-1'}`}>
-            {showSlrGlassDisplay ? (
-              <div
-                className={`${
-                  plateShape === 'canon_eos_50e'
-                    ? 'w-[54px] h-[42px] sm:w-[60px] sm:h-[46px] rounded-[7px] p-[2.5px]'
-                    : hasGrip
-                      ? 'w-[60px] h-[38px] sm:w-[66px] sm:h-[42px] p-[2.5px]'
-                      : 'w-[72px] h-[42px] sm:w-[80px] sm:h-[46px] p-[2.5px]'
-                } ${
-                  plateShape === 'canon_eos_50e'
-                    ? ''
-                    : plateShape === 'canon_eos_pro'
-                      ? 'rounded-[8px]'
-                      : plateShape === 'nikon_modern_slr'
-                        ? 'rounded-[5.5px]'
-                        : 'rounded-[6.5px]'
-                }`}
-                style={{
-                  background:
-                    'linear-gradient(155deg, rgba(16, 20, 20, 0.92) 0%, rgba(42, 47, 46, 0.84) 55%, rgba(14, 18, 18, 0.94) 100%)',
-                  boxShadow:
-                    'inset 0 2px 3.5px rgba(8, 10, 12, 0.56), 0 1px 0 rgba(255, 255, 255, 0.72), 0 -0.5px 0 rgba(16, 20, 22, 0.34)',
-                }}
-              >
-                <div
-                  className={`relative w-full h-full overflow-hidden flex items-center justify-center px-1.5 py-1 ${
-                    plateShape === 'canon_eos_50e'
-                      ? 'rounded-[5.5px]'
-                      : plateShape === 'canon_eos_pro'
-                        ? 'rounded-[6.5px]'
-                        : plateShape === 'nikon_modern_slr'
-                          ? 'rounded-[4px]'
-                          : 'rounded-[5px]'
-                  }`}
-                  style={{
-                    background:
-                      'linear-gradient(158deg, #AEB8AC 0%, #C4CEC2 48%, #B4BEB2 100%)',
-                    boxShadow:
-                      'inset 0 3px 5.5px rgba(14, 20, 16, 0.44), inset 1.5px 0 3.5px rgba(14, 20, 16, 0.24), inset 0 -1px 2px rgba(255, 255, 255, 0.34)',
-                  }}
-                >
+                <div className="shrink-0 w-[54px] h-[40px] sm:w-[64px] sm:h-[46px] flex items-center justify-center">
                   {camArt ? (
                     <img
                       src={camArt}
                       alt={camera.name}
-                      className="relative z-10 w-full h-full object-contain drop-shadow-[0_1.5px_2.5px_rgba(14,20,16,0.28)]"
+                      className="w-full h-full object-contain"
                     />
                   ) : (
-                    <CameraIcon className="relative z-10 w-6 h-6 text-[#2B332E] opacity-65" />
+                    <CameraIcon className="w-6 h-6 text-[#1E2722] opacity-75" />
                   )}
-                  {/* Mineral cover-glass specular reflection glint layered over the recessed illustration */}
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 z-20"
-                    style={{
-                      background:
-                        'linear-gradient(128deg, rgba(255, 255, 255, 0.50) 0%, rgba(255, 255, 255, 0.16) 28%, rgba(255, 255, 255, 0.0) 46%, rgba(255, 255, 255, 0.0) 76%, rgba(255, 255, 255, 0.14) 100%)',
-                      boxShadow:
-                        'inset 0 0.75px 0 rgba(255, 255, 255, 0.65), inset 0 -0.5px 0 rgba(16, 22, 18, 0.22)',
-                    }}
-                  />
                 </div>
               </div>
-            ) : (
-              <div className={`${hasGrip ? 'w-[70px] h-[38px] sm:w-[78px] sm:h-[42px]' : 'w-[72px] h-[40px] sm:w-[82px] sm:h-[44px]'} flex items-end justify-center`}>
+            </ReflectiveLcdWindow>
+          ) : (
+            <div className="flex-1 min-w-0 px-2.5 py-2 flex items-center justify-between gap-2">
+              <div className="min-w-0 flex-1 flex flex-col justify-between gap-0.5">
+                <div className="text-[10.5px] font-normal text-[#2B3130] truncate tabular-nums">
+                  {camera.format}
+                  {camera.lensKit.length > 1 ? ` · ${camera.lensKit.length} lenses` : ''}
+                </div>
+                <h3
+                  className="rb-item-name text-[16px] sm:text-[17px] leading-snug truncate"
+                  style={ENGRAVED_TITLE_STYLE}
+                >
+                  {camera.name}
+                </h3>
+                <p className="text-[11px] font-normal text-[#2B3130] truncate">
+                  {camera.lens || 'Body only'}
+                </p>
+                {!camera.digital && (
+                  <div className="text-[10.5px] font-normal text-[#2B3130] truncate tabular-nums pt-0.5">
+                    {loadedRoll
+                      ? `${loadedRoll.stock} · EI ${loadedRoll.ei} · ${loadedRoll.count}/${loadedRoll.total}`
+                      : `No film loaded · ${compatibleAvailableCount} spare${compatibleAvailableCount === 1 ? '' : 's'}`}
+                  </div>
+                )}
+              </div>
+
+              <div className="shrink-0 w-[56px] h-[42px] sm:w-[66px] sm:h-[48px] flex items-center justify-center">
                 {camArt ? (
                   <img
                     src={camArt}
                     alt={camera.name}
-                    className="w-full h-full object-contain object-bottom drop-shadow-[0_3px_6px_rgba(0,0,0,0.22)]"
+                    className="w-full h-full object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.20)]"
                   />
                 ) : (
-                  <CameraIcon className="w-8 h-8 text-[#3A413F] opacity-55" />
+                  <CameraIcon className="w-6 h-6 text-[#3A413F] opacity-55" />
                 )}
               </div>
-            )}
-          </div>
+            </div>
+          )}
+
+          {/* Right metal shutter bay */}
+          {hasGrip ? (
+            <div className="shrink-0 w-[60px] sm:w-[68px]" aria-hidden="true" />
+          ) : (
+            <div className="shrink-0 w-[90px] sm:w-[96px] flex items-center justify-end">
+              <HardwareShutterButton
+                cameraName={camera.name}
+                isDigital={camera.digital}
+                frameCount={!camera.digital ? loadedRoll?.count : undefined}
+                guideAnchorId="today_shutter"
+                widthPx={92}
+                heightPx={38}
+                onPressChange={(isDown) =>
+                  setPressedShutterCamId((prev) => (isDown ? camera.id : prev === camera.id ? null : prev))
+                }
+                className="z-20"
+                onClick={handleShutterClick}
+                ariaLabel={shutterAriaLabel}
+                title={shutterTitle}
+              />
+            </div>
+          )}
         </div>
 
-        {/* Full-width loaded film summary & explicit "Use this" / "Show roll" links with safe clearance from rear silhouette and grip cheek seam */}
-        <div className={`pt-1.5 pb-0.5 flex items-center justify-between gap-2 text-[11px] ${hasGrip ? 'pr-[26px] sm:pr-[30px]' : 'border-t border-black/10'}`}>
-          <span className="font-normal text-[#2B3130] truncate tabular-nums">
-            {!camera.digital
-              ? loadedRoll
-                ? `${loadedRoll.stock} · EI ${loadedRoll.ei} · ${loadedRoll.count}/${loadedRoll.total}`
-                : `No film loaded · ${compatibleAvailableCount} compatible spare${compatibleAvailableCount === 1 ? '' : 's'}`
-              : camera.lens || 'Digital body'}
-          </span>
-          <div className="flex items-center gap-3 shrink-0">
-            {onUseCameraTheme &&
-              !(equipmentAutoTheme && activeThemeCameraId === camera.id) && (
+        {/* BOTTOM METAL DECK ROW: Identical button positions across all cameras — Meter, Finish roll / Load film / Import, Show roll, and Activate */}
+        <div className="flex items-center justify-between gap-1.5 pt-0.5">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <button
+              type="button"
+              onClick={() => onOpenMeter(camera, loadedRoll)}
+              className="relative overflow-hidden rb-machined-key inline-flex items-center gap-1 text-[11.5px] font-semibold px-2.5 py-1.5 rounded-xl cursor-pointer whitespace-nowrap"
+            >
+              <ButtonKnurlLayer accent={false} />
+              <span className="relative z-10 inline-flex items-center gap-1">
+                <Gauge className="w-3.5 h-3.5" /> Meter
+              </span>
+            </button>
+
+            {!camera.digital ? (
+              loadedRoll ? (
                 <button
                   type="button"
-                  onClick={() => onUseCameraTheme(camera)}
-                  className="text-[11px] font-bold hover:underline cursor-pointer whitespace-nowrap"
-                  style={{ color: 'var(--rb-highlight)' }}
+                  onClick={() => onFinishRoll(loadedRoll.id, loadedRoll.count)}
+                  className="relative overflow-hidden rb-machined-key inline-flex items-center gap-1 text-[11.5px] font-semibold px-2.5 py-1.5 rounded-xl cursor-pointer whitespace-nowrap"
                 >
-                  Use this
+                  <ButtonKnurlLayer accent={false} />
+                  <span className="relative z-10 inline-flex items-center gap-1">
+                    <CheckCircle2 className="w-3.5 h-3.5" /> Finish roll
+                  </span>
                 </button>
-              )}
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onOpenLoadModal(camera)}
+                  className="relative overflow-hidden rb-machined-key-accent inline-flex items-center gap-1 text-[11.5px] font-semibold px-2.5 py-1.5 rounded-xl text-white hover:opacity-90 cursor-pointer whitespace-nowrap"
+                  style={{ backgroundColor: 'var(--rb-accent)' }}
+                >
+                  <ButtonKnurlLayer accent={true} />
+                  <span className="relative z-10 inline-flex items-center gap-1">
+                    <Film className="w-3.5 h-3.5" /> Load film
+                  </span>
+                </button>
+              )
+            ) : (
+              <button
+                type="button"
+                onClick={() => onImportPhotos(camera.id, camera.name)}
+                className="relative overflow-hidden rb-machined-key-accent inline-flex items-center gap-1 text-[11.5px] font-semibold px-2.5 py-1.5 rounded-xl text-white hover:opacity-90 cursor-pointer whitespace-nowrap"
+                style={{ backgroundColor: 'var(--rb-accent)' }}
+              >
+                <ButtonKnurlLayer accent={true} />
+                <span className="relative z-10 inline-flex items-center gap-1">
+                  <Upload className="w-3.5 h-3.5" /> Import
+                </span>
+              </button>
+            )}
+
             {!camera.digital && loadedRoll && (
               <button
                 type="button"
@@ -1388,13 +1370,40 @@ export const TodayWorkspace: React.FC<TodayWorkspaceProps> = ({
                     setRollJumpToken((prev) => ({ index: idx, seq: (prev?.seq ?? 0) + 1 }));
                   }
                 }}
-                className="text-[11px] font-bold hover:underline cursor-pointer whitespace-nowrap"
-                style={{ color: 'var(--rb-accent)' }}
+                className="relative overflow-hidden rb-machined-key inline-flex items-center gap-1 text-[11.5px] font-semibold px-2.5 py-1.5 rounded-xl cursor-pointer whitespace-nowrap"
               >
-                Show roll
+                <ButtonKnurlLayer accent={false} />
+                <span className="relative z-10">Show roll</span>
+              </button>
+            )}
+
+            {!loadedRoll && (
+              <button
+                type="button"
+                onClick={() => onDeleteCamera(camera.id)}
+                className="p-1.5 rounded-xl hover:bg-black/10 text-[#424947] transition-colors cursor-pointer"
+                aria-label={`Remove ${camera.name}`}
+                title="Remove camera"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
               </button>
             )}
           </div>
+
+          {onUseCameraTheme &&
+            !(equipmentAutoTheme && activeThemeCameraId === camera.id) && (
+              <button
+                type="button"
+                onClick={() => onUseCameraTheme(camera)}
+                className="text-[11.5px] font-bold hover:underline cursor-pointer whitespace-nowrap shrink-0 px-1 py-1"
+                style={{
+                  color: 'var(--rb-accent)',
+                  textShadow: '0.4px 0.7px 0px rgba(253,251,246,0.72)',
+                }}
+              >
+                Activate
+              </button>
+            )}
         </div>
       </div>
     );
@@ -1627,7 +1636,7 @@ export const TodayWorkspace: React.FC<TodayWorkspaceProps> = ({
               <span className="rb-meta text-[11px] truncate max-w-[65%]">
                 {equipmentAutoTheme && activeThemeCameraId === activeCamera.id
                   ? 'Active theme source'
-                  : 'Select “Use this” to match theme'}
+                  : 'Select “Activate” to match theme'}
               </span>
             )}
           </div>

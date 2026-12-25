@@ -412,7 +412,7 @@ float sdCardPlate(vec2 p, vec2 halfSize, float cornerR, float gripModel, float p
       float dBotRail = y - 1.0;
       float dLeftWall = -x;
       float dRightWall = x - W;
-      // Signature crisp 45-degree front-left & front-right SLR shoulder chamfers
+      // Signature crisp 45-degree front-left & front-right vintage SLR shoulder chamfers
       float dChTL = (0.118 - x - y) * 0.70710678;
       float dChTR = (0.118 - dxR - y) * 0.70710678;
       float dTL = max(sdCornerFillet(dLeftWall, dChTL, 0.034), sdCornerFillet(dChTL, dTopRail, 0.034));
@@ -463,7 +463,7 @@ float sdCardPlate(vec2 p, vec2 halfSize, float cornerR, float gripModel, float p
       return max(max(dTL, dBL), max(dTR, dBR)) * H;
     }
 
-    // 0. Kodak Retina Reflex / Mercury II CX Stuttgart symmetrical double-end taper
+    // 0. Kodak Retina Reflex Stuttgart symmetrical double-end taper
     float taperLen = min(0.28 * W, 0.56);
     float taperDrop = 0.080;
     float uL = clamp((taperLen - x) / taperLen, 0.0, 1.0);
@@ -486,174 +486,27 @@ float sdCardPlate(vec2 p, vec2 halfSize, float cornerR, float gripModel, float p
     return max(max(dTL, dBL), max(dTR, dBR)) * H;
   }
 
-  // --- MODERN GRIPPED TOP-PLATE SILHOUETTES (Full-height proud left top deck + authentic ~60% top-plate step into hand grip) ---
+  // --- MODERN SLR / MIRRORLESS BODIES: clean filleted body retaining each camera's signature corner radius (no sculpted grip or contour cutouts) ---
   float mShape = plateShape;
   if (mShape < 9.5) {
     mShape = (gripModel < 1.5) ? 13.0 : ((gripModel < 2.5) ? 11.0 : 12.0);
   }
-
-  float topLeftTaper = 0.068;
-  float rTL = rEnd;
-  float rBL = rEnd;
-  float useNikonChamfer = 0.0;
-
-  // Authentic to-scale SLR top-plate silhouette with a clean flat lower edge (preserving corner fillets):
-  // Top: steep right prism drop to horizontal LCD shelf + mirrored truncated left prism step for nameplate.
-  float vValley = 0.275;
-  float dxStepTop = max(0.80, min(0.42 * W, 0.96));
-  float dxStepBot = max(0.71, dxStepTop - 0.100);
-  float vLeftStep = 0.0;
-  float xLeftTop = min(0.24 * W, 0.52);
-  float rKnee = 0.052;
-  float rValley = 0.038;
-  float rLeftValley = 0.030;
-  float rCutout = 0.042;
-
+  float rBodyNorm = 0.072;
   if (mShape < 10.5) {
-    // 10. CANON EOS 50E / ELAN II:
-    // Left Mode-Dial step at same 74-deg prism angle truncated early at y=0.092 for nameplate +
-    // right prism wall at ~55% dropping at 74-deg to y=0.300 horizontal LCD shelf meeting the protruding Canon grip + flat bottom edge
-    topLeftTaper = 0.0;
-    rTL = 0.092;
-    rBL = 0.096;
-    vValley = 0.300;
-    dxStepTop = max(0.84, min(0.45 * W, 1.02));
-    dxStepBot = max(0.75, dxStepTop - 0.085);
-    vLeftStep = 0.092;
-    xLeftTop = min(0.24 * W, 0.52);
-    rKnee = 0.042;
-    rValley = 0.034;
-    rLeftValley = 0.028;
-    rCutout = 0.036;
+    rBodyNorm = 0.096; // Canon EOS 50E / Elan II fillet
   } else if (mShape < 11.5) {
-    // 11. CANON EOS PRO (1V/3/5/5D/R) & MINOLTA DYNAX: mirrored same-angle left prism step + flat bottom edge
-    topLeftTaper = 0.0;
-    rTL = 0.122;
-    rBL = 0.112;
-    vValley = 0.275;
-    dxStepTop = max(0.80, min(0.42 * W, 0.96));
-    dxStepBot = max(0.71, dxStepTop - 0.100);
-    vLeftStep = 0.082;
-    xLeftTop = min(0.25 * W, 0.54);
-    rKnee = 0.052;
-    rValley = 0.038;
-    rLeftValley = 0.032;
-    rCutout = 0.042;
+    rBodyNorm = 0.112; // Canon EOS Pro / Minolta Dynax fillet
   } else if (mShape < 12.5) {
-    // 12. NIKON MODERN SLR (F4/F5/F6/F100/D/Z) & PENTAX K-1: Giugiaro 45-deg front-left chamfer + flat bottom edge
-    topLeftTaper = 0.0;
-    rTL = 0.064;
-    rBL = 0.072;
-    useNikonChamfer = 1.0;
-    vValley = 0.255;
-    dxStepTop = max(0.76, min(0.39 * W, 0.90));
-    dxStepBot = max(0.69, dxStepTop - 0.070);
-    vLeftStep = 0.078;
-    xLeftTop = min(0.24 * W, 0.52);
-    rKnee = 0.032;
-    rValley = 0.030;
-    rLeftValley = 0.026;
-    rCutout = 0.032;
+    rBodyNorm = 0.072; // Nikon modern SLR fillet
   } else {
-    // 13. SONY ALPHA / LEICA SL / HASSELBLAD X / OM-D / LUMIX: architectural flat slab + flat bottom edge
-    topLeftTaper = 0.0;
-    rTL = 0.068;
-    rBL = 0.068;
-    vValley = 0.220;
-    dxStepTop = max(0.70, min(0.34 * W, 0.78));
-    dxStepBot = max(0.65, dxStepTop - 0.048);
-    vLeftStep = 0.0;
-    xLeftTop = min(0.26 * W, 0.54);
-    rKnee = 0.026;
-    rValley = 0.026;
-    rCutout = 0.028;
+    rBodyNorm = 0.068; // Sony Alpha / architectural slab fillet
   }
-
-  float taperLen = min(0.27 * W, 0.54);
-  float uL = clamp((taperLen - x) / taperLen, 0.0, 1.0);
-  float fL = uL * uL * (1.35 - 0.35 * uL);
-  float dfL = (uL > 0.0 && uL < 1.0) ? ((-2.7 * uL + 1.05 * uL * uL) / taperLen) : 0.0;
-
-  float yOffTop = topLeftTaper * fL;
-  float dyTop = topLeftTaper * dfL;
-  float dTopRail = (yOffTop - y) / sqrt(1.0 + dyTop * dyTop);
-
-  // Clean flat lower edge maintaining bottom-left and bottom-right corner fillet radii
-  float dBotRail = y - 1.0;
-  float dLeftWall = -x;
-
-  // Shared prism flank slope mSlope for both right-of-prism and mirrored truncated left-of-prism steps
-  float mSlope = vValley / max(0.045, dxStepTop - dxStepBot);
-  float invSlope = 1.0 / sqrt(1.0 + mSlope * mSlope);
-
-  float dLeftTopEdge = dTopRail;
-  if (vLeftStep > 0.001) {
-    float dRampL = (mSlope * (xLeftTop - x) - y) * invSlope;
-    float dKneeL = sdCornerFillet(dTopRail, dRampL, rKnee);
-    dLeftTopEdge = sminPlate(dKneeL, vLeftStep - y, rLeftValley);
-  }
-
-  // Broad sweeping right outer curve: quarter-ellipse above y = 0.66 + C1 lower palm tuck below y = 0.66
-  float rx = (gripModel < 1.5) ? 0.355 : ((gripModel < 2.5) ? 0.375 : 0.365);
-  float ry = 0.66;
-  float cx = W - rx;
-  vec2 q = vec2(max(x - cx, 0.0), max(ry - y, 0.0));
-  float dQuad;
-  if (q.x <= 0.0 && q.y <= 0.0) {
-    dQuad = max(-y, x - W);
-  } else {
-    float k0 = length(vec2(q.x / rx, q.y / ry));
-    float k1 = length(vec2(q.x / (rx * rx), q.y / (ry * ry)));
-    dQuad = k0 * (k0 - 1.0) / max(0.0001, k1);
-  }
-
-  float dLowPalm = x - W;
-  if (y > ry) {
-    float uP = clamp((y - ry) / (1.0 - ry), 0.0, 1.0);
-    float tuck = 0.028 * uP * uP;
-    float dtuck = 2.0 * 0.028 * uP / (1.0 - ry);
-    dLowPalm = (x - (W - tuck)) / sqrt(1.0 + dtuck * dtuck);
-  }
-  float dRightEnv = max(dQuad, dLowPalm);
-
-  float dTL = sdCornerFillet(dLeftWall, dLeftTopEdge, rTL);
-  if (useNikonChamfer > 0.5) {
-    float dChTL = (0.115 + vLeftStep - x - y) * 0.70710678;
-    dTL = max(sdCornerFillet(dLeftWall, dChTL, 0.034), sdCornerFillet(dChTL, dLeftTopEdge, 0.034));
-  }
-  float dBL = sdCornerFillet(dLeftWall, dBotRail, rBL);
-  float dBR = sdCornerFillet(dRightEnv, dBotRail, 0.088);
-  float dOuter = max(max(dTL, dBL), max(dRightEnv, dBR));
-
-  // Steep prism right wall descending at the exact same slope mSlope to the horizontal LCD shelf before meeting the protruding grip
-  float dRampR = (mSlope * (x - (W - dxStepTop)) - y) * invSlope;
-  float dTopKnee = sdCornerFillet(dTopRail, dRampR, rKnee);
-  float dTopStep = sminPlate(dTopKnee, vValley - y, rValley);
-
-  // Protruding front grip head (dxHeadLeft = 0.625) with steep slightly rightward-leaning left wall + rounded upper-left shoulder
-  float lean = 0.036 * clamp((0.36 - y) / 0.36, 0.0, 1.0);
-  float xLeftHead = W - (0.625 - lean);
-  float dHeadLeftWall = (xLeftHead - x) / 1.005;
-  float rHeadTL = (gripModel < 1.5) ? 0.138 : ((gripModel < 2.5) ? 0.172 : 0.156);
-  float dHeadTL = sdCornerFillet(dHeadLeftWall, -y, rHeadTL);
-
-  // Factor dOuter outside smin so bottom rail, full sweeping right curve, and uncut grip crown stay 100% exact
-  float dUpperShape = sminPlate(dTopStep, dHeadTL, rCutout);
-  return max(dOuter, dUpperShape) * H;
+  float rBody = clamp(rBodyNorm * H, 2.0, min(halfSize.x, halfSize.y));
+  return sdRoundRect(p, halfSize, rBody);
 }
 
-// Clean ergonomic concave shutter dimple seated inside the sweeping, slightly tilted & curved 3D grip surface.
-// Smoothly feathered outer lip blends organically into the tilted crown & arched top-left brow.
-float evalShutterDimple(vec2 sp, float rx, float ry, float depthDp) {
-  float ca = 0.985, sa = 0.174;
-  vec2 dp = vec2(sp.x * ca + sp.y * sa, -sp.x * sa + sp.y * ca);
-  float r = length(vec2(dp.x / rx, dp.y / ry));
-  float t = clamp(1.0 - r, 0.0, 1.0);
-  float dish = t * t * (3.0 - 2.0 * t);
-  return dish * (0.42 + 0.58 * dish) * depthDp;
-}
-
-// First-principles 3D CNC-machined solid billet heightfield z(x, y) in physical dp
+// First-principles 3D CNC-machined standalone circular shutter release seated flush on the flat camera deck.
+// Clean lathe-turned Sony/Nikon-style round plunger + precision chamfered collar ring (no hand grip, no command dial, no extra buttons).
 float evalGripBilletHeight(vec2 xy, vec2 bounds, float pxScale, float gripModel, float pressed) {
   float Z_DECK = 32.0;
   if (gripModel < 0.5) return Z_DECK;
@@ -664,234 +517,38 @@ float evalGripBilletHeight(vec2 xy, vec2 bounds, float pxScale, float gripModel,
   float v = xy.y / H;
   float dxR = W - x;
 
-  // Exact C-shaped grip wrap SDF (< 0 inside C-shaped grip wrap, > 0 on unbroken flat main deck)
-  float sdfShell = evalGripShellSdf(dxR, v, gripModel);
+  // Standalone round machined shutter centered in the exposed upper-right metal chassis bay (dxR = 0.25, v = 0.29)
+  vec2 sp = vec2(0.25 - dxR, v - 0.29);
+  float sr = length(sp);
+  if (sr > 0.19) return Z_DECK;
 
-  // Subtle horizontal lower body-plate hairline crease across the flat main deck (terminating cleanly at the vertical cheek seam)
-  if (sdfShell >= 0.012) {
-    float hLineDp = abs(v - 0.778) * H_dp;
-    float hCut = clamp(1.0 - hLineDp / 0.68, 0.0, 1.0);
-    return Z_DECK - hCut * hCut * 0.30;
-  }
+  float z = Z_DECK;
 
-  // Distance inward from the exact sweeping right outer palm edge (in H-normalized coords)
-  float xRight = evalGripRightEdgeX(v, W, gripModel);
-  float dFromRight = max(0.0, xRight - x);
+  // Subtle machined circular counterbore seat around the shutter collar
+  float seatT = clamp((0.160 - sr) / 0.042, 0.0, 1.0);
+  float seatSmooth = seatT * seatT * (3.0 - 2.0 * seatT);
+  z -= seatSmooth * 0.90;
+  float zDish = z;
 
-  // 1. Flush-at-Seam, Lower-at-Front Ergonomic 3D Hand Grip Housing:
-  // Meets the silver top plate strictly flush at Z_DECK along the entire C-shaped parting seam (never sitting on top of the deck),
-  // while the front grip deck & shutter apron slope progressively lower below Z_DECK toward the front nose.
-  float inShellDp = max(0.0, -sdfShell * H_dp);
-  float headBlend = smoothstep(0.50, 0.28, v);
-  float seamT = clamp(inShellDp / 5.2, 0.0, 1.0);
-  float seamSmooth = seamT * seamT * (3.0 - 2.0 * seamT);
+  // Deep circular clearance bore for collar & plunger
+  float collarR = 0.116;
+  float zBore = cncMillPocket(zDish, (sr - (collarR + 0.006)) * H_dp, 5.4, 0.64);
 
-  float zShell = Z_DECK;
+  // Precision machined circular outer collar ring (no power tab or auxiliary levers)
+  float sdfCollarRing = max(sr - collarR, 0.090 - sr);
+  float zCollar = cncTurnedPart(zBore, zDish + 1.95, sdfCollarRing * H_dp, 0.62);
 
-  // Front part of the hand grip steps & pitches progressively LOWER than the top plate (v = 0.44 flush -> v = 0.0 lower front apron)
-  float fwdProgress = clamp((0.44 - v) / 0.44, 0.0, 1.0);
-  float fwdRelease = mix(seamSmooth, 1.0, smoothstep(0.32, 0.20, v));
-  float fwdDeckDrop = (fwdProgress * fwdProgress * 6.4 + smoothstep(0.28, 0.0, v) * 3.4) * fwdRelease;
-  zShell -= fwdDeckDrop;
+  // Lathe-turned gently crowned circular shutter release plunger
+  float plungerR = 0.079;
+  float prN = min(1.0, sr / plungerR);
+  float pDome = sqrt(max(0.0, 1.0 - prN * prN)) * 0.76;
+  float zPlungerTop = zDish + 2.45 + pDome - 1.85 * pressed;
+  float zPlunger = cncTurnedPart(zBore, zPlungerTop, (sr - plungerR) * H_dp, 0.66);
 
-  // Subtle ergonomic brow contour above the command dial (remains cleanly below Z_DECK)
-  float browRidge = exp(-((v - 0.242) * (v - 0.242)) / 0.0028) * smoothstep(0.58, 0.42, dxR) * smoothstep(0.14, 0.28, dxR) * seamSmooth;
-  zShell += browRidge * 0.85;
-
-  // Rounded front-left shoulder of the protruding grip head (active forward of the top-plate cutout)
-  float leftWallDxR = 0.625 - 0.036 * clamp((0.36 - v) / 0.36, 0.0, 1.0);
-  float leftEdgeDist = max(0.0, leftWallDxR - dxR);
-  float leftShoulderT = clamp(leftEdgeDist / 0.110, 0.0, 1.0);
-  float leftDrop = (1.0 - sqrt(max(0.04, 1.0 - (1.0 - leftShoulderT) * (1.0 - leftShoulderT)))) * 5.2 * smoothstep(0.38, 0.22, v);
-  zShell -= leftDrop;
-
-  // Smooth ergonomic cylindrical roll-off down the curved right outer palm flank (flush at inner cheek seam, curving down toward right rim)
-  float outerRollSpan = mix(0.135, 0.255, headBlend);
-  float outerU = clamp((outerRollSpan - dFromRight) / outerRollSpan, 0.0, 1.0);
-  float outerEdgeRelease = mix(seamSmooth, 1.0, smoothstep(0.055, 0.0, dFromRight));
-  float outerRollDrop = (1.0 - sqrt(max(0.04, 1.0 - 0.90 * outerU * outerU))) * mix(6.2, 9.4, headBlend) * outerEdgeRelease;
-  zShell -= outerRollDrop;
-
-  // Smooth arched top-nose curve following the sweeping front rim
-  float noseDrop = max(0.0, 0.135 - v) * H_dp * 0.20 * headBlend;
-  zShell = cncBevelDown(zShell, noseDrop, 4.8);
-
-  // Apply flush heightfield strictly inside sdfShell < 0, with a crisp micro-machined flush parting hairline along sdfShell == 0
-  float z = (sdfShell < 0.0) ? zShell : Z_DECK;
-  float seamDistDp = abs(sdfShell) * H_dp;
-  float seamCut = clamp(1.0 - seamDistDp / 0.68, 0.0, 1.0);
-  z -= seamCut * seamCut * 1.10;
-
-  // 2. Precision CNC Recessed Vertical Strap Lug / Eyelet Pocket on the Lower-Right Grip Cheek
-  if (v > 0.50 && dxR < 0.21) {
-    float lugCx = evalGripRightEdgeX(0.695, W, gripModel) - 0.088;
-    vec2 lugP = vec2(x - lugCx, v - 0.695);
-    float sdfLug = sdRoundRect(lugP, vec2(0.038, 0.114), 0.031);
-    float zLugWell = cncMillPocket(z, sdfLug * H_dp, 5.2, 1.85);
-    // Vertical stainless strap retention bar on outer right side of pocket
-    vec2 barP = vec2(lugP.x - 0.015, lugP.y);
-    float sdfBar = sdRoundRect(barP, vec2(0.011, 0.092), 0.009);
-    float barU = clamp(barP.x / 0.011, -0.96, 0.96);
-    float barCyl = sqrt(max(0.06, 1.0 - barU * barU));
-    float zBar = cncTurnedPart(zLugWell, z - 1.05 + 1.55 * barCyl, sdfBar * H_dp, 0.45);
-    // Counterbored circular retainer screw boss on inner left floor of pocket
-    vec2 scrP = vec2(lugP.x + 0.017, lugP.y);
-    float scrR = length(scrP);
-    float zScr = cncTurnedPart(zLugWell, z - 2.35 + 0.55 * sqrt(max(0.0, 1.0 - min(1.0, (scrR / 0.015) * (scrR / 0.015)))), (scrR - 0.015) * H_dp, 0.35);
-    zScr = cncMillPocket(zScr, (scrR - 0.0065) * H_dp, 1.5, 0.28);
-    z = max(zLugWell, max(zBar, zScr));
-  }
-
-  // 3. Brand-Specific Subtractive CNC Controls Seated Inside the Sweeping Tilted Grip Head
-  if (v < 0.48 && dxR < 0.66) {
-    if (gripModel < 1.5) {
-      // --- MODEL 1: SONY ALPHA ---
-      vec2 fdP = vec2(0.365 - dxR, v - 0.056);
-      float sdfFd = sdRoundRect(fdP, vec2(0.076, 0.014), 0.006);
-      float zFdSlot = cncMillPocket(z, sdfFd * H_dp, 3.8, 0.65);
-      float uFd = clamp(fdP.x / 0.076, -0.97, 0.97);
-      float fdZ = sqrt(max(0.05, 1.0 - uFd * uFd));
-      float fdTooth = smoothstep(-0.35, 0.35, sin(asin(uFd) * 26.0));
-      float zFdWheel = z - 3.8 + (3.65 * fdZ + 0.78 * fdTooth * fdZ);
-      z = max(zFdSlot, cncTurnedPart(zFdSlot, zFdWheel, (sdfFd + 0.003) * H_dp, 0.40));
-
-      vec2 sp = vec2(0.392 - dxR, v - 0.160);
-      float sr = length(sp);
-      float collarR = 0.108;
-      vec2 pTab = vec2(sp.x, sp.y + 0.100);
-      float sdfTab = sdRoundRect(pTab, vec2(0.025, 0.018), 0.008);
-      float sdfCollar = min(sr - collarR, sdfTab);
-
-      z -= evalShutterDimple(sp, 0.150, 0.128, 3.05);
-      float zDish = z;
-      float zBore = cncMillPocket(zDish, (sdfCollar - 0.006) * H_dp, 5.6, 0.65);
-
-      float onTab = (1.0 - smoothstep(-0.003, 0.004, sdfTab)) * smoothstep(collarR - 0.012, collarR + 0.004, sr);
-      float tabKnurl = 0.32 * smoothstep(-0.4, 0.4, sin(pTab.x * 260.0)) * onTab;
-      float sdfCollarRing = max(sdfCollar, 0.084 - sr);
-      float zCollar = cncTurnedPart(zBore, zDish + 2.2 + tabKnurl, sdfCollarRing * H_dp, 0.65);
-
-      float prN = min(1.0, sr / 0.071);
-      float pDome = sqrt(max(0.0, 1.0 - prN * prN)) * 0.78;
-      float zPlungerTop = zDish + 2.50 + pDome - 1.85 * pressed;
-      float zPlunger = cncTurnedPart(zBore, zPlungerTop, (sr - 0.071) * H_dp, 0.68);
-      z = max(zBore, max(zCollar, zPlunger));
-
-      vec2 c2P = vec2(0.458 - dxR, v - 0.348);
-      float c2R = length(c2P);
-      float zC2Well = cncMillPocket(z, (c2R - 0.034) * H_dp, 3.2, 0.72);
-      float zC2Cap = cncTurnedPart(zC2Well, z - 0.35 + 0.42 * (1.0 - min(1.0, c2R / 0.025)), (c2R - 0.025) * H_dp, 0.55);
-      z = max(zC2Well, zC2Cap);
-
-      vec2 c1P = vec2(0.278 - dxR, v - 0.348);
-      float c1R = length(c1P);
-      float zC1Well = cncMillPocket(z, (c1R - 0.034) * H_dp, 3.2, 0.72);
-      float zC1Cap = cncTurnedPart(zC1Well, z - 0.35 + 0.42 * (1.0 - min(1.0, c1R / 0.025)), (c1R - 0.025) * H_dp, 0.55);
-      z = max(zC1Well, zC1Cap);
-
-    } else if (gripModel < 2.5) {
-      // --- MODEL 2: CANON EOS (Enlarged Shutter Plunger in Concave Dimple + 21-Tooth Command Dial Bay) ---
-      vec2 sp = vec2(0.398 - dxR, v - 0.144);
-      float sr = length(sp);
-      z -= evalShutterDimple(sp, 0.156, 0.132, 3.85);
-      float zDish = z;
-
-      float zBore = cncMillPocket(zDish, (sr - 0.100) * H_dp, 7.0, 0.72);
-      float prN = min(1.0, sr / 0.083);
-      float pCrown = sqrt(max(0.0, 1.0 - prN * prN)) * 0.88;
-      float pRimLip = smoothstep(0.76, 0.94, prN) * 0.24;
-      float zPlungerTop = zDish + 2.60 + pCrown + pRimLip - 1.90 * pressed;
-      float zPlunger = cncTurnedPart(zBore, zPlungerTop, (sr - 0.083) * H_dp, 0.90);
-      z = max(zBore, zPlunger);
-
-      // 2. Raised Sculpted Upper Shroud Brow & Prominent Lower Cylindrical Chin Boss framing the Main Command Dial
-      vec2 dLoc = vec2(0.355 - dxR, v - 0.324);
-      vec2 browP = vec2(dLoc.x / 0.092, (dLoc.y + 0.052) / 0.028);
-      float browMask = max(0.0, 1.0 - dot(browP, browP));
-      z += browMask * browMask * 2.35;
-
-      vec2 chinP = vec2(dLoc.x / 0.110, (dLoc.y - 0.064) / 0.050);
-      float chinMask = max(0.0, 1.0 - dot(chinP, chinP));
-      z += sqrt(chinMask) * 1.15 * smoothstep(0.466, 0.408, v) * seamSmooth;
-
-      // 3. Deep Black Recessed Wheel Bay + 21-Tooth 3D Cylindrical Knurled Metal Drum
-      vec2 slotHalf = vec2(0.146, 0.042);
-      vec2 wheelHalf = vec2(0.134, 0.030);
-      float sdfSlot = sdRoundRect(dLoc, slotHalf, 0.011);
-      float sdfWheel = sdRoundRect(dLoc, wheelHalf, 0.008);
-
-      float zSlot = cncMillPocket(z, sdfSlot * H_dp, 8.2, 1.15);
-      float uCyl = clamp(dLoc.x / wheelHalf.x, -0.985, 0.985);
-      float cylZ = sqrt(max(0.02, 1.0 - uCyl * uCyl));
-      float theta = asin(uCyl);
-      float ribTooth = smoothstep(-0.34, 0.34, sin(theta * 42.0));
-      float yNorm = clamp(dLoc.y / wheelHalf.y, -1.0, 1.0);
-      float yCrown = sqrt(max(0.32, 1.0 - yNorm * yNorm * 0.58));
-      float zWheelTop = z - 8.2 + (7.85 * cylZ * yCrown + 1.75 * ribTooth * cylZ);
-      float zWheel = cncTurnedPart(zSlot, zWheelTop, sdfWheel * H_dp, 0.52);
-      z = max(zSlot, zWheel);
-
-    } else {
-      // --- MODEL 3: NIKON Z / D / F-MODERN ---
-      vec2 fdP = vec2(0.370 - dxR, v - 0.056);
-      float sdfFd = sdRoundRect(fdP, vec2(0.075, 0.013), 0.005);
-      float zFdSlot = cncMillPocket(z, sdfFd * H_dp, 3.8, 0.65);
-      float uFd = clamp(fdP.x / 0.075, -0.97, 0.97);
-      float fdZ = sqrt(max(0.05, 1.0 - uFd * uFd));
-      float fdTooth = smoothstep(-0.35, 0.35, sin(asin(uFd) * 26.0));
-      float zFdWheel = z - 3.8 + (3.65 * fdZ + 0.78 * fdTooth * fdZ);
-      z = max(zFdSlot, cncTurnedPart(zFdSlot, zFdWheel, (sdfFd + 0.003) * H_dp, 0.40));
-
-      vec2 sp = vec2(0.394 - dxR, v - 0.158);
-      float sr = length(sp);
-      float collarR = 0.109;
-      float ca = cos(2.30), sa = sin(2.30);
-      vec2 pr = vec2(sp.x * ca - sp.y * sa, sp.x * sa + sp.y * ca);
-      vec2 pLever = vec2(pr.x - 0.099, pr.y);
-      float sdfLever = sdRoundRect(pLever, vec2(0.025, 0.026), 0.010);
-      float sdfAssy = min(sr - collarR, sdfLever);
-
-      z -= evalShutterDimple(sp, 0.150, 0.128, 3.05);
-      float zDish = z;
-      float zBore = cncMillPocket(zDish, (sdfAssy - 0.006) * H_dp, 5.6, 0.65);
-
-      float onLever = (1.0 - smoothstep(-0.003, 0.004, sdfLever)) * smoothstep(collarR - 0.014, collarR + 0.004, sr);
-      float troughU = clamp(abs(pLever.y) / 0.022, 0.0, 1.0);
-      float troughCut = (1.0 - troughU * troughU) * 0.95 * onLever;
-      float sdfCollarRing = max(sdfAssy, 0.084 - sr);
-      float zCollar = cncTurnedPart(zBore, zDish + 2.25 - troughCut, sdfCollarRing * H_dp, 0.65);
-
-      float prN = min(1.0, sr / 0.071);
-      float pDome = sqrt(max(0.0, 1.0 - prN * prN)) * 0.75;
-      float zPlungerTop = zDish + 2.50 + pDome - 1.85 * pressed;
-      float zPlunger = cncTurnedPart(zBore, zPlungerTop, (sr - 0.071) * H_dp, 0.68);
-      z = max(zBore, max(zCollar, zPlunger));
-
-      vec2 recP = vec2(0.475 - dxR, v - 0.344);
-      float recR = length(recP);
-      float zRecWell = cncMillPocket(z, (recR - 0.033) * H_dp, 3.2, 0.68);
-      float zRecCap = cncTurnedPart(zRecWell, z - 0.35 + 0.38 * (1.0 - min(1.0, recR / 0.024)), (recR - 0.024) * H_dp, 0.52);
-      z = max(zRecWell, zRecCap);
-
-      vec2 isoP = vec2(0.362 - dxR, v - 0.358);
-      float isoR = length(isoP);
-      float zIsoWell = cncMillPocket(z, (isoR - 0.032) * H_dp, 3.2, 0.68);
-      float zIsoCap = cncTurnedPart(zIsoWell, z - 0.35 + 0.38 * (1.0 - min(1.0, isoR / 0.023)), (isoR - 0.023) * H_dp, 0.52);
-      z = max(zIsoWell, zIsoCap);
-
-      vec2 cmpP = vec2(0.248 - dxR, v - 0.336);
-      float cmpR = length(cmpP);
-      float zCmpWell = cncMillPocket(z, (cmpR - 0.031) * H_dp, 3.2, 0.68);
-      float zCmpCap = cncTurnedPart(zCmpWell, z - 0.35 + 0.38 * (1.0 - min(1.0, cmpR / 0.022)), (cmpR - 0.022) * H_dp, 0.52);
-      z = max(zCmpWell, zCmpCap);
-    }
-  }
-
-  return max(0.0, z);
+  return max(0.0, max(zBore, max(zCollar, zPlunger)));
 }
 
-// Authentic material-finish tagger: lathe-turned sunburst plunger, burnished milled teeth/caps,
-// deep bore & parting-seam inter-reflection cavities, Nikon enamel jewel.
+// Material-finish tagger for the standalone circular machined shutter release (inGripShell strictly 0.0)
 void evalGripSurfaceTags(
   vec2 xy,
   vec2 bounds,
@@ -913,91 +570,22 @@ void evalGripSurfaceTags(
 
   if (gripModel < 0.5) return;
   float H = max(1.0, bounds.y);
-  float H_dp = H / max(0.5, pxScale);
   float W = bounds.x / H;
   float x = xy.x / H;
   float v = xy.y / H;
   float dxR = W - x;
 
-  float sdfShell = evalGripShellSdf(dxR, v, gripModel);
-  inGripShell = smoothstep(0.006, -0.008, sdfShell);
+  vec2 sp = vec2(0.25 - dxR, v - 0.29);
+  float sr = length(sp);
+  if (sr > 0.16) return;
 
-  // Precision micro-machined parting hairline strictly along sdfShell == 0 (integrated, never a heavy dark outline)
-  float seamGap = 1.0 - smoothstep(0.28, 0.82, abs(sdfShell) * H_dp);
-  ctrlDeepBore = max(ctrlDeepBore, seamGap * 0.56);
-
-  // Strap lug recess dark inner shadow cavity + burnished stainless bar
-  if (v > 0.50 && dxR < 0.21) {
-    float lugCx = evalGripRightEdgeX(0.695, W, gripModel) - 0.088;
-    vec2 lugP = vec2(x - lugCx, v - 0.695);
-    float sdfLug = sdRoundRect(lugP, vec2(0.038, 0.114), 0.031);
-    float inLug = 1.0 - smoothstep(-0.003, 0.004, sdfLug);
-    vec2 barP = vec2(lugP.x - 0.015, lugP.y);
-    float sdfBar = sdRoundRect(barP, vec2(0.011, 0.092), 0.009);
-    float inBar = 1.0 - smoothstep(-0.003, 0.004, sdfBar);
-    float scrR = length(vec2(lugP.x + 0.017, lugP.y));
-    float inHex = 1.0 - smoothstep(0.005, 0.008, scrR);
-    ctrlDeepBore = max(ctrlDeepBore, inLug * (1.0 - inBar) * 0.58 + inHex * 0.85);
-    ctrlBurnish = max(ctrlBurnish, inBar * 0.85);
-  }
-
-  if (dxR > 0.66 || v > 0.48) return;
-
-  if (gripModel < 1.5) {
-    vec2 sp = vec2(0.392 - dxR, v - 0.160);
-    float sr = length(sp);
-    ctrlRadDir = sp / max(0.0005, sr);
-    ctrlPlunger = 1.0 - smoothstep(0.068, 0.073, sr);
-    float inMoat = smoothstep(0.070, 0.074, sr) * (1.0 - smoothstep(0.082, 0.087, sr));
-    float inCollar = smoothstep(0.082, 0.087, sr) * (1.0 - smoothstep(0.105, 0.111, sr));
-    float c2R = length(vec2(0.458 - dxR, v - 0.348));
-    float c1R = length(vec2(0.278 - dxR, v - 0.348));
-    float inBtnGap = (smoothstep(0.023, 0.026, c2R) * (1.0 - smoothstep(0.032, 0.036, c2R)))
-                   + (smoothstep(0.023, 0.026, c1R) * (1.0 - smoothstep(0.032, 0.036, c1R)));
-    float inBtnCap = (1.0 - smoothstep(0.022, 0.026, c2R)) + (1.0 - smoothstep(0.022, 0.026, c1R));
-    ctrlDeepBore = clamp(max(ctrlDeepBore, inMoat * 0.92 + inBtnGap * 0.80), 0.0, 1.0);
-    ctrlBurnish = clamp(max(ctrlBurnish, ctrlPlunger + inCollar * 0.78 + inBtnCap * 0.78), 0.0, 1.0);
-  } else if (gripModel < 2.5) {
-    // Enlarged circular turned shutter plunger + deep black circular clearance ring
-    vec2 sp = vec2(0.398 - dxR, v - 0.144);
-    float sr = length(sp);
-    ctrlRadDir = sp / max(0.0005, sr);
-    ctrlPlunger = 1.0 - smoothstep(0.080, 0.085, sr);
-    float inMoat = smoothstep(0.082, 0.086, sr) * (1.0 - smoothstep(0.097, 0.103, sr));
-
-    // Deep black command dial bay + high-contrast 21-tooth flute grooves & gleaming tooth ridges
-    vec2 dLoc = vec2(0.355 - dxR, v - 0.324);
-    float sdfSlot = sdRoundRect(dLoc, vec2(0.146, 0.042), 0.011);
-    float sdfWheel = sdRoundRect(dLoc, vec2(0.134, 0.030), 0.008);
-    float inSlot = 1.0 - smoothstep(-0.003, 0.004, sdfSlot);
-    float inWheel = 1.0 - smoothstep(-0.003, 0.004, sdfWheel);
-    float uCyl = clamp(dLoc.x / 0.134, -0.985, 0.985);
-    float cylEdgeDark = smoothstep(0.65, 0.98, abs(uCyl));
-    float ribTooth = smoothstep(-0.34, 0.34, sin(asin(uCyl) * 42.0));
-    float inFluteValley = inWheel * (1.0 - ribTooth) * 0.68 + inWheel * cylEdgeDark * 0.45;
-    float inSlotVoid = inSlot * (1.0 - inWheel) * 0.98;
-    ctrlDeepBore = clamp(max(ctrlDeepBore, inMoat * 0.96 + inSlotVoid + inFluteValley), 0.0, 1.0);
-    ctrlBurnish = clamp(max(ctrlBurnish, ctrlPlunger + inWheel * ribTooth * 0.92), 0.0, 1.0);
-  } else {
-    vec2 sp = vec2(0.394 - dxR, v - 0.158);
-    float sr = length(sp);
-    ctrlRadDir = sp / max(0.0005, sr);
-    ctrlPlunger = 1.0 - smoothstep(0.068, 0.073, sr);
-    float inMoat = smoothstep(0.070, 0.074, sr) * (1.0 - smoothstep(0.082, 0.087, sr));
-    float inCollar = smoothstep(0.082, 0.087, sr) * (1.0 - smoothstep(0.106, 0.112, sr));
-    float recR = length(vec2(0.475 - dxR, v - 0.344));
-    float isoR = length(vec2(0.362 - dxR, v - 0.358));
-    float cmpR = length(vec2(0.248 - dxR, v - 0.336));
-    float inBtnGap = (smoothstep(0.022, 0.025, recR) * (1.0 - smoothstep(0.031, 0.035, recR)))
-                   + (smoothstep(0.021, 0.024, isoR) * (1.0 - smoothstep(0.030, 0.034, isoR)))
-                   + (smoothstep(0.020, 0.023, cmpR) * (1.0 - smoothstep(0.029, 0.033, cmpR)));
-    float inBtnCap = (1.0 - smoothstep(0.021, 0.025, recR))
-                   + (1.0 - smoothstep(0.020, 0.024, isoR))
-                   + (1.0 - smoothstep(0.019, 0.023, cmpR));
-    ctrlRedDot = (1.0 - smoothstep(0.009, 0.013, recR)) * (1.0 - smoothstep(0.021, 0.025, recR));
-    ctrlDeepBore = clamp(max(ctrlDeepBore, inMoat * 0.92 + inBtnGap * 0.80), 0.0, 1.0);
-    ctrlBurnish = clamp(max(ctrlBurnish, ctrlPlunger + inCollar * 0.78 + inBtnCap * 0.78), 0.0, 1.0);
-  }
+  ctrlRadDir = sp / max(0.0005, sr);
+  ctrlPlunger = 1.0 - smoothstep(0.076, 0.081, sr);
+  float inMoat = smoothstep(0.078, 0.082, sr) * (1.0 - smoothstep(0.088, 0.093, sr));
+  float inOuterGap = smoothstep(0.114, 0.118, sr) * (1.0 - smoothstep(0.121, 0.126, sr));
+  float inCollar = smoothstep(0.088, 0.093, sr) * (1.0 - smoothstep(0.113, 0.118, sr));
+  ctrlDeepBore = clamp(inMoat * 0.94 + inOuterGap * 0.80, 0.0, 1.0);
+  ctrlBurnish = clamp(ctrlPlunger + inCollar * 0.82, 0.0, 1.0);
 }
 
 void main() {

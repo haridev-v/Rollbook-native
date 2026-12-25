@@ -162,13 +162,14 @@ export function resolveCameraPlateShape(
     return 'medium_format_box';
   }
 
-  // 3. Kodak Retina Stuttgart tapered plates & Mercury II CX
-  if (n.includes('retina') || n.includes('mercury')) {
+  // 3. Kodak Retina Stuttgart tapered plates
+  if (n.includes('retina')) {
     return 'kodak_retina';
   }
 
-  // 4. Pill-end stadium rangefinders (Leica M, Zorki, FED, Bessa, Hexar AF)
+  // 4. Pill-end stadium rangefinders (Univex Mercury II CX, Leica M, Zorki, FED, Bessa, Hexar AF)
   if (
+    n.includes('mercury') ||
     n.includes('leica m') ||
     n.includes('leica iii') ||
     n.includes('leica cl') ||
@@ -574,47 +575,6 @@ function drawVintageHardwareAssembly(
   }
 }
 
-/**
- * Draws only crisp pantograph-engraved micro-legends (C2/C1 for Sony, ISO/± for Nikon)
- * directly over the milled metallic button caps rendered inside MachinedDeckCard's unified PBR shader.
- */
-function drawBilletMicroLegends(
-  ctx: CanvasRenderingContext2D,
-  w: number,
-  h: number,
-  model: ShutterButtonModel,
-) {
-  ctx.clearRect(0, 0, w, h);
-  if (model !== 'sony_modern' && model !== 'nikon_modern') return;
-
-  // This overlay box covers height = 44% of card H and width = 64% of card H (anchored top-right)
-  const cardH = h / 0.44;
-  const xFromDxR = (dxR: number) => w - dxR * cardH;
-  const yFromV = (v: number) => v * cardH;
-
-  ctx.save();
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-
-  const drawEtched = (text: string, x: number, y: number, fontPx: number) => {
-    ctx.font = `700 ${Math.max(5.5, fontPx)}px "Inter", system-ui, sans-serif`;
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.52)';
-    ctx.fillText(text, x + 0.6, y + 0.8);
-    ctx.fillStyle = 'rgba(20, 24, 23, 0.82)';
-    ctx.fillText(text, x, y);
-  };
-
-  if (model === 'sony_modern') {
-    const fs = cardH * 0.032;
-    drawEtched('C2', xFromDxR(0.458), yFromV(0.296), fs);
-    drawEtched('C1', xFromDxR(0.278), yFromV(0.296), fs);
-  } else if (model === 'nikon_modern') {
-    drawEtched('ISO', xFromDxR(0.362), yFromV(0.304), cardH * 0.025);
-    drawEtched('±', xFromDxR(0.248), yFromV(0.284), cardH * 0.031);
-  }
-  ctx.restore();
-}
-
 export interface HardwareShutterButtonProps {
   cameraName: string;
   isDigital?: boolean;
@@ -661,22 +621,9 @@ export const HardwareShutterButton: React.FC<HardwareShutterButtonProps> = ({
     if (!ctx2d) return;
 
     if (isMonolithicGrip) {
-      const renderLegends = () => {
-        const rect = btn.getBoundingClientRect();
-        if (rect.width < 4 || rect.height < 4) return;
-        const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-        const w = Math.max(32, Math.round(rect.width * dpr));
-        const h = Math.max(24, Math.round(rect.height * dpr));
-        if (dstCanvas.width !== w || dstCanvas.height !== h) {
-          dstCanvas.width = w;
-          dstCanvas.height = h;
-        }
-        drawBilletMicroLegends(ctx2d, w, h, model);
-      };
-      renderLegends();
-      const ro = new ResizeObserver(renderLegends);
-      ro.observe(btn);
-      return () => ro.disconnect();
+      // Standalone round machined shutter is rendered natively inside MachinedDeckCard's PBR shader
+      ctx2d.clearRect(0, 0, dstCanvas.width, dstCanvas.height);
+      return;
     }
 
     const releaseTilt = tiltSensorHub.acquire();
@@ -730,9 +677,9 @@ export const HardwareShutterButton: React.FC<HardwareShutterButtonProps> = ({
     };
   }, [model, isMonolithicGrip, pressed, widthPx, heightPx, frameCount]);
 
-  // For modern monolithic grips, this button aligns 1:1 with the sculpted top-right grip head (height 44%, width 64% of H)
+  // For modern cameras, align a clean square hit-target 1:1 over the top-right circular machined shutter (center dxR=0.27, v=0.27)
   const buttonStyle: React.CSSProperties = isMonolithicGrip
-    ? { height: '44%', aspectRatio: '64 / 44', width: 'auto' }
+    ? { height: '54%', aspectRatio: '1 / 1', width: 'auto' }
     : { width: widthPx, height: heightPx };
 
   // Physical hardware component: never faded or visually deactivated

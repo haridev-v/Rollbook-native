@@ -1028,8 +1028,8 @@ void main() {
   // to exhibit genuine slight parallax independent of the glass pane and active pill.
   vec2 airGapParallaxPx = (-V.xy * 4.6 + vec2(-uTilt.x * 4.8, -uTilt.y * 3.0) * uReflMoveAmt) * pxPerDp;
 
-  // Active pill floats at the upper optical plane directly under the thick glass slab
-  vec2 reticleAt = xy + rayG.xy * 0.72 + barrelDistort * 0.82;
+  // Mechanically engineered aperture mask evaluated on a clean planar optical plane (zero bevel tearing)
+  vec2 mechPillAt = xy + rayG.xy * 0.14;
   // Underlying leather/rubber/metal floor stays stationary in world space below the air gap
   vec2 floorAt = xy + rayG.xy + barrelDistort + airGapParallaxPx;
   vec2 floorR = floorAt + (rayR.xy - rayG.xy) + latCaPx;
@@ -1094,10 +1094,9 @@ void main() {
     subAlbedo = mix(subAlbedo, frosted, frostWeight * 0.70) + dispDelta * (1.0 - frostWeight * 0.35) * 0.15;
   }
 
-  // Sliding window aperture cut cleanly into the dark chamber deck, revealing a deeper
-  // stationary brushed-alloy plate beneath the continuous thick glass slab.
-  float pillDist = pillSdf(reticleAt, pillCx, radius, pillHalfW, pillHalfH, pillR);
-  float pillFeather = (0.80 + 2.0 * frostWeight) * pxPerDp;
+  // Precision CNC-milled sliding window aperture cut cleanly into the dark chamber deck
+  float pillDist = pillSdf(mechPillAt, pillCx, radius, pillHalfW, pillHalfH, pillR);
+  float pillFeather = 0.55 * pxPerDp;
   float silver = 1.0 - smoothstep(-pillFeather, pillFeather, pillDist);
   float pigment = 1.0 - silver;
 
@@ -1138,12 +1137,11 @@ void main() {
   float shEdgeDp = (radius - length(shRad)) / pxPerDp;
   float bezelCastShadow = smoothstep(3.6, -1.0, shEdgeDp);
 
-  // RECESSED WINDOW CAVITY SHADOW: cast *inside* the sliding window aperture along the upper-left
-  // interior wall (NO outward drop shadow onto pigment — the pill is an opening, not a stuck-on badge!)
-  vec2 innerWallTrace = reticleAt + sideDir2 * (3.2 * pxPerDp);
+  // RECESSED WINDOW CAVITY SHADOW: cast cleanly *inside* the machined aperture along the upper-left interior wall
+  vec2 innerWallTrace = mechPillAt + sideDir2 * (2.6 * pxPerDp);
   float innerWallDist = pillSdf(innerWallTrace, pillCx, radius, pillHalfW, pillHalfH, pillR);
-  float windowInnerShadow = smoothstep(-2.4 * pxPerDp, 1.8 * pxPerDp, innerWallDist) * silver;
-  float windowPerimeterAo = smoothstep(-5.8 * pxPerDp, -0.2 * pxPerDp, pillDist) * silver;
+  float windowInnerShadow = smoothstep(-1.6 * pxPerDp, 1.2 * pxPerDp, innerWallDist) * silver;
+  float windowPerimeterAo = smoothstep(-4.4 * pxPerDp, -0.15 * pxPerDp, pillDist) * silver;
 
   float ndotlSide = clamp(dot(N, Lside), 0.0, 1.0);
   float ndotlRim = clamp(dot(N, Lrim), 0.0, 1.0);
@@ -1301,13 +1299,13 @@ void main() {
   float brushSpec = anisoBrushedGGX(vec3(0.0, 0.0, 1.0), V_in, L_inSide, pillAnisoX, pillAnisoY);
   float ovPlateSpec = anisoBrushedGGX(vec3(0.0, 0.0, 1.0), V_in, L_overhead, pillAnisoX * 1.15, pillAnisoY * 1.15);
   vec3 agMultiScatter = F_ag * F_ag * 0.085 * clamp(dot(vec3(0.0, 0.0, 1.0), L_inSide), 0.0, 1.0);
-  float innerWallMask = smoothstep(-2.4 * pxPerDp, -0.7 * pxPerDp, pillDist) * (1.0 - smoothstep(-0.7 * pxPerDp, 0.35 * pxPerDp, pillDist));
-  vec2 pillEdgeVec = reticleAt - vec2(clamp(reticleAt.x, pillCx - (pillHalfW - pillR), pillCx + (pillHalfW - pillR)), radius);
+  float innerWallMask = smoothstep(-1.45 * pxPerDp, -0.45 * pxPerDp, pillDist) * (1.0 - smoothstep(-0.45 * pxPerDp, 0.25 * pxPerDp, pillDist));
+  vec2 pillEdgeVec = mechPillAt - vec2(clamp(mechPillAt.x, pillCx - (pillHalfW - pillR), pillCx + (pillHalfW - pillR)), radius);
   // Inverted inner wall normal points inward (-pillEdgeVec), so the lower-right interior wall catches key light
   float innerWallLit = clamp(dot(-normalize(pillEdgeVec + vec2(0.0001, 0.0001)), sideDir2), 0.0, 1.0);
   vec3 silverSurface = adaptivePillAlbedo * E_reticle
       + (F_ag * brushSpec * 0.10 + F_ag * warmLobbyCol * ovPlateSpec * 0.07 + agMultiScatter) * windowDepthShade
-      + F_ag * mix(uLightColor, warmLobbyCol, 0.45) * innerWallMask * (0.04 + mix(0.15, 0.24, chamferSharp) * innerWallLit);
+      + F_ag * mix(uLightColor, warmLobbyCol, 0.45) * innerWallMask * (0.06 + mix(0.16, 0.24, chamferSharp) * innerWallLit);
 
   vec3 baseReflectance = mix(floorReflectance, silverSurface, silver);
 
